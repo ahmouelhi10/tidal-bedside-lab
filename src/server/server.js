@@ -22,7 +22,10 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 export const LIMITS = Object.freeze({
   maxBodyBytes: 1_000_000, maxEvents: 20_000, maxSimSeconds: 4 * 3600, maxStrLen: 64,
   body: { age: BODY_LIMITS.age, heightCm: BODY_LIMITS.heightCm, weightKg: BODY_LIMITS.weightKg }, bmi: BODY_LIMITS.bmi,        // BMI envelope = the range covered by the engine's baseline sweep test
-  ratePerMinute: 120, replayTimeoutMs: 120_000, replayConcurrency: 2, replayQueue: 100,   // a whole class finishing at once queues (a few seconds each) instead of being refused (docs/DEPLOYMENT.md)
+  ratePerMinute: 120, replayTimeoutMs: 120_000, replayConcurrency: 2, replayQueue: 100,
+  // per client address, sized for a whole class behind one school address: no one address can take every replay slot, nor
+  // create sessions without end; a session left open (never submitted) is deleted after staleOpenHours
+  replaysPerAddress: 50, sessionsPerAddressHour: 600, staleOpenHours: 48,   // a whole class finishing at once queues (a few seconds each) instead of being refused (docs/DEPLOYMENT.md)
 });
 const EVENT_SET = new Set(EVENT_TYPES);
 // the commit this process runs, when the host says (Render sets RENDER_GIT_COMMIT): the live check waits for it after a push
@@ -83,6 +86,16 @@ export class SessionStore {
     try { this.since = fs.readFileSync(mark, 'utf8').trim(); } catch { this.since = new Date().toISOString(); try { fs.writeFileSync(mark, this.since); } catch { /* read-only: reported by health */ } }
     this._probe = { at: 0, ok: null };
   }
+  /** Deletes sessions still open (never submitted) whose creation is older than maxAgeMs; returns how many. */
+  pruneOpen(maxAgeMs, now = Date.now()) {
+    let n = 0;
+    for (const f of fs.readdirSync(this.dir)) {
+      if (!f.endsWith('.json')) continue;
+      const p = path.join(this.dir, f);
+      try { const r = JSON.parse(fs.readFileSync(p, 'utf8')); if (r.status === 'open' && now - Date.parse(r.createdAt) > maxAgeMs) { fs.unlinkSync(p); n++; } } catch { /* unreadable: left alone */ }
+    }
+    return n;
+  }
   /** Can a session be written now (checked at most once a minute)? */
   writable() {
     if (Date.now() - this._probe.at < 60_000) return this._probe.ok;
@@ -125,11 +138,19 @@ class ReplayPool {
 }
 
 // ----------------------------------------------------------------------------- server factory
-export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'src', 'web'), engineDir = path.join(ROOT, 'src', 'engine'), apiToken = process.env.API_TOKEN || '', quiet = false, trustProxy = process.env.TRUST_PROXY === '1', trustProxyHops = Number(process.env.TRUST_PROXY_HOPS) || 0 } = {}) {
+export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'src', 'web'), engineDir = path.join(ROOT, 'src', 'engine'), apiToken = process.env.API_TOKEN || '', quiet = false, trustProxy = process.env.TRUST_PROXY === '1', trustProxyHops = Number(process.env.TRUST_PROXY_HOPS) || 0, perAddress = {}, allowedHosts = String(process.env.ALLOWED_HOSTS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean) } = {}) {
   const store = new SessionStore(dataDir);
   const pool = new ReplayPool({ concurrency: LIMITS.replayConcurrency, maxQueue: LIMITS.replayQueue, timeoutMs: LIMITS.replayTimeoutMs });
   const inflight = new Set();                                      // session ids (and id:self) with a submit or self-assessment in progress
-  const started = Date.now(), hits = new Map();
+  const started = Date.now(), hits = new Map(), created = new Map(), replaysBy = new Map();
+  const PER = { replays: LIMITS.replaysPerAddress, sessionsHour: LIMITS.sessionsPerAddressHour, ...perAddress };   // tests lower them
+  /** Counts one event for an address in the current hour; returns the count. */
+  const perHour = (m, ip) => { const now = Date.now(), w = m.get(ip); if (!w || now - w.start > 3600_000) { m.set(ip, { start: now, n: 1 }); return 1; } return ++w.n; };
+  setInterval(() => { const now = Date.now(); for (const [k, v] of created) if (now - v.start > 3600_000) created.delete(k); }, 600_000).unref();
+  // sessions created and never submitted carry no result: after staleOpenHours they are deleted, so abandoned or junk
+  // sessions cannot pile up in DATA_DIR and slow the instructor list down
+  const pruneStale = () => { try { const n = store.pruneOpen(LIMITS.staleOpenHours * 3600_000); if (n) info('info', 'stale open sessions deleted', { n }); } catch (e) { info('error', 'prune failed', { err: String(e.message || e) }); } };
+  pruneStale(); setInterval(pruneStale, 3600_000).unref();
   const debug = process.env.LOG_LEVEL === 'debug';
   const info = (level, ...a) => { if (!quiet && (level !== 'debug' || debug)) log(level, ...a); };
 
@@ -201,6 +222,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
         const spec = { ...base, ...v.spec };
         const bmi = spec.weightKg / (spec.heightCm / 100) ** 2;
         if (!(bmi >= LIMITS.bmi[0] && bmi <= LIMITS.bmi[1])) return fail(res, 400, `BMI must be within [${LIMITS.bmi.join(', ')}] (validated envelope), got ${bmi.toFixed(1)}`);
+        if (perHour(created, ip) > PER.sessionsHour) return fail(res, 429, 'too many new cases from this address in the last hour');
         const seed = crypto.randomInt(1, 2 ** 31 - 1);                  // the server issues the seed: the client cannot choose a favourable one
         const rec = { id: crypto.randomBytes(16).toString('hex'), scenario: scenarioId, learner, spec, seed, createdAt: new Date().toISOString(), status: 'open' };
         store.put(rec); info('info', 'session created', { id: rec.id, scenario: scenarioId });
@@ -226,8 +248,11 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
           const sc = rec.scenario ? SCENARIOS[rec.scenario] : null;
           if (sc && b.until > sc.durationS * 2) return fail(res, 400, 'until exceeds twice the scenario duration');
           let out;
+          if ((replaysBy.get(ip) || 0) >= PER.replays) return fail(res, 503, 'too many cases from this address are being verified: try again');   // the browser retries (retry.js)
+          replaysBy.set(ip, (replaysBy.get(ip) || 0) + 1);
           try { out = await pool.run({ spec: rec.spec, seed: rec.seed, scenario: rec.scenario, log: lv.log, until: b.until }); }
           catch (e) { return fail(res, e.status || 500, e.message); }
+          finally { const n = (replaysBy.get(ip) || 1) - 1; if (n > 0) replaysBy.set(ip, n); else replaysBy.delete(ip); }
           const cur = store.get(id); if (!cur || cur.status === 'submitted') return fail(res, 409, 'session already submitted');
           const clientHash = typeof b.hash === 'string' ? b.hash.slice(0, 16) : null;
           // instructor changes must be exactly the ones the server relayed to this session (live.js), in order
@@ -293,6 +318,17 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     stream.pipe(res);
   }
 
+  /** DNS rebinding guard: a page on another site cannot drive a server reached directly on a LAN or loopback address by
+   *  pointing its own name at that address, because the browser still sends that name as Host. Directly exposed (no
+   *  trusted proxy), only an IP address, localhost or the names in ALLOWED_HOSTS are answered; behind a proxy, ALLOWED_HOSTS
+   *  applies when set (the proxy has already chosen the site). */
+  function hostAllowed(hostHeader) {
+    const name = String(hostHeader || '').toLowerCase().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/^([^:]*):\d+$/, '$1');   // [::1]:8080 -> ::1, host:8080 -> host
+    if (allowedHosts.length) return allowedHosts.includes(name) || name === 'localhost' || name === '127.0.0.1' || name === '::1';
+    if (trustProxy) return true;
+    return net.isIP(name) !== 0 || name === 'localhost' || name.endsWith('.localhost');
+  }
+
   /** The client address for rate limiting. Behind a proxy (trustProxy) it comes from X-Forwarded-For: by default the first
    *  entry (a proxy that replaces the header, as the nginx example does); with trustProxyHops = N, the N-th entry from the
    *  right, the one the outermost trusted proxy added (a proxy that appends to what the client sent). A value that is not
@@ -310,6 +346,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     // HTTPS only (TLS here, or a trusted proxy that terminated it): browsers then never try plain HTTP for a year. Never on
     // plain HTTP, where it would be ignored anyway, so local and LAN use is unchanged.
     if (req.socket.encrypted || (trustProxy && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    if (!hostAllowed(req.headers.host)) return fail(res, 421, 'unexpected Host: set ALLOWED_HOSTS to the names this server is reached by (docs/DEPLOYMENT.md)');
     try {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname.startsWith('/api/')) {

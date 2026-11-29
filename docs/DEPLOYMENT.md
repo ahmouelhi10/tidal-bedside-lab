@@ -16,6 +16,7 @@ PORT=8080 DATA_DIR=/var/lib/tbl API_TOKEN=<long random string> node src/server/s
 | `API_TOKEN` | unset | Enables instructor endpoints (`GET /api/sessions`, `?log=1`) with `Authorization: Bearer <token>`. Unset = those endpoints return 403 |
 | `TRUST_PROXY` | unset | Set to `1` behind a reverse proxy you control: the first `X-Forwarded-For` entry becomes the client address for rate limiting (right for a proxy that replaces the header, as the nginx example below does). Leave unset when the server is directly exposed (the header is client-controlled). A value that is not an IP address is ignored |
 | `TRUST_PROXY_HOPS` | unset | With `TRUST_PROXY=1`, behind a proxy that *appends* to the header the client sent: the number of trusted proxies, so the entry that many places from the right is used (`1`: the last entry). Otherwise a client can choose its own rate-limit key by sending `X-Forwarded-For` itself. To find out which applies, send one request with a made-up `X-Forwarded-For: 192.0.2.77` to `GET /api/health` and read its `proxy` field, which shows no address: `xffEntries: 2` with `limitKeyIsFirstEntry: true` means the proxy appends one entry and the rate limits currently key on the invented value (set `TRUST_PROXY_HOPS=1`). Each further entry the proxy adds raises the count by one. `cfMatchesLimitKey` says whether a Cloudflare `CF-Connecting-IP` header agrees with the chosen address |
+| `ALLOWED_HOSTS` | unset | Comma-separated host names the server answers to. Unset and directly exposed (no `TRUST_PROXY`), it answers only to an IP address or `localhost`, which stops a page on another site from reaching a LAN or loopback server through DNS rebinding; any other name gets `421`. Set it when learners reach the server by a name (for example `sim.hospital.lan`). Behind a trusted proxy it applies only when set |
 | `WEB_DIR` | `src/web` | Serve a different client directory |
 | `LOG_LEVEL` | info | `debug` logs each request |
 
@@ -57,7 +58,8 @@ Measured with `npm run load-test` (25 November 2026; 20-CPU workstation, Node 24
 - A queued submit holds its log in memory (at most 1 MB each, typically a few kB): 100 waiting is at most ~100 MB.
 - A smaller host is slower in proportion to its CPU (a fraction of a core on a small cloud instance: expect several times the waits above); throughput scales with `replayConcurrency` up to the number of cores.
 - Not measured: the live instructor channel (Server-Sent Events) under many viewers, and the production host itself (no load was sent to it).
-- Live channel limits (`LIVE_LIMITS` in `src/server/live.js`): at most 500 open cases, 8 instructors and 4 learner tabs per case; 20 wrong join codes a minute per client address; a stream whose reader stops reading is dropped after 256 KB of unsent data; a case's channel closes when it is submitted; at most 200 instructor changes per case and one every 0.5 s. With API_TOKEN set, sending a change needs the instructor token (entered in the instructor panel); a joined instructor's console carries a watcher token, so the wrong-code limit does not lock it out.
+- Per client address, sized for a whole class behind one school address (`LIMITS` in `src/server/server.js`): at most 50 cases being verified at once (the 51st gets `503` and the browser retries) and 600 new cases an hour.
+- Live channel limits (`LIVE_LIMITS` in `src/server/live.js`): per client address at most 60 open live cases and 150 open streams; at most 500 open cases, 8 instructors and 4 learner tabs per case; 20 wrong join codes a minute per client address; a stream whose reader stops reading is dropped after 256 KB of unsent data; a case's channel closes when it is submitted; at most 200 instructor changes per case and one every 0.5 s. With API_TOKEN set, sending a change needs the instructor token (entered in the instructor panel); a joined instructor's console carries a watcher token, so the wrong-code limit does not lock it out.
 
 ## Render: persistent disk and backups
 
@@ -94,6 +96,7 @@ The cases are played offline in the page, so the check creates no session in the
 
 ## Operations
 
+- **Abandoned sessions**: a session created and never submitted is deleted 48 hours after its creation (at start and every hour). Submitted sessions are kept.
 - **Backups**: copy `DATA_DIR`. **Retention**: delete old session files according to your policy; they contain pseudonymous learner IDs, scores and event logs.
 - **Upgrades**: replace the container/folder, restart. In-flight sessions whose engine changed mid-session will report *unverified* on submit; schedule upgrades outside exam windows.
 - **Monitoring**: `GET /api/health` returns status, version, uptime. Logs are JSON lines on stdout.

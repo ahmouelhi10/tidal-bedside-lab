@@ -128,3 +128,58 @@ test('static files go out compressed when the browser accepts it, byte for byte 
     assert.equal(jpg.h['content-encoding'], undefined, 'a JPEG is already compressed');
   });
 });
+
+test('audit run 2 leads: per-address caps on new cases, verification slots, live cases and streams', async () => {
+  // new cases: capped per address per hour (a class behind one address stays well under the real cap of 600)
+  await withServer({ perAddress: { sessionsHour: 3 } }, async (base) => {
+    const codes = []; for (let i = 0; i < 4; i++) codes.push((await post(base + '/api/sessions', {})).status);
+    assert.deepEqual(codes, [201, 201, 201, 429]);
+  });
+  // verification: one address cannot hold every replay slot; the refusal is a 503 the browser retries
+  await withServer({ perAddress: { replays: 1 } }, async (base) => {
+    const a = await (await post(base + '/api/sessions', { scenario: 'witnessed_vf' })).json(), b = await (await post(base + '/api/sessions', { scenario: 'witnessed_vf' })).json();
+    const body = (until) => ({ log: [{ type: 'monitor.attach', t: 1, items: { ecgLeads: true } }], until, hash: 'x' });
+    const [ra, rb] = await Promise.all([post(`${base}/api/sessions/${a.id}/submit`, body(900)), post(`${base}/api/sessions/${b.id}/submit`, body(900))]);
+    assert.deepEqual([ra.status, rb.status].sort(), [200, 503]);
+    const again = rb.status === 503 ? b : a;                          // once the first is done, the second goes through
+    assert.equal((await post(`${base}/api/sessions/${again.id}/submit`, body(900))).status, 200);
+  });
+  // live cases and streams per address
+  const { LIVE_LIMITS } = await import('../src/server/live.js');
+  assert.ok(LIVE_LIMITS.maxChannelsPerAddress >= 30 && LIVE_LIMITS.maxChannelsPerAddress < LIVE_LIMITS.maxChannels, 'one address cannot take every live case, a class still can work');
+  assert.ok(LIVE_LIMITS.maxStreamsPerAddress >= 2 * LIVE_LIMITS.maxChannelsPerAddress);
+});
+
+test('audit run 2 leads: stale open sessions are deleted, submitted ones kept', async () => {
+  const { SessionStore } = await import('../src/server/server.js');
+  const st = new SessionStore(fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-hard-'))), old = new Date(Date.now() - 72 * 3600_000).toISOString();
+  st.put({ id: 'a'.repeat(32), status: 'open', createdAt: old }); st.put({ id: 'b'.repeat(32), status: 'submitted', createdAt: old }); st.put({ id: 'c'.repeat(32), status: 'open', createdAt: new Date().toISOString() });
+  assert.equal(st.pruneOpen(48 * 3600_000), 1);
+  assert.deepEqual(st.list().map(r => r.id[0]).sort(), ['b', 'c']);
+});
+
+test('audit run 2 leads: a directly exposed server answers only its own names (DNS rebinding)', async () => {
+  const http = await import('node:http');
+  const status = (base, host) => new Promise((res, rej) => http.get(base + '/api/health', { headers: { host } }, (r) => { r.resume(); res(r.statusCode); }).on('error', rej));
+  await withServer({}, async (base) => {
+    assert.equal(await status(base, '127.0.0.1:8080'), 200);
+    assert.equal(await status(base, 'localhost:8080'), 200);
+    assert.equal(await status(base, '[::1]:8080'), 200);
+    assert.equal(await status(base, 'attacker.example:8080'), 421, 'a name pointed at this address by another site');
+  });
+  await withServer({ allowedHosts: ['sim.hospital.lan'] }, async (base) => {
+    assert.equal(await status(base, 'sim.hospital.lan:8080'), 200);
+    assert.equal(await status(base, 'attacker.example'), 421);
+  });
+  await withServer({ trustProxy: true }, async (base) => { assert.equal(await status(base, 'tidal.example.org'), 200, 'behind a proxy the proxy chose the site'); });
+});
+
+test('audit run 2 leads: oxygen device parameters are bounded, so an edited log cannot remove the desaturation', async () => {
+  const { Patient } = await import('../src/engine/patient.js');
+  const p = new Patient({}, { seed: 1 });
+  assert.equal(p.dispatch({ type: 'apox.set', on: true, fio2: 1, eff: 1000 }).ok, false);
+  assert.equal(p.dispatch({ type: 'o2.mask', fio2: 5, seal: 0.9 }).ok, false);
+  assert.equal(p.dispatch({ type: 'o2.mask', fio2: 1, seal: 2 }).ok, false);
+  assert.notEqual(p.dispatch({ type: 'apox.set', on: true, fio2: 1, eff: 0.5 }).ok, false, 'what the app sends still works');
+  assert.notEqual(p.dispatch({ type: 'o2.mask', fio2: 1, seal: 0.97 }).ok, false);
+});

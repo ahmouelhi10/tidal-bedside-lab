@@ -1638,7 +1638,7 @@ export class UI {
     const ss = this.sim.session, p = this.sim.patient, sc = rec.sc, k = rec.tl ? keyActionTimes(rec.tl.events) : null;
     return { app: 'Tidal Bedside Lab', learner: this._learner || '', case: rec.scen?.title || t('free_play'), scenarioId: this.sim.scenarioId, date: new Date().toISOString(),
       patient: ss?.spec, durationS: p ? Math.round(this.sim.playedT ?? p.t) : null, score: sc ? { pct: Math.round(sc.pct), grade: sc.grade, points: sc.total, max: sc.max } : null,
-      verified: !!rec.out.server?.verified, sessionId: ss?.id || null,
+      verified: !!rec.out.server?.verified, sessionRef: ss?.id ? ss.id.slice(0, 8) : null,   // a reference only: the full id is the session's write key, never printed or exported
       criteria: sc ? sc.items.map(i => ({ label: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label, points: +i.points.toFixed(1), weight: i.weight, detail: i.detail })) : [],
       keyActionsS: k, selfAssessment: rec.self || null, reflection: rec.notes || {} };
   }
@@ -1652,7 +1652,7 @@ export class UI {
     const page = el('div', { class: 'printable' },
       el('h1', { text: t('rec_title') }),
       el('table', { class: 'rec-meta' }, ...[[t('rec_learner'), d.learner || '—'], [t('rec_case'), d.case], [t('rec_patient'), sp], [t('rec_date'), new Date(d.date).toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB')], [t('rec_duration'), fmtT(d.durationS)],
-        [t('rec_score'), d.score ? `${d.score.pct} % · ${t('grade')} ${d.score.grade} (${d.score.points} / ${d.score.max})` : '—'], [t('rec_verified'), d.verified ? t('verified') : t('rec_not_verified')], [t('rec_session'), d.sessionId || '—']].map(([a, b]) => el('tr', {}, el('th', { text: a }), el('td', { text: b })))),
+        [t('rec_score'), d.score ? `${d.score.pct} % · ${t('grade')} ${d.score.grade} (${d.score.points} / ${d.score.max})` : '—'], [t('rec_verified'), d.verified ? t('verified') : t('rec_not_verified')], [t('rec_session'), d.sessionRef || '—']].map(([a, b]) => el('tr', {}, el('th', { text: a }), el('td', { text: b })))),
       el('h2', { text: t('rec_criteria') }),
       el('table', { class: 'rec-crit' }, el('tr', {}, el('th', { text: t('rec_criterion') }), el('th', { text: t('points') }), el('th', { text: t('rec_detail') })), ...d.criteria.map(c => el('tr', {}, el('td', { text: c.label }), el('td', { text: `${c.points} / ${c.weight}` }), el('td', { text: c.detail || '' })))),
       el('h2', { text: t('rec_times') }),

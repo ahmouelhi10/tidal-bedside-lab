@@ -54,6 +54,8 @@ export const EVENT_RANGES = Object.freeze({                                     
   'thermal.ambient': { c: [-10, 50] },
   'thermal.cover': { factor: [0.1, 2] },                     // 1 = a sheet, < 1 better insulated (thermal.js)
   'thermal.device': { target: [30, 42], maxWatts: [0, 1000] },
+  'o2.mask': { fio2: [0, 1], seal: [0, 1] },                // FiO2 <= 0.21 takes the mask off; an edited log cannot pass more than pure oxygen
+  'apox.set': { fio2: [0, 1], eff: [0, 1] },                // apnoeic oxygenation: at most all of the oxygen offered reaches the alveoli
 });
 function outOfRange(ev) {
   const r = EVENT_RANGES[ev.type]; if (!r) return null;

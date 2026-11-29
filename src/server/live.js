@@ -9,7 +9,8 @@ import { INJECTS } from '../engine/patient.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';            // no 0/O, 1/I: read aloud or typed from a screen
 export const LIVE_LIMITS = Object.freeze({ codeLen: 6, stateBytes: 8_000, minStateMs: 400, idleMs: 2 * 3600_000, heartbeatMs: 15_000, maxChannels: 500, maxWatchers: 8,
   maxLearners: 4, joinMissesPerMin: 20, maxBufferedBytes: 256_000,
-  maxCmds: 200, minCmdMs: 500 });   // instructor changes kept per case, and at most one change every half second per case   // learner tabs per case; wrong join codes a minute per address; unsent bytes before a stream is dropped
+  maxCmds: 200, minCmdMs: 500,
+  maxChannelsPerAddress: 60, maxStreamsPerAddress: 150 });   // per client address, sized for a class behind one school address: one address cannot hold every live case or stream   // instructor changes kept per case, and at most one change every half second per case   // learner tabs per case; wrong join codes a minute per address; unsent bytes before a stream is dropped
 
 export function newCode() { let s = ''; for (let i = 0; i < LIVE_LIMITS.codeLen; i++) s += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]; return s; }
 export const validCode = (c) => typeof c === 'string' && c.length === LIVE_LIMITS.codeLen && [...c].every(ch => CODE_CHARS.includes(ch));
@@ -48,6 +49,15 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
   const write = (res, text) => { try { if (res.writableLength > LIVE_LIMITS.maxBufferedBytes) { res.destroy(); return; } res.write(text); } catch { /* closed */ } };
   const emit = (res, event, data) => write(res, `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const touch = (ch) => { ch.seen = Date.now(); };
+  const streamsBy = new Map();                                       // client address -> open streams (learners and instructors)
+  /** Opens a stream for an address, or answers 429 when that address already holds maxStreamsPerAddress. */
+  const openStream = (req, res, ip) => {
+    const n = streamsBy.get(ip) || 0;
+    if (n >= LIVE_LIMITS.maxStreamsPerAddress) { fail(res, 429, 'too many live streams from this address'); return false; }
+    streamsBy.set(ip, n + 1); sse(res);
+    req.on('close', () => { const k = (streamsBy.get(ip) || 1) - 1; if (k > 0) streamsBy.set(ip, k); else streamsBy.delete(ip); });
+    return true;
+  };
   const watchersMsg = (ch) => ({ watchers: ch.watchers.size });
 
   const hb = setInterval(() => {
@@ -85,7 +95,8 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
       } else if (!ch) { fail(res, 404, 'no live case with this code'); return true; }
       if (parts.length === 4 && m === 'GET') {
         if (ch.watchers.size >= LIVE_LIMITS.maxWatchers) { fail(res, 429, 'too many instructors on this case'); return true; }
-        sse(res); ch.watchers.add(res); touch(ch);
+        if (!openStream(req, res, ip)) return true;
+        ch.watchers.add(res); touch(ch);
         const watcher = crypto.randomBytes(16).toString('hex');
         ch.watcherTokens.add(watcher); if (ch.watcherTokens.size > 4 * LIVE_LIMITS.maxWatchers) ch.watcherTokens.delete(ch.watcherTokens.values().next().value);
         const rec = store.get(ch.id);
@@ -127,8 +138,10 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
       if (rec.status !== 'open') { fail(res, 409, 'session already submitted'); return true; }
       if (!ch) {
         if (byId.size >= LIVE_LIMITS.maxChannels) { fail(res, 503, 'too many live cases'); return true; }
+        let mine = 0; for (const c of byId.values()) if (c.ip === ip) mine++;
+        if (mine >= LIVE_LIMITS.maxChannelsPerAddress) { fail(res, 429, 'too many live cases from this address'); return true; }
         let code; do code = newCode(); while (byCode.has(code));
-        ch = { id, code, seq: 0, state: null, lastState: 0, lastCmd: 0, learners: new Set(), watchers: new Set(), watcherTokens: new Set(), seen: Date.now() };
+        ch = { id, code, ip, seq: 0, state: null, lastState: 0, lastCmd: 0, learners: new Set(), watchers: new Set(), watcherTokens: new Set(), seen: Date.now() };
         byId.set(id, ch); byCode.set(code, ch);
       }
       touch(ch); send(res, 200, { code: ch.code, watchers: ch.watchers.size }); return true;
@@ -137,7 +150,8 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
     if (parts[3] === 'stream' && m === 'GET') {
       if (rec.status !== 'open') { fail(res, 409, 'session already submitted'); return true; }
       if (ch.learners.size >= LIVE_LIMITS.maxLearners) { fail(res, 429, 'too many open tabs on this case'); return true; }
-      sse(res); ch.learners.add(res); touch(ch); emit(res, 'watchers', watchersMsg(ch));
+      if (!openStream(req, res, ip)) return true;
+      ch.learners.add(res); touch(ch); emit(res, 'watchers', watchersMsg(ch));
       for (const w of ch.watchers) emit(w, 'learner', { online: true });
       req.on('close', () => { ch.learners.delete(res); for (const w of ch.watchers) emit(w, 'learner', { online: ch.learners.size > 0 }); });
       return true;
