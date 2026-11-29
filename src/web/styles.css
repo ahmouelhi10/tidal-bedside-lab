@@ -775,7 +775,7 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .lv-feed, .lv-sent { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
 .lv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; }
 .lv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
-.lv-row input[type=number] { width: 80px; } .lv-row select { width: auto; flex: 0 0 auto; } .lv-row input[type=text] { flex: 1; min-width: 160px; }
+.lv-row input[type=number] { width: 80px; } .lv-row select { width: auto; flex: 0 0 auto; } .lv-row input[type=text], .lv-row input[type=password] { flex: 1; min-width: 160px; }
 .lv-btn { min-height: 36px; } .lv-btn.bad { border-color: rgba(255, 93, 108, .45); }
 @media (max-width: 760px) { .lv-body { grid-template-columns: 1fr; overflow-y: auto; } .lv-mon, .lv-ctl { overflow: visible; } }
 

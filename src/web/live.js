@@ -3,7 +3,8 @@
 // streams a state summary every second, and applies the instructor's changes as ordinary logged engine events.
 // LiveConsole (instructor's browser): joins with the code, shows the true physiology and the learner's actions, and sends
 // changes (vf, bleed, tension pneumothorax ...) and debrief markers.
-import { t } from './i18n.js';
+import { t, errText } from './i18n.js';
+import { rhythmLabelKey } from '/engine/rhythm.js';
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -19,7 +20,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const SKIP = new Set(['note', 'nibp.cycle', 'instructor.inject']);
 
 export class LiveLink {
-  constructor({ sim, ui }) { this.sim = sim; this.ui = ui; this.es = null; this.timer = null; this.code = null; this.watchers = 0; }
+  constructor({ sim, ui }) { this.sim = sim; this.ui = ui; this.es = null; this.timer = null; this.code = null; this.watchers = 0; this.acks = []; }
   async start() {
     this.stop(); const token = this._token = {};                          // a newer start() supersedes this one
     const id = this.sim.session?.id; if (!id) return;                        // offline sessions have no live channel
@@ -34,19 +35,21 @@ export class LiveLink {
     this.timer = setInterval(() => this._push(id), 1000);
     this._chip();
   }
-  stop() { this._token = null; this.es?.close(); this.es = null; clearInterval(this.timer); this.timer = null; this.code = null; this.watchers = 0; this._chip(); }
+  stop() { this.acks = []; this._token = null; this.es?.close(); this.es = null; clearInterval(this.timer); this.timer = null; this.code = null; this.watchers = 0; this._chip(); }
   _apply(c) {
-    if (!this.sim.patient || this.sim.finished) return;
     const { seq, ...cmd } = c;
-    this.sim.act({ type: 'instructor.inject', ...cmd });                     // logged like any event: the session still replays
+    if (!this.sim.patient || this.sim.finished) { this._ack(seq, { ok: false, error: 'no active session' }); return; }
+    this._ack(seq, this.sim.act({ type: 'instructor.inject', ...cmd }));     // logged like any event: the session still replays
   }
+  /** What became of each change, sent back with the next state so the instructor sees it applied or refused (and why). */
+  _ack(seq, r) { this.acks.push({ seq, ok: r?.ok !== false, error: r?.ok === false ? String(r.error || '') : undefined }); if (this.acks.length > 10) this.acks.shift(); }
   _push(id) {
     const p = this.sim.patient; if (!p || this.sim.session?.id !== id) return;
     const s = p.snapshot(), m = p.monitor;
     const feed = p.log.filter(e => !SKIP.has(e.type)).slice(-10).map(e => ({ t: e.t, text: this.ui.describe(e) || e.type }));
-    const body = { t: +p.t.toFixed(0), finished: this.sim.finished, speed: this.sim.speed, rhythm: s.rhythm, arrested: s.arrested,
+    const body = { t: +p.t.toFixed(0), finished: this.sim.finished, speed: this.sim.speed, rhythm: rhythmLabelKey(s.rhythm, s.hr), arrested: s.arrested,
       truth: { hr: Math.round(s.hr), sbp: Math.round(s.sbp), dbp: Math.round(s.dbp), map: Math.round(s.map), spo2: Math.round(s.spo2True), etco2: Math.round(s.etco2), rr: Math.round(s.rr), temp: s.core, k: s.k, lost: Math.round(s.fractionLost * 100) },
-      shown: { hr: m.hr, sbp: m.sbp, dbp: m.dbp, spo2: m.spo2, etco2: m.etco2, rr: m.rr, temp: m.temp }, feed };
+      shown: { hr: m.hr, sbp: m.sbp, dbp: m.dbp, spo2: m.spo2, etco2: m.etco2, rr: m.rr, temp: m.temp }, feed, acks: this.acks };
     fetch(`/api/live/${id}/state`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => { if (r.status === 404 && this.sim.session?.id === id) this.stop(); }).catch(() => {});   // channel gone (server restarted)
   }
   _chip() {
@@ -76,7 +79,9 @@ export class LiveConsole {
     const note = el('input', { type: 'text', maxlength: 200, placeholder: t('lv_marker_ph') });
     const sendNote = () => { if (note.value.trim()) { this.send({ what: 'marker', text: note.value.trim() }); note.value = ''; } };
     note.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendNote(); });
-    const controls = el('div', { class: 'lv-ctl' },
+    d.tok = el('input', { type: 'password', autocomplete: 'off', placeholder: 'API_TOKEN', 'aria-label': t('lv_token'), value: this.ui._apiToken || '', oninput: (e) => { this.ui._apiToken = e.target.value; if (this.ui.dom?.instTok) this.ui.dom.instTok.value = e.target.value; } });
+    d.tokBox = el('div', { class: 'lv-tok', hidden: true }, el('h4', { text: t('lv_token') }), el('p', { class: 'muted small', text: t('lv_token_t') }), el('div', { class: 'lv-row' }, d.tok));
+    const controls = el('div', { class: 'lv-ctl' }, d.tokBox,
       el('h4', { text: t('lv_rhythm') }), el('div', { class: 'lv-grid' }, B(t('lv_vf'), () => ({ what: 'vf' }), 'bad'), B(t('lv_pea'), () => ({ what: 'pea' }), 'bad'), B(t('lv_asys'), () => ({ what: 'asystole' }), 'bad'), B(t('lv_svt'), () => ({ what: 'svt' })), B(t('lv_af'), () => ({ what: 'af' })), B(t('lv_brady'), () => ({ what: 'brady' })), B(t('lv_avb3'), () => ({ what: 'avblock3' })), B(t('lv_tdp'), () => ({ what: 'torsades' }), 'bad'), B(t('lv_flutter'), () => ({ what: 'flutter' })), B(t('lv_avb1'), () => ({ what: 'avblock1' })), B(t('lv_avb2'), () => ({ what: 'avblock2' })), B(t('lv_wenck'), () => ({ what: 'wenckebach' })), B(t('lv_lbbb'), () => ({ what: 'lbbb' })), B(t('lv_rbbb'), () => ({ what: 'rbbb' })), B(t('lv_bbb_off'), () => ({ what: 'bbb_off' }))),
       el('h4', { text: t('lv_ecgx') }), el('div', { class: 'lv-grid' }, ...['wpw', 'lvh', 'lahb', 'nstemi', 'pericarditis', 'wellens', 'bigeminy', 'clear'].map(k => B(t('lv_ecg_' + k), () => ({ what: 'ecg_' + k })))),
       el('h4', { text: t('lv_events') }),
@@ -90,17 +95,21 @@ export class LiveConsole {
       el('header', { class: 'lv-head' }, d.title, d.status, el('button', { class: 'x', 'aria-label': t('close'), onclick: () => this.close(), text: '×' })),
       el('div', { class: 'lv-body' }, el('div', { class: 'lv-mon' }, d.info, d.vit, el('h4', { text: t('lv_feed') }), d.feed), controls));
     document.body.append(this.root);
-    this.watcher = null; this._retries = 0; this._connect();
+    this.watcher = null; this._retries = 0; this.sentLi = new Map(); this._connect();
   }
   /** Opens the instructor stream. After the first join the server's watcher token goes with every reconnect and change,
    *  so a wrong-code limit tripped by someone on the same network cannot lock this instructor out. */
   _connect() {
     const d = this.d, w = this.watcher ? `?w=${encodeURIComponent(this.watcher)}` : '';
     this.es = new EventSource(`/api/live/join/${encodeURIComponent(this.code)}${w}`);
-    this.es.addEventListener('hello', (e) => { const h = JSON.parse(e.data); this.hello = h; this.watcher = h.watcher || this.watcher; this._retries = 0; this._info(); this._status(h.learnerOnline); });
+    this.es.addEventListener('hello', (e) => { const h = JSON.parse(e.data); this.hello = h; this.watcher = h.watcher || this.watcher; this._retries = 0; d.tokBox.hidden = !h.needsToken; this._info(); this._status(h.learnerOnline); });
     this.es.addEventListener('learner', (e) => this._status(JSON.parse(e.data).online));
     this.es.addEventListener('state', (e) => this._state(JSON.parse(e.data)));
-    this.es.addEventListener('sent', (e) => { const c = JSON.parse(e.data); d.sent.prepend(el('li', { text: `#${c.seq} ${c.what === 'marker' ? '📍 ' + c.text : t('lv_w_' + c.what) + (c.mlPerMin ? ` ${c.mlPerMin} mL/min` : '') + (c.side ? ` (${c.side})` : '')}` })); });
+    this.es.addEventListener('sent', (e) => {
+      const c = JSON.parse(e.data); if (this.sentLi.has(c.seq)) return;      // a reconnect replays the list
+      const ack = el('span', { class: 'lv-ack muted', text: ' · ' + t('lv_ack_wait') }), li = el('li', {}, `#${c.seq} ${c.what === 'marker' ? '📍 ' + c.text : t('lv_w_' + c.what) + (c.mlPerMin ? ` ${c.mlPerMin} mL/min` : '') + (c.side ? ` (${c.side})` : '')}`, ack);
+      this.sentLi.set(c.seq, ack); d.sent.prepend(li);
+    });
     this.es.onerror = () => {
       if (this.es?.readyState === EventSource.CLOSED) {
         // the browser gives up on a refused stream (e.g. 429); retry with the watcher token a few times before saying the case is gone
@@ -117,10 +126,13 @@ export class LiveConsole {
       if (this.ui._apiToken) headers.authorization = 'Bearer ' + this.ui._apiToken;   // required by the server when it has an API_TOKEN
       const r = await fetch(`/api/live/join/${encodeURIComponent(this.code)}/cmd`, { method: 'POST', headers, body: JSON.stringify(cmd) });
       const b = await r.json().catch(() => ({}));
-      if (!r.ok) this.ui.toast(r.status === 403 ? t('lv_needtoken') : b.error || `HTTP ${r.status}`, true); else if (!b.delivered) this.ui.toast(t('lv_offline'), true);
+      if (!r.ok) { this.ui.toast(r.status === 403 ? t('lv_needtoken') : b.error || `HTTP ${r.status}`, true); if (r.status === 403 && this.d) { this.d.tokBox.hidden = false; this.d.tok.focus(); } } else if (!b.delivered) this.ui.toast(t('lv_offline'), true);
     } catch { this.ui.toast(t('offline'), true); }
   }
-  _status(online) { this.d.status.textContent = online ? t('lv_online') : t('lv_learner_off'); this.d.status.className = 'lv-status ' + (online ? 'good' : 'warn'); }
+  _status(online) {
+    this.d.status.textContent = online ? t('lv_online') : t('lv_learner_off'); this.d.status.className = 'lv-status ' + (online ? 'good' : 'warn');
+    for (const b of this.root?.querySelectorAll('.lv-ctl button') || []) b.disabled = !online;   // nothing can reach an offline learner
+  }
   _info() {
     const h = this.hello; if (!h) return;
     const sc = h.scenario ? this.ui.scenarios.find(s => s.id === h.scenario) : null, x = sc ? this.ui.caseTextOf?.(sc) : null;
@@ -128,6 +140,11 @@ export class LiveConsole {
     this.d.info.textContent = `${x ? x.title : t('free_play')} · ${h.learner || t('lv_anon')} · ${sp}`;
   }
   _state(s) {
+    for (const a of s.acks || []) {                                      // the learner's engine answered: applied, or refused and why
+      const x = this.sentLi?.get(a.seq); if (!x || x.dataset.done) continue;
+      x.dataset.done = '1'; x.textContent = ' · ' + (a.ok ? t('lv_ack_ok') : t('lv_ack_no', { why: errText(a.error || '') })); x.className = 'lv-ack ' + (a.ok ? 'good' : 'bad');
+      if (!a.ok) this.ui.toast(t('lv_ack_no', { why: errText(a.error || '') }), true);
+    }
     const T = s.truth || {}, S = s.shown || {};
     const tile = (label, v, shown, cls = '') => el('div', { class: 'lv-tile ' + cls }, el('i', { text: label }), el('b', { text: v }), el('span', { class: 'small muted', text: shown === undefined ? t('lv_truth_only') : shown == null ? t('lv_not_shown') : t('lv_shown', { v: shown }) }));
     this.d.vit.replaceChildren(

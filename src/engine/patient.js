@@ -8,7 +8,7 @@ import { Thermal } from './thermal.js';
 import { Respiratory } from './respiratory.js';
 import { DrugSystem, DRUGS, IV_TRANSIT_S } from './drugs.js';
 import { CprMechanics, Defibrillator, ArrestState } from './cpr.js';
-import { RHYTHMS } from './rhythm.js';
+import { RHYTHMS, rhythmLabelKey } from './rhythm.js';
 import { clamp, lag } from './util.js';
 import { Chest, Neck, SITES, fonaPlan } from './surgical.js';
 import { EtTube, SEGMENTS } from './ett.js';
@@ -204,6 +204,7 @@ export class Patient {
     this.niv = null;   // non-invasive ventilation / high-flow nasal oxygen
     this.drugs = new DrugSystem(this.body, { dtSec: dt, propofolModel: this.spec.propofolModel, remiModel: this.spec.remiModel, pseudocholinesterase: this.spec.pseudocholinesterase ?? 1 });
     this.cpr = new CprMechanics(this.body, this.rng);
+    this.cprOnPulse = 0; this._cprN = 0;                                // compressions given while the patient has a pulse (scored, no physiological effect modelled)
     this.defib = new Defibrillator(this.body);
     this.arrest = new ArrestState(this.rng, spec?.causes || []);
     this.rhythmBase = this.spec.rhythm || 'NSR';
@@ -621,6 +622,7 @@ export class Patient {
     if (this.circ.mapArt < 65) this.timers.lowMapRenal += dt;            // renal hypoperfusion time (clinical.js)
     // CPR
     this.cpr.step(dt, t, arrested);
+    if (this.cpr.totalCompressions > this._cprN) { if (!arrested) this.cprOnPulse += this.cpr.totalCompressions - this._cprN; this._cprN = this.cpr.totalCompressions; }
     // arrest sympathetic surge then decline (design)
     if (arrested) this.arrestTone = lag(this.arrestTone, this.arrest.tArrest < 1200 ? 1.8 : 1.0, dt, 60);
     else this.arrestTone = lag(this.arrestTone, 1, dt, 30);
@@ -782,7 +784,7 @@ export class Patient {
     const hrE = info.perfusing ? this.circ.hr : (this.arrest.key === 'VF' ? 300 : this.arrest.key === 'TORSADES' ? 240 : this.arrest.key === 'PEA' ? 55 : 0);
     this.hrSmooth = lag(this.hrSmooth, hrE, dt, 3);
     m.hr = this.flags.ecgLeads ? Math.round(this.hrSmooth) : null;
-    m.rhythm = this.flags.ecgLeads ? this.arrest.key : null;
+    m.rhythm = this.flags.ecgLeads ? rhythmLabelKey(this.arrest.key, m.hr) : null;   // display only: the rhythm key itself is unchanged
     m.spo2 = this.flags.spo2Probe && this.circ.co > 0.8 ? clamp(Math.round(this.resp.spo2), 0, 100) : null;
     m.sbp = this.flags.aline ? Math.round(this.circ.sbp) : (this.nibp.sbp !== null ? Math.round(this.nibp.sbp) : null);
     m.dbp = this.flags.aline ? Math.round(this.circ.dbp) : (this.nibp.dbp !== null ? Math.round(this.nibp.dbp) : null);

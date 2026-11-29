@@ -182,7 +182,7 @@ export class Monitor {
       if (row.scale) { ctx.font = `500 ${10 * d}px ${UI}`; ctx.fillStyle = COL.text2; ctx.fillText(row.scale, 8 * d + lw + 7 * d, y + 7 * d); }
       ctx.font = `600 ${10.5 * d}px ${UI}`;
       if (!row.probe) { ctx.fillStyle = COL.text2; ctx.fillText(tr('mon_off'), 8 * d, y + 21 * d); }
-      else if (i === 0 && key) { ctx.fillStyle = key === 'NSR' || key === 'SINUS' ? '#c9d6e2' : '#ff8b95'; ctx.fillText(key.replace(/_/g, ' '), 8 * d, y + 21 * d); }
+      else if (i === 0 && key) { const lab = m.rhythm || key; ctx.fillStyle = lab === 'NSR' ? '#c9d6e2' : '#ff8b95'; ctx.fillText(lab.replace(/_/g, ' '), 8 * d, y + 21 * d); }   // sinus rhythm named by its rate (rhythmLabelKey)
       else if (i === 3 && capRR === 0) { ctx.fillStyle = '#ffb35c'; ctx.fillText('APNEA', 8 * d, y + 21 * d); }
       if (i < 3) { ctx.fillStyle = COL.line; ctx.fillRect(0, y + rowH - 1, trW, 1); }
     }

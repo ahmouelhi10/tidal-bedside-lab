@@ -19,3 +19,9 @@ export const RHYTHMS = {
 };
 export const isPerfusing = k => RHYTHMS[k].perfusing;
 export const isShockable = k => RHYTHMS[k].shockable;
+/** The sinus rhythm named by its rate, as a monitor reads it (< 60 bradycardia, > 100 tachycardia; REF erc2025). The engine's
+ *  rhythm key stays as set (a sinus node driven to 200/min by a tension pneumothorax is still 'NSR' to the engine); only the label follows the rate. */
+export function rhythmLabelKey(key, hr) {
+  if (key !== 'NSR' && key !== 'SINUS_BRADY' && key !== 'SINUS_TACH') return key;
+  return hr > 100 ? 'SINUS_TACH' : hr < 60 ? 'SINUS_BRADY' : 'NSR';
+}

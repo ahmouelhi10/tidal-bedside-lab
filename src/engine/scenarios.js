@@ -55,6 +55,11 @@ export const criteria = {
     const ccfScore = clamp((ccf - 0.4) / 0.2, 0, 1);
     return { frac: (rate + depth + ccfScore) / 3, detail: `rate-in-range ${(rate * 100).toFixed(0)}%, depth-in-range ${(depth * 100).toFixed(0)}%, CCF ${(ccf * 100).toFixed(0)}%` };
   }),
+  cprOnPulse: () => C('no_cpr_pulse', 'No chest compressions once the pulse is back', 4, 'aha2025_part7', p => {
+    // only scored once the pulse came back (the engine stops CPR at ROSC, so later compressions are the learner's): no free points for doing nothing
+    if (!p.arrest.roscCount && !p.cprOnPulse) return null;
+    return p.cprOnPulse <= 5 ? { frac: 1, detail: p.cprOnPulse ? `${p.cprOnPulse} compressions with a pulse` : 'none with a pulse' } : { frac: 0, detail: `${p.cprOnPulse} compressions with a pulse` };
+  }),
   epinephrine: (shockable) => C('epi_timing', shockable ? 'Epinephrine 1 mg after initial shocks fail, repeated every 3-5 min' : 'Epinephrine 1 mg as soon as feasible (non-shockable), every 3-5 min', 8, 'aha2025_part9', p => {
     const t0 = arrestT0(p); if (t0 === null) return null;
     const epi = drugsGiven(p, 'epinephrine').filter(d => d.t >= t0);
@@ -296,7 +301,7 @@ export const SCENARIOS = {
     init(p) { p.arrest.causes.coronary_thrombosis = true; p.stElevation = true; },
     timeline: [{ t: 600, run: p => { p.notes.push({ t: p.t, text: 'ventricular fibrillation' }); p.arrest.arrest('VF', p.t); } }],
     score: () => [criteria.monitorAndAccess(180), criteria.ecgEarly(), criteria.aspirin(), criteria.noRoutineOxygen(), criteria.nitroSafe(), criteria.cathLab(),
-      criteria.firstCompression(30), criteria.firstShock(120), criteria.shockEnergy(), criteria.cprQuality(), criteria.epinephrine(true), criteria.avoidClass3(), criteria.airwayVent(), criteria.postRosc({ cathLab: true }), criteria.demarche('defib')],
+      criteria.firstCompression(30), criteria.firstShock(120), criteria.shockEnergy(), criteria.cprQuality(), criteria.cprOnPulse(), criteria.epinephrine(true), criteria.avoidClass3(), criteria.airwayVent(), criteria.postRosc({ cathLab: true }), criteria.demarche('defib')],
     learning: ['Obtain a 12-lead ECG within 10 min of contact.', 'Aspirin 162-325 mg; oxygen only if SpO2 < 90%; nitroglycerin only when blood pressure allows.', 'Pads on before the rhythm degrades; shock VF immediately, then 2-min CPR cycles.', 'Post-ROSC: titrate oxygen to 90-98%, avoid hypotension, activate the cath lab.'],
   },
   witnessed_vf: {
@@ -305,7 +310,7 @@ export const SCENARIOS = {
     spec: { sex: 'M', age: 62, heightCm: 175, weightKg: 85, causes: [] },
     init(p) { p.flags.ecgLeads = true; p.flags.spo2Probe = true; },
     timeline: [{ t: 20, run: p => { p.notes.push({ t: p.t, text: 'collapse - ventricular fibrillation' }); p.arrest.arrest('VF', p.t); } }],
-    score: () => [criteria.firstCompression(30), criteria.firstShock(90), criteria.shockEnergy(), criteria.cprQuality(), criteria.epinephrine(true), criteria.avoidClass3(), criteria.airwayVent(), criteria.postRosc(), criteria.demarche('defib')],
+    score: () => [criteria.firstCompression(30), criteria.firstShock(90), criteria.shockEnergy(), criteria.cprQuality(), criteria.cprOnPulse(), criteria.epinephrine(true), criteria.avoidClass3(), criteria.airwayVent(), criteria.postRosc(), criteria.demarche('defib')],
     learning: ['Start compressions immediately, attach pads, shock as soon as charged.', 'Epinephrine after initial shocks fail; vasopressin and routine calcium/bicarbonate are not recommended.'],
   },
   opioid_pea: {
@@ -315,7 +320,7 @@ export const SCENARIOS = {
     preRunS: 20,
     init(p) { p.drugs.bolus('fentanyl', 400, 0); p.flags.spo2Probe = false; },   // the opioid does not block ROSC once oxygenated: the arrest cause is hypoxia (AHA 2025: standard resuscitation first, naloxone is an adjunct)
     timeline: [],
-    score: () => [criteria.monitorAndAccess(120), criteria.earlyVentilation(90), criteria.naloxone(), criteria.firstCompression(30), criteria.cprQuality(), criteria.epinephrine(false), criteria.avoidClass3(), criteria.reversibleCause('hypoxia', 'hypoxia', 'oxygenate and ventilate'), criteria.survival()],
+    score: () => [criteria.monitorAndAccess(120), criteria.earlyVentilation(90), criteria.naloxone(), criteria.firstCompression(30), criteria.cprQuality(), criteria.cprOnPulse(), criteria.epinephrine(false), criteria.avoidClass3(), criteria.reversibleCause('hypoxia', 'hypoxia', 'oxygenate and ventilate'), criteria.survival()],
     learning: ['In respiratory arrest from opioids, ventilation takes priority; naloxone does not replace airway care.', 'If pulseless: CPR + epinephrine; hypoxia is the reversible cause.'],
   },
   obese_rsi: {
@@ -624,11 +629,17 @@ export function playOut(p, scenario = p.scenario) {
   p.tick(steps); return +(steps * p.dt).toFixed(1);
 }
 
+/** Events that look at or record the patient without treating it (monitoring, examination, notes, an instructor's change). */
+const NOT_TREATMENT = new Set(['monitor.attach', 'nibp.cycle', 'note', 'lab.order', 'instructor.inject', 'team.order', 'team.confirm', 'team.correct', 'equipment.remove']);
+/** True when the learner did something to the patient: without it, "no harmful drug" and "patient still alive" are not earned. */
+export const treated = (p) => acts(p).some(e => !NOT_TREATMENT.has(e.type) && !e.type.startsWith('exam.'));
+
 export function scoreSession(p, scenario = p.scenario) {
   if (!scenario?.score) return { items: [], total: 0, max: 0, pct: 0, grade: '-' };
-  const items = [];
+  const items = [], idle = !treated(p);
   for (const c of [...scenario.score(), TEAM_CRITERION]) {           // closed-loop communication counts once the learner led the team
-    const r = c.eval(p); if (r === null || r === undefined) continue;
+    let r = c.eval(p); if (r === null || r === undefined) continue;
+    if (idle) r = { frac: 0, detail: 'not earned: no treatment given' };   // avoiding harm and a good outcome are not points for doing nothing
     items.push({ id: c.id, label: c.label, weight: c.weight, ref: c.ref, frac: +clamp(r.frac, 0, 1).toFixed(3), points: +(clamp(r.frac, 0, 1) * c.weight).toFixed(2), detail: r.detail });
   }
   const max = items.reduce((s, i) => s + i.weight, 0), total = items.reduce((s, i) => s + i.points, 0);

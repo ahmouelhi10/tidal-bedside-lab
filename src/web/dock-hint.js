@@ -41,7 +41,7 @@ export const DOCK_OF = Object.freeze({
   svt_converted: null, svt_no_early_shock: null, hk_no_hypo: null, na_rise: F, na_limit: null, na_no_hypotonic: null,
   po_no_fluid: null, po_spo2: null, ht_target: D, ht_no_crash: null, vb_no_txa: null, vb_controlled: null, sp_nadir: D,
   sp_nausea: null, pacu_settled: null, pacu_temp: null, avoid_class3: null, last_no_vaso: null, nitro_safe: null,
-  no_routine_o2: null, limit_attempts: null,
+  no_routine_o2: null, limit_attempts: null, no_cpr_pulse: null,
 });
 
 /** The dock button for a criterion id (undefined: not classified). Démarche criteria are done from the guided panel,

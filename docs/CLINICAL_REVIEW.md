@@ -141,6 +141,17 @@ In the `last_block` case (70-year-old woman, 158 cm, 55 kg), when the toxicity c
 |---|---|
 | Is it plausible for teaching that LAST-induced PEA/asystole almost never recovers within 25 min despite lipid and good CPR, or should lipid support the coronary perfusion during CPR more (larger effect on vascular tone in `crises.js`, design value)? | |
 
+## 5d. Found in a full test of the app (2026-11-29)
+
+**Untreated hypoglycaemia stays stable.** The engine models severe hypoglycaemia as a lowered level of consciousness below 2.2 mmol/L and an adrenergic heart-rate rise of up to +20/min below about 3.5 mmol/L (`crises.js`, REF textbook). Nothing gets worse with time. In the `hypoglycaemia` case a patient left at 1.8 mmol/L keeps the same vital signs for 8 minutes, and an untreated learner still gets the outcome points. That last part is now handled by the scoring: a learner who gives no treatment earns nothing.
+
+**Chest compressions on a patient with a pulse have no physiological effect.** The engine stops CPR at ROSC. Compressions the learner gives after that are counted and scored (`no_cpr_pulse` in the three arrest cases that grade CPR), but they do not change the circulation.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Should untreated severe hypoglycaemia progress within the length of a case: seizures, then falling consciousness and breathing, then arrest? If so, over what time course at 1.5-2 mmol/L? | |
+| Should compressions on a beating heart do anything in the model (for example lower cardiac output, or trigger an arrhythmia), or is scoring them enough for teaching? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

@@ -21,9 +21,11 @@ const modal = (label, cls = '') => { const ov = el('div', { class: 'modal ' + cl
 export function prebrief(caseText, team = false) {
   return new Promise((resolve) => {
     if (store.get('tbl.skipPrebrief') === '1') { resolve({ team }); return; }
+    document.querySelectorAll('.modal.pb').forEach(m => m.remove());   // a pre-brief left open by a case that was closed is not stacked under this one
     const ov = modal(t('pb_title'), 'pb'), skip = el('input', { type: 'checkbox', id: 'pbSkip' }), tm = el('input', { type: 'checkbox', id: 'pbTeam', checked: team });
     const items = PREBRIEF_ITEMS.filter(k => k !== 'objectives').map(k => el('li', {}, el('b', { text: t('pb_h_' + k) }), el('span', { text: t('pb_' + k) })));
     const go = () => { if (skip.checked) store.set('tbl.skipPrebrief', '1'); ov.remove(); resolve({ team: tm.checked }); };
+    ov._close = go;                                                    // Escape counts as "ready": the case clock does not stay paused
     ov.append(el('div', { class: 'box pb-box' },
       el('div', { class: 'phead' }, el('h2', { text: t('pb_title') + (caseText ? ' · ' + caseText.title : '') })),
       caseText ? el('p', { class: 'summary', text: caseText.summary }) : null,
@@ -31,6 +33,19 @@ export function prebrief(caseText, team = false) {
       caseText?.learning?.length ? el('div', {}, el('h4', { text: t('pb_h_objectives') }), el('ul', { class: 'muted' }, caseText.learning.map(l => el('li', { text: l })))) : null,
       el('label', { class: 'chk pb-team' }, tm, el('span', {}, el('b', { text: ' ' + t('tm_mode') }), el('span', { class: 'small muted', text: ' · ' + t('tm_mode_t') }))),
       el('div', { class: 'db-actions' }, el('label', { class: 'small muted pb-skip' }, skip, ' ' + t('pb_skip')), el('button', { class: 'primary', onclick: go, text: t('pb_go') }))));
+    document.body.append(ov); ov.querySelector('button.primary')?.focus();
+  });
+}
+
+/** After a reload: the case that was under way can be resumed. Resolves 'resume', 'new', or null (Escape: decide later; the case stays saved). */
+export function askResume(title, at) {
+  return new Promise((resolve) => {
+    const ov = modal(t('rs_title'), 'rs'), done = (v) => { ov.remove(); resolve(v); };
+    ov._close = () => done(null);
+    ov.append(el('div', { class: 'box sa-box' },
+      el('div', { class: 'phead' }, el('h2', { text: t('rs_title') })),
+      el('p', { text: t('rs_text', { title, at }) }),
+      el('div', { class: 'db-actions' }, el('button', { class: 'ghost', onclick: () => done('new'), text: t('rs_new') }), el('button', { class: 'primary', onclick: () => done('resume'), text: t('rs_resume') }))));
     document.body.append(ov); ov.querySelector('button.primary')?.focus();
   });
 }
@@ -44,6 +59,7 @@ export function selfAssess() {
     const ants = {}, rows = ANTS_CATEGORIES.map(k => el('div', { class: 'sa-row' }, el('span', { text: t('db_a_' + k) }),
       el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('db_a_' + k) }, ...[1, 2, 3, 4].map(v => { const b = el('button', { type: 'button', title: t('db_ants_' + v), text: String(v), onclick: () => { ants[k] = v; for (const x of b.parentElement.children) x.classList.toggle('on', x === b); } }); return b; }))));
     const done = (v) => { ov.remove(); resolve(v); };
+    ov._close = () => done(null);                                      // Escape skips the self-assessment; the debrief still follows
     ov.append(el('div', { class: 'box sa-box' },
       el('div', { class: 'phead' }, el('h2', { text: t('db_self_title') })),
       el('p', { class: 'muted small', text: t('db_self_note') }),

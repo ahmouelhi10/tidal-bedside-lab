@@ -1,12 +1,12 @@
 // DOM user interface: scenario/patient setup, intervention panels, event log, trends, teaching overlay, debrief. No framework.
-import { t, getLang, setLang, drugName, scenarioText, CRITERION_FR, errText } from './i18n.js';
+import { t, getLang, setLang, drugName, scenarioText, CRITERION_FR, errText, detailText } from './i18n.js';
 import { SPEEDS } from './sim.js';
 import { DRUGS, CALCIUM } from '/engine/drugs.js';
 import { FORCED_AIR_W } from '/engine/thermal.js';
 import { fluidVolumeMl } from '/engine/infection.js';
 import { Coach, levelPicker, levelChip, loadLevel, helpUsed } from './coach.js';
 import { dockTarget, guideTarget, tabOfEvents, controlOf, criterionControl, TAB_OF_EVENT, CRITERION_EVENT } from './dock-hint.js';
-import { bmiOf, bmiClass } from '/engine/anthropometrics.js';
+import { bmiOf, bmiClass, bodyProblem } from '/engine/anthropometrics.js';
 import { SKIN_TONES } from './gl/body.js';
 import { CAMERAS } from './scene.js';
 import { PROCEDURES, PARAMS, Guide, SKILL_CASE, equipmentOf, hasEquipment } from './procedures.js';
@@ -204,6 +204,10 @@ export class UI {
     this.tab = 'tab_drugs'; this.logLines = []; this.teach = false; this.toastT = 0; this.scenarios = []; this.inputs = {};
     this.effects = new EffectWatcher((r) => this.effectReport(r)); this.effLines = [];
     // every action, wherever it comes from (panels, guided steps, instruments), is watched for its measured effect
+    this.sim.addEventListener('action', (e) => {   // compressions on a patient with a pulse: said at once below the expert level (always scored)
+      const ty = e.detail.event?.type, p = this.sim.patient;
+      if ((ty === 'cpr.start' || ty === 'cpr.compress') && e.detail.result?.ok !== false && p && !p.arrest.arrested && loadLevel() !== 'expert' && !(p.t - (this._cprWarnT ?? -99) < 20)) { this._cprWarnT = p.t; this.toast(t('cpr_pulse_warn'), true); this.log(t('cpr_pulse_warn')); }
+    });
     this.sim.addEventListener('action', (e) => this.effects.watch(e.detail.event, e.detail.result, this.sim.patient, this.describe(e.detail.event) || e.detail.event.type));
     // drug countdown: each bolus starts a timer to its visible effect and to its peak (simulated time, see onset.js)
     this.drugClock = {};
@@ -542,7 +546,8 @@ export class UI {
   }
   openMenu() {
     if (this.sim.patient && !this.sim.finished) { this._speedBefore = this.sim.speed; this.sim.setSpeed(0); }
-    this.menuOpen = true; this.dom.menu.hidden = false; this.dom.resume.hidden = !this.sim.patient; this.dom.pins.hidden = true; this.syncChrome();
+    this.menuOpen = true; if (this.dom.cprBar) this.dom.cprBar.hidden = true;   // the case is no longer drawn: its CPR bar is not refreshed either
+    this.dom.menu.hidden = false; this.dom.resume.hidden = !this.sim.patient; this.dom.pins.hidden = true; this.syncChrome();
     this.scene.auto = true; this.queuePreview(true);
   }
   closeMenu(resume = false) {
@@ -592,7 +597,7 @@ export class UI {
     const hist = list.slice(-25).reverse();
     box.append(el('h4', { text: t('prog_hist') }), hist.length ? el('ol', { class: 'hist' }, hist.map(r => el('li', {},
       el('span', { class: 'small muted', text: new Date(r.at).toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) }),
-      el('span', { class: 'badge', text: t('area_' + r.area) }), el('b', { text: r.title || r.id || '' }), el('span', { text: pct(r.pct) + (r.grade ? ` · ${r.grade}` : '') })))) : el('p', { class: 'muted small', text: t('prog_empty') }));
+      el('span', { class: 'badge', text: t('area_' + r.area) }), el('b', { text: this._progTitle(r) }), el('span', { text: pct(r.pct) + (r.grade ? ` · ${r.grade}` : '') })))) : el('p', { class: 'muted small', text: t('prog_empty') }));
     box.append(el('p', { class: 'muted small', text: t('prog_local') }), el('div', { class: 'row2' },
       el('button', { class: 'ghost', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(loadProgress(), null, 1)], { type: 'application/json' })), download: 'tidal-progress.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }, text: t('prog_export') }),
       el('button', { class: 'ghost danger', onclick: () => { if (confirm(t('prog_clear_q'))) { clearProgress(); this.menuView('progress'); } }, text: t('prog_clear') })));
@@ -616,12 +621,18 @@ export class UI {
     this.dom.teamBox.append(card);
     return { ok: true, pending: true };
   }
+  /** A progress entry's title in the current language (the stored title is the one shown when it was recorded). */
+  _progTitle(r) {
+    const sc = this.scenarios.find(s => s.id === r.id); if (sc) return scenarioText(sc).title;
+    const pr = r.area === 'skills' ? PROCEDURES.find(x => x.id === r.id) : null; if (pr) return L(pr);
+    return r.id === 'free' ? t('free_play') : r.title || r.id || '';
+  }
   /** title, summary and objectives of a scenario in the current language */
   caseTextOf(sc) { return scenarioText(sc); }
   instructorView() {
     const box = el('div', { class: 'card lab-note inst' });
     const code = el('input', { type: 'text', maxlength: 6, autocomplete: 'off', placeholder: 'K7P2QX', 'aria-label': t('lv_code'), class: 'lv-code' });
-    const join = () => { if (code.value.trim()) (this.liveConsole ??= new LiveConsole(this)).open(code.value); };
+    const join = () => { if (code.value.trim()) (this.liveConsole ??= new LiveConsole(this)).open(code.value); else { this.toast(t('lv_code_empty'), true); code.focus(); } };
     code.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
     box.append(el('div', { class: 'lv-join' }, el('h4', { text: t('lv_join_title') }), el('p', { class: 'muted small', text: t('lv_join_t') }), el('div', { class: 'row2' }, code, el('button', { class: 'primary', onclick: join, text: t('lv_join') }))));
     const chk = (key, label, get, set) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: get(), onchange: e => set(e.target.checked) }), ' ', t(label));
@@ -630,7 +641,7 @@ export class UI {
       chk('teach', 'teaching', () => this.teach, v => { this.teach = v; if (this.dom.teach) this.dom.teach.hidden = !v; }),
       chk('hints', 'hints', () => this.hints, v => { this.hints = v; }),
       el('p', { class: 'muted small', text: t('inst_pick') }));
-    const tok = el('input', { type: 'password', autocomplete: 'off', placeholder: 'API_TOKEN', value: this._apiToken || '', oninput: e => { this._apiToken = e.target.value; } });
+    const tok = this.dom.instTok = el('input', { type: 'password', autocomplete: 'off', placeholder: 'API_TOKEN', value: this._apiToken || '', oninput: e => { this._apiToken = e.target.value; } });
     const out = el('div', { class: 'small' });
     const load = async () => {
       out.replaceChildren(el('span', { class: 'muted', text: '…' }));
@@ -685,7 +696,7 @@ export class UI {
       el('div', { class: 'row4' }, sex, num('inAge', t('age'), 18, 100, 1, 45), num('inH', t('height'), 140, 210, 1, 175), num('inW', t('weight'), 35, 250, 1, 80)),
       el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('skin') }), tone), this.dom.bmi),
       el('label', { class: 'f wide' }, el('span', { text: t('learner') }), this.inputs.learner = el('input', { type: 'text', id: 'inLearner', maxlength: 64, autocomplete: 'off', value: this._learner || '', oninput: e => { this._learner = e.target.value; } })),
-      el('button', { id: 'btnStart', class: 'primary big wide', onclick: () => { this._mode = this._view; this.onStart?.(this.readSetup()); }, text: this.sim.patient ? t('restart') : t('start_case') }), this.dom.info);
+      el('button', { id: 'btnStart', class: 'primary big wide', onclick: () => { if (!this.updateBmi()) return; this._mode = this._view; this.onStart?.(this.readSetup()); }, text: this.sim.patient ? t('restart') : t('start_case') }), this.dom.info);
     if (this.dom.menuR) this.dom.menuR.hidden = this._view === 'home';
     this.buildCards(); this.syncSpecInputs(); this.showScenarioInfo(); stepify(S);
   }
@@ -694,13 +705,14 @@ export class UI {
     this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.updateBmi(); this.queuePreview();
   }
   updateBmi() {
-    const h = Number(this.inputs.inH.value), w = Number(this.inputs.inW.value);
+    const num = (i) => (i.value.trim() === '' ? NaN : Number(i.value)), h = num(this.inputs.inH), w = num(this.inputs.inW);
     for (const x of this.dom.sexBtns || []) x.classList.toggle('on', x.dataset.sex === this.inputs.sex.value);
-    if (!(h > 0 && w > 0)) return; const b = bmiOf(w, h), ok = b >= 15 && b <= 65;
-    const near = SHAPES.reduce((best, [, v], i) => (Math.abs(v - b) < Math.abs(SHAPES[best][1] - b) ? i : best), 0);
+    const bad = bodyProblem({ age: num(this.inputs.inAge), heightCm: h, weightKg: w }), b = h > 0 && w > 0 ? bmiOf(w, h) : NaN;   // every field, empty included
+    const near = Number.isFinite(b) ? SHAPES.reduce((best, [, v], i) => (Math.abs(v - b) < Math.abs(SHAPES[best][1] - b) ? i : best), 0) : -1;
     (this.dom.shapeBtns || []).forEach((x, i) => x.classList.toggle('on', i === near && Math.abs(SHAPES[i][1] - b) < 4));
-    this.dom.bmi.textContent = ok ? `${t('bmi')} ${b.toFixed(1)} - ${t('bmi_class')[bmiClass(b)]}` : `${t('bmi')} ${b.toFixed(1)} - ${t('bmi_range')}`;
-    this.dom.bmi.classList.toggle('bad', !ok); const sb = document.getElementById('btnStart'); if (sb) sb.disabled = !ok;
+    this.dom.bmi.textContent = !bad ? `${t('bmi')} ${b.toFixed(1)} - ${t('bmi_class')[bmiClass(b)]}` : bad === 'bmi' ? `${t('bmi')} ${b.toFixed(1)} - ${t('bmi_range')}` : t('body_' + bad);
+    this.dom.bmi.classList.toggle('bad', !!bad); const sb = document.getElementById('btnStart'); if (sb) sb.disabled = !!bad;
+    return !bad;
   }
   showScenarioInfo() {
     const id = this.inputs.scenario.value, sc = this.scenarios.find(s => s.id === id); this.dom.info.replaceChildren();
@@ -757,7 +769,8 @@ export class UI {
     const x = scenarioText(sc);
     this.dom.card.append(el('div', { class: 'phead' }, el('h3', { text: x.title }), el('button', { class: 'x', 'aria-label': t('collapse'), title: t('collapse'), onclick: () => { this.dom.card.hidden = true; }, text: '×' })), el('p', { class: 'summary', text: x.summary }), el('h4', { text: t('objectives') }), el('ul', {}, x.learning.map(l => el('li', { text: l }))));
   }
-  onSessionStart() {
+  /** resumed: a case rebuilt after a reload (sim.restore): nothing is added to its log, no pre-brief, and its journal is rebuilt. */
+  onSessionStart(resumed = false) {
     this.closeMenu(false); this._speedBefore = 0;
     this.echoLab?.stop(); this.bronch?.stop(); this._busy = null;                 // the last patient's echo or scope window does not stay open, nor its "under way" wait
     this.logLines = []; this.dom.logList.replaceChildren(); this.guide = null; this._unseen = 0; this._logBadge(); this.toggleLog(false);
@@ -765,13 +778,14 @@ export class UI {
     this.speaker?.reset(); this.bodySound?.stop(); this._talkS = null; this._saidAt = 0; if (this.dom.say) this.dom.say.hidden = true;
     document.querySelectorAll('.ecg12-modal').forEach(m => m.remove());   // the last patient's 12-lead does not stay open
     // free play (physiology lab, instructor): standard monitoring connected from the start; in scored cases it is the learner's job
-    if (!this.sim.scenarioId && ['lab', 'instructor', undefined].includes(this._mode)) { this.sim.act({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }); this.sim.act({ type: 'nibp.cycle' }); }
+    if (resumed) this._rebuildLog();
+    else if (!this.sim.scenarioId && ['lab', 'instructor', undefined].includes(this._mode)) { this.sim.act({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }); this.sim.act({ type: 'nibp.cycle' }); }
     this.refreshCard(); this.dom.card.hidden = !this.scenarios.find(s => s.id === this.sim.scenarioId);
     this.panelOpen = false; this.dom.panelWrap.hidden = true; this._alarmMode = null; this.dom.alarm.hidden = true;
     this.buildTabs();
     this.syncSetupFromSession(); this.syncPins(); this.syncChrome();
     const skill = this.pendingSkill && PROCEDURES.find(pr => pr.id === this.pendingSkill);
-    if (skill) {                                                    // skills training: the patient starts without the equipment this procedure puts on, so the learner places it
+    if (skill && !resumed) {                                        // skills training: the patient starts without the equipment this procedure puts on, so the learner places it
       const p = this.sim.patient, prm = Object.fromEntries((skill.params || []).map(k => [k, PARAMS[k]?.opts?.[0]?.[0]])), off = equipmentOf(skill, { p, b: p.body, prm }).filter(k => hasEquipment(p, k));
       if (off.length) this.sim.act({ type: 'equipment.remove', items: off });
       setTimeout(() => this.startGuide(skill), 400);
@@ -780,10 +794,17 @@ export class UI {
     this.dom.teamBox?.replaceChildren(); this._teamId = 0;
     this.coach?.start(); if (this.coach && this.pendingSkill) this.coach.box.hidden = true;   // skills training: the guided panel is the help
     const sc0 = this.scenarios.find(s => s.id === this.sim.scenarioId);
-    if (sc0 && !this.pendingSkill) { const sp = this.sim.speed; this.sim.setSpeed(0); prebrief(scenarioText(sc0), !!this.teamMode).then((r) => { this.teamMode = !!r?.team; const c = this.dom.opts?.querySelector('#chkTeam'); if (c) c.checked = this.teamMode; if (this.sim.patient && !this.sim.finished && this.sim.speed === 0) this.sim.setSpeed(sp || 1); }); }   // scored case: pre-brief first, the clock waits
+    if (sc0 && !this.pendingSkill && !resumed) { const sp = this.sim.speed; this.sim.setSpeed(0); prebrief(scenarioText(sc0), !!this.teamMode).then((r) => { this.teamMode = !!r?.team; const c = this.dom.opts?.querySelector('#chkTeam'); if (c) c.checked = this.teamMode; if (this.sim.patient && !this.sim.finished && this.sim.speed === 0) this.sim.setSpeed(sp || 1); }); }   // scored case: pre-brief first, the clock waits
     if (this.sim.patient?.ward) { this.wardView = new WardView(this); this.tab = 'tab_ward'; this.panelOpen = true; this.dom.card.hidden = true; this.buildTabs(); }   // infectiology cases open the ward workspace
     if (this.scenarios.find(s => s.id === this.sim.scenarioId)?.kind === 'Echo') setTimeout(() => this.echoLab?.start(), 400);   // focused echo cases open the echo window
     this.dom.pins.classList.add('learn'); clearTimeout(this._learnT); this._learnT = setTimeout(() => this.dom.pins.classList.remove('learn'), 8000);   // names of the markers show for 8 s, then only on hover
+  }
+  /** The journal of a resumed case, rebuilt from its replayed log with each action's own time. */
+  _rebuildLog() {
+    const p = this.sim.patient; if (!p) return;
+    for (const e of p.log) { if (e.type === 'instructor.inject') continue; const d = e.refused && e.type === 'defib.shock' ? t('ev_shock_try') : this.describe(e); if (!d) continue; this.logLines.push(`[${mmss(e.t)}] ${e.refused ? '✗ ' : ''}${d}`); }   // a refused shock was not delivered
+    if (this.logLines.length > 300) this.logLines.splice(0, this.logLines.length - 300);
+    this.logLines.forEach(l => this.dom.logList.prepend(el('li', { text: l })));
   }
   /** Re-open the case menu with the running case's values (so "restart" and a language change keep what was chosen). */
   syncSetupFromSession() {
@@ -942,6 +963,13 @@ export class UI {
     };
     setTimeout(next, 30);
   }
+  /** A bolus far above this patient's usual dose (more than 5 times it) is given only on a second press within 6 s: an overdose stays possible, but never by a slip. */
+  _bigDose(k, amt, def, unit) {
+    if (!(def > 0 && amt > 5 * def)) { this._bigAsk = null; return false; }
+    const now = performance.now(), ask = this._bigAsk;
+    if (ask && ask.k === k && ask.amt === amt && now - ask.at < 6000) { this._bigAsk = null; return false; }
+    this._bigAsk = { k, amt, at: now }; this.toast(t('dose_big', { x: Math.round(amt / def), usual: def, unit }), true); return true;
+  }
   panelDrugs(P, b) {
     const basisW = { lbm: b.lbm, ibw: b.ibw, tbw: b.weightKg };
     for (const grp of DRUG_UI) {
@@ -957,7 +985,7 @@ export class UI {
             el('button', { type: 'button', class: 'dtog', 'aria-expanded': 'false', title: t('dr_more'), onclick: (e) => { const on = row.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(on)); this._dockKey = null; } },
               el('b', { text: name }), it.warn ? el('span', { class: 'warn', title: t('not_in_arrest'), text: ' ⚠' }) : null, el('span', { class: 'drun', text: t('dr_running') })),
             el('span', { class: 'dgv', dataset: { unit: d.unit }, text: `${def} ${d.unit}` }),
-            this.btn(it.route && it.route !== 'iv' ? t('route_' + it.route) : t('bolus'), () => this.act({ type: 'drug.bolus', drug: it.k, amount: Number(dose.value), ...(it.route ? { route: it.route } : {}) }, `${name} ${dose.value} ${d.unit}`), 'act dgive')),
+            this.btn(it.route && it.route !== 'iv' ? t('route_' + it.route) : t('bolus'), () => { const amt = Number(dose.value); if (this._bigDose(it.k, amt, def, d.unit)) return; this.act({ type: 'drug.bolus', drug: it.k, amount: amt, ...(it.route ? { route: it.route } : {}) }, `${name} ${dose.value} ${d.unit}`); }, 'act dgive')),
           el('div', { class: 'dcount', hidden: true, dataset: { drug: it.k } }, el('span', { class: 'dc-txt' }), el('span', { class: 'dc-bar' }, el('i'))), det);
         det.append(el('div', { class: 'dn' }, el('span', { class: 'muted small rule', text: it.ca ? t('ca_rule', { ml: Math.round(it.fixed / it.ca.mmolPerMl), c: it.ca.mmolPerMl }) : it.fixed ? t('basis_fixed') : `${it.per} ${d.unit}/kg · ${t('basis_' + it.basis)}` }), it.warn ? el('span', { class: 'warn small', text: '⚠ ' + t('not_in_arrest') }) : null),
           el('div', { class: 'dtime', dataset: { drug: it.k, dose: def } }, el('span', { class: 'muted small', text: '⏱ ' + t('dt_computing') })),
@@ -1348,7 +1376,9 @@ export class UI {
     let text, cls = 'eff';
     if (r.unmonitored) { text = t('eff_unmon'); cls += ' warn'; }
     else if (!r.changes.length) { text = t('eff_none'); cls += ' none'; }
-    else text = r.changes.map(c => c.k === 'apnoea' ? t('eff_apnoea', { from: c.from }) : c.k === 'rhythm' ? `${t('eff_rhythm')} ${c.from} → ${c.to}` : `${name(c.k)} ${c.from} → ${c.to} ${c.dir > 0 ? '↑' : '↓'}`).join(' · ');
+    else text = r.changes.map(c => (c.k === 'apnoea' ? t('eff_apnoea', { from: c.from }) : c.k === 'rhythm' ? `${t('eff_rhythm')} ${c.from} → ${c.to}` : `${name(c.k)} ${c.from} → ${c.to} ${c.dir > 0 ? '↑' : '↓'}`) + (c.before ? ` (${t('eff_before')})` : '')).join(' · ');
+    if (r.arrest) { text = `${t('eff_arrest')} ${text}`; cls += ' warn'; }   // an arrest in the window: the changes follow it, not necessarily this action
+    if (r.others) text += ` · ${t('eff_others', { n: r.others })}`;
     const li = el('li', { class: cls }, el('span', { class: 'eff-t', text: when }), el('b', { text: r.label }), el('span', { class: 'eff-c', text }));
     this.effLines.unshift(li); if (this.effLines.length > 8) this.effLines.pop();
     this.dom.effList?.replaceChildren(...this.effLines);
@@ -1508,16 +1538,17 @@ export class UI {
   }
 
   // ---------------------------------------------------------------- debrief
-  showDebrief(out, self = null) {
-    const x = this.sim.scenarioId ? scenarioText(this.scenarios.find(s => s.id === this.sim.scenarioId)) : null;
+  /** S: the finished case (scenario, patient, session), captured when the learner ended it, so a debrief never describes another case. */
+  showDebrief(out, self = null, S = { scenarioId: this.sim.scenarioId, patient: this.sim.patient, session: this.sim.session, playedT: this.sim.playedT }) {
+    const x = S.scenarioId ? scenarioText(this.scenarios.find(s => s.id === S.scenarioId)) : null;
     const sc = (out.server && out.server.score) || out.local;
     const ov = el('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('score_title') });
     const box = el('div', { class: 'box db-box' }, el('div', { class: 'phead' }, el('h2', { text: t('score_title') + (x ? ' · ' + x.title : '') }), el('button', { class: 'x', 'aria-label': t('close'), onclick: () => ov.remove(), text: '×' })));
     const v = out.server ? (out.server.verified ? t('verified') : t('unverified')) : t('offline');
-    const help = helpUsed(this.sim.patient?.log || []);
-    const scen = this.scenarios.find(s => s.id === this.sim.scenarioId);
+    const help = helpUsed(S.patient?.log || []);
+    const scen = this.scenarios.find(s => s.id === S.scenarioId);
     recordProgress({ area: scen ? (scen.kind === 'ACLS' ? 'resus' : scen.kind === 'Echo' ? 'echo' : scen.kind === 'Infectiology' ? 'inf' : 'chal') : 'lab', id: scen ? scen.id : 'free', title: x ? x.title : t('free_play'),
-      pct: sc ? sc.pct : null, grade: sc?.grade, verified: !!out.server?.verified, spec: this.sim.session?.spec, selfPct: self?.pct ?? null });
+      pct: sc ? sc.pct : null, grade: sc?.grade, verified: !!out.server?.verified, spec: S.session?.spec, selfPct: self?.pct ?? null });
     const notes = {}, rec = { scen: x, sc, out, self, notes };
     // 1. reactions: the learner speaks first
     const reactions = el('div', {}, el('p', { class: 'muted', text: t('db_react_lead') }), reflect(notes, 'reactions', t('db_react_q')));
@@ -1526,7 +1557,7 @@ export class UI {
     const description = el('div', {}, x ? el('p', { class: 'summary', text: x.summary }) : null, el('h4', { text: t('rec_times') }), keyBox, reflect(notes, 'description', t('db_desc_q')));
     // 3. analysis: score, self-assessment calibration, moments to discuss, criteria, replay timeline
     const analysis = el('div', {});
-    if (out.playedOutS > 0) analysis.append(el('p', { class: 'muted', text: t('db_played_out', { at: mmss(this.sim.playedT ?? 0), rest: mmss(out.playedOutS) }) }));
+    if (out.playedOutS > 0) analysis.append(el('p', { class: 'muted', text: t('db_played_out', { at: mmss(S.playedT ?? 0), rest: mmss(out.playedOutS) }) }));
     if (sc) {
       const pct = Math.max(0, Math.min(100, sc.pct)), C = 2 * Math.PI * 54, col = pct >= 80 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)';
       const ring = el('div', { class: 'ring', style: `--ring:${col}` });
@@ -1541,7 +1572,7 @@ export class UI {
     analysis.append(momBox);
     if (sc) analysis.append(el('h4', { text: t('db_criteria') }), el('div', {}, sc.items.map(i => { const f = i.weight ? i.points / i.weight : 0; return el('div', { class: 'crit' },
       el('span', { class: 'cl', text: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label }), el('span', { class: 'cp', text: `${i.points.toFixed(1)} / ${i.weight}` }),
-      el('span', { class: 'bar' }, el('i', { class: f >= 0.8 ? '' : f >= 0.4 ? 'mid' : 'low', style: `width:${(f * 100).toFixed(0)}%` })), el('span', { class: 'cd', text: i.detail })); })));
+      el('span', { class: 'bar' }, el('i', { class: f >= 0.8 ? '' : f >= 0.4 ? 'mid' : 'low', style: `width:${(f * 100).toFixed(0)}%` })), el('span', { class: 'cd', text: detailText(i.detail) })); })));
     // replay timeline: rebuilt from the event log by the engine itself, so the curves are exactly what happened
     const tlBox = el('div', { class: 'db-tl' }, el('h4', { text: t('tl_title') }), el('p', { class: 'muted small', text: t('tl_building') }));
     analysis.append(tlBox);
@@ -1555,8 +1586,8 @@ export class UI {
     const P = pearls({ reactions, description, analysis, summary });
     box.append(P.root);
     setTimeout(() => {
-      const p = this.sim.patient, ss = this.sim.session; if (!p || !ss) return;
-      try { rec.tl = buildTimeline({ spec: ss.spec, seed: ss.seed, scenario: this.sim.scenarioId, log: p.log, until: p.t }, SCENARIOS, 5); }
+      const p = S.patient, ss = S.session; if (!p || !ss) return;
+      try { rec.tl = buildTimeline({ spec: ss.spec, seed: ss.seed, scenario: S.scenarioId, log: p.log, until: p.t }, SCENARIOS, 5); }
       catch (e) { tlBox.lastChild.textContent = String(e.message || e); return; }
       const mark = this.drawTimeline(tlBox, rec.tl), k = keyActionTimes(rec.tl.events);
       keyBox.replaceChildren(el('table', { class: 'rec-crit' }, ...Object.entries(k).map(([n, s]) => el('tr', {}, el('td', { text: t('rec_k_' + n) }), el('td', { text: s == null ? '—' : mmss(s) })))));

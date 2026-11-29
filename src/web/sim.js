@@ -1,7 +1,10 @@
 // Simulation runtime: owns the Patient, the fixed-step clock (with fast-forward), the event log and the server session.
-import { Patient, DT } from '/engine/patient.js';
+import { Patient, DT, replay } from '/engine/patient.js';
 import { SCENARIOS, scoreSession } from '/engine/scenarios.js';
+import { bodyProblem } from '/engine/anthropometrics.js';
 import { sendWithRetry } from './retry.js';
+import { packCase, saveCase, loadCase, clearCase } from './resume.js';
+const store = () => { try { return window.sessionStorage; } catch { return null; } };
 
 export const SPEEDS = [0, 1, 2, 5, 10, 30];
 
@@ -26,6 +29,8 @@ export class Sim extends EventTarget {
   async start({ scenarioId = null, spec = {}, learner = '' } = {}) {
     let seed, bodySpec, sessionId = null;
     const base = scenarioId ? SCENARIOS[scenarioId].spec : { sex: 'M', age: 45, heightCm: 175, weightKg: 80 };
+    const bad = bodyProblem({ ...base, ...spec });                          // checked here too: a refused body must not fall back to a local case
+    if (bad) throw Object.assign(new Error(`body outside the tested range (${bad})`), { bodyField: bad });
     if (this.online) {
       try {
         const r = await fetch('/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scenario: scenarioId, spec, learner }) });
@@ -33,10 +38,31 @@ export class Sim extends EventTarget {
       } catch { this.online = false; }
     }
     if (seed === undefined) { seed = (crypto.getRandomValues(new Uint32Array(1))[0] % 2147483646) + 1; bodySpec = { ...base, ...spec }; }
-    this.scenarioId = scenarioId; this.session = { id: sessionId, seed, spec: bodySpec };
+    this.scenarioId = scenarioId; this.session = { id: sessionId, seed, spec: bodySpec }; this.learner = learner;
     this.patient = new Patient(bodySpec, { seed, scenario: scenarioId ? SCENARIOS[scenarioId] : null });
-    this.acc = 0; this.feed = []; this.trend = []; this._trendT = -1; this.finished = false; this.playedT = null; this.speed = 1; this.lastNoteIdx = 0; this._seenEvents = 0;
+    this._reset(); this.save();
     this.emit('started', { scenarioId });
+    return this.patient;
+  }
+  _reset() {
+    this.acc = 0; this.feed = []; this.trend = []; this._trendT = -1; this.finished = false; this.playedT = null; this.speed = 1; this.lastNoteIdx = 0; this._seenEvents = 0; this._savedT = this.patient ? this.patient.t : 0;
+  }
+
+  /** Keeps the running case in this tab's sessionStorage (resume.js), so a reload can rebuild it by replay. */
+  save() {
+    const p = this.patient, st = store(); if (!p || !st) return;
+    if (this.finished) { clearCase(st); return; }
+    saveCase(st, packCase({ session: this.session, scenarioId: this.scenarioId, learner: this.learner, patient: p, meta: this.meta })); this._savedT = p.t;
+  }
+  /** A saved case of this tab that can be rebuilt, or null. */
+  savedCase() { const st = store(); if (!st) return null; const c = loadCase(st); return c && (c.scenarioId === null || SCENARIOS[c.scenarioId]) ? c : null; }
+  forgetSaved() { const st = store(); if (st) clearCase(st); }
+  /** Rebuilds a saved case by replaying its log to the time it had reached: the same patient, hash and server session as before the reload. */
+  restore(c) {
+    this.scenarioId = c.scenarioId; this.session = { id: c.id, seed: c.seed, spec: c.spec }; this.learner = c.learner; this.meta = c.meta;
+    this.patient = replay({ spec: c.spec, seed: c.seed, scenario: c.scenarioId, log: c.log, until: c.t }, SCENARIOS);
+    this._reset(); this.speed = 0; this._seenEvents = this.patient.arrest.events.length; this.lastNoteIdx = this.patient.notes.length;   // what happened before the reload is not announced again
+    this.emit('started', { scenarioId: c.scenarioId, resumed: true });
     return this.patient;
   }
 
@@ -53,7 +79,7 @@ export class Sim extends EventTarget {
     const p = this.patient; if (!p || this.finished || this.speed === 0) return 0;
     this.acc += Math.min(realDt, 0.25) * this.speed;
     let steps = Math.floor(this.acc / DT); if (steps > this.maxStepsPerFrame) { steps = this.maxStepsPerFrame; this.acc = steps * DT; }
-    if (steps > 0) { p.tick(steps); this.acc -= steps * DT; this._afterTicks(); }
+    if (steps > 0) { p.tick(steps); this.acc -= steps * DT; this._afterTicks(); if (p.t - (this._savedT ?? 0) >= 2) this.save(); }
     return steps;
   }
   _afterTicks() {
@@ -73,6 +99,7 @@ export class Sim extends EventTarget {
   act(event) {
     const p = this.patient; if (!p || this.finished) return { ok: false, error: 'no active session' };
     const r = p.dispatch(event);
+    if (event.type !== 'cpr.compress' || p.t - (this._savedT ?? 0) >= 1) this.save();   // an instructor's change or a learner's act is kept at once (a run of compressions, once a second)
     if (event.type !== 'instructor.inject') this.emit('action', { event, result: r, t: p.t });   // not announced to the learner: the patient simply changes
     return r;
   }
@@ -82,7 +109,7 @@ export class Sim extends EventTarget {
   /** End the session; submit the log for authoritative verification if a server session exists. */
   async finish() {
     const p = this.patient; if (!p) return null;
-    this.finished = true;
+    this.finished = true; this.forgetSaved();                 // an ended case is not offered again
     const out = { local: null, server: null, online: Boolean(this.session.id) };
     // the log and hash are taken at the moment the learner ended; the submit runs while the rest of the case plays out here
     this.playedT = p.t;

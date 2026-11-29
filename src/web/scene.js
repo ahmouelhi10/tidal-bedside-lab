@@ -473,6 +473,8 @@ export class Scene {
 
   setPatient(spec, tone = this.tone) {
     const r = this.r;
+    this.breathPh = 0; this.sheetB = null; this._skinT = null; this._bedT = null;   // fresh smoothed state for the new body: nothing from the previous patient (or a broken one) carries over
+    this.faceAnim = new FaceAnim(); this.wakeAnim = new WakeAnim(); this.bedAnim = new BedAnim(); this.pupilAnim = new PupilAnim(); this.cprAnim = new CprAnim(); this.bodyAnim = new BodyAnim(); this.skinAnim = new SkinAnim();
     if (this.body) for (const g of Object.values(this.body.g)) r.release(g);
     const morph = morphology({ sex: spec.sex, age: spec.age, heightCm: spec.heightCm, weightKg: spec.weightKg });
     let b, g, M;

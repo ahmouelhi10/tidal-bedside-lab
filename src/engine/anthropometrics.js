@@ -7,6 +7,14 @@ export const WHO_BMI_CLASSES = [
 ];
 export const bmiOf = (w, hCm) => w / Math.pow(hCm / 100, 2);
 export const bmiClass = bmi => WHO_BMI_CLASSES.find(c => bmi < c.max).key;
+/** The tested adult body envelope: the server rejects anything outside it and the case builder will not start it. */
+export const BODY_LIMITS = Object.freeze({ age: Object.freeze([18, 100]), heightCm: Object.freeze([140, 210]), weightKg: Object.freeze([35, 250]), bmi: Object.freeze([15, 65]) });
+/** The first field of a body outside the envelope ('age', 'heightCm', 'weightKg' or 'bmi'), or null when the body is valid. */
+export function bodyProblem({ age, heightCm, weightKg } = {}) {
+  for (const [k, v] of [['age', age], ['heightCm', heightCm], ['weightKg', weightKg]]) { const [lo, hi] = BODY_LIMITS[k]; if (!(typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi)) return k; }
+  const b = bmiOf(weightKg, heightCm);
+  return b >= BODY_LIMITS.bmi[0] && b <= BODY_LIMITS.bmi[1] ? null : 'bmi';
+}
 
 export const bsaMosteller = (w, h) => Math.sqrt((w * h) / 3600);                         // REF mosteller1987
 export const bsaDuBois = (w, h) => 0.007184 * Math.pow(w, 0.425) * Math.pow(h, 0.725);  // REF dubois1916

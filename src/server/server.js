@@ -9,6 +9,7 @@ import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { SCENARIOS, scenarioList } from '../engine/scenarios.js';
 import { EVENT_TYPES } from '../engine/patient.js';
+import { BODY_LIMITS } from '../engine/anthropometrics.js';
 import { createLive, checkInjects } from './live.js';
 import { researchRows, validateSelf } from './research.js';
 
@@ -18,7 +19,7 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 
 export const LIMITS = Object.freeze({
   maxBodyBytes: 1_000_000, maxEvents: 20_000, maxSimSeconds: 4 * 3600, maxStrLen: 64,
-  body: { age: [18, 100], heightCm: [140, 210], weightKg: [35, 250] }, bmi: [15, 65],        // BMI envelope = the range covered by the engine's baseline sweep test
+  body: { age: BODY_LIMITS.age, heightCm: BODY_LIMITS.heightCm, weightKg: BODY_LIMITS.weightKg }, bmi: BODY_LIMITS.bmi,        // BMI envelope = the range covered by the engine's baseline sweep test
   ratePerMinute: 120, replayTimeoutMs: 120_000, replayConcurrency: 2, replayQueue: 100,   // a whole class finishing at once queues (a few seconds each) instead of being refused (docs/DEPLOYMENT.md)
 });
 const EVENT_SET = new Set(EVENT_TYPES);
