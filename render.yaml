@@ -11,5 +11,7 @@ services:
     envVars:
       - key: TRUST_PROXY        # Render's proxy sets X-Forwarded-For, so each learner gets their own rate limit
         value: "1"
+      - key: TRUST_PROXY_HOPS   # Render and Cloudflare append the client and two proxies to whatever the client sent:
+        value: "3"              # the real client is 3rd from the right (measured 2026-11-29 with /api/health `proxy`)
       - key: API_TOKEN          # instructor endpoints; Render generates a random value, readable in the dashboard
         generateValue: true
