@@ -59,6 +59,21 @@ Measured with `npm run load-test` (25 November 2026; 20-CPU workstation, Node 24
 - Not measured: the live instructor channel (Server-Sent Events) under many viewers, and the production host itself (no load was sent to it).
 - Live channel limits (`LIVE_LIMITS` in `src/server/live.js`): at most 500 open cases, 8 instructors and 4 learner tabs per case; 20 wrong join codes a minute per client address; a stream whose reader stops reading is dropped after 256 KB of unsent data; a case's channel closes when it is submitted; at most 200 instructor changes per case and one every 0.5 s. With API_TOKEN set, sending a change needs the instructor token (entered in the instructor panel); a joined instructor's console carries a watcher token, so the wrong-code limit does not lock it out.
 
+## Live check after every push
+
+`.github/workflows/live-check.yml` runs `npm run live-check` (`scripts/live-check.js`) after every push to `main`, and once a day. It waits until the live site serves the pushed commit (`/api/health` reports `commit` from Render's `RENDER_GIT_COMMIT`; without it, until every served file matches), then checks:
+
+- **Deploy and integrity:** health is up, and every file of `src/web` and `src/engine` is served byte for byte as in the repository.
+- **API:** the scenario list matches the engine. The instructor list and the research export refuse a caller without the token.
+- **Headers:** CSP, framing, sniffing, referrer, caching. A missing HSTS header is a warning.
+- **Proxy:** the per-address limits use the real client address, also when the client invents an `X-Forwarded-For`. If Render changes its proxy chain, this check fails.
+- **Browser** (headless Chrome):
+  - the page loads with no console or network error;
+  - every case runs 5 simulated minutes with finite vital signs and no raw translation key;
+  - at phone size (375 px) nothing scrolls sideways and the monitor button fits.
+
+The cases are played offline in the page, so the check creates no session in the production data. It sends no load and no attack traffic. The report is the run's job summary on GitHub and is also kept as an artifact (`live-check-report-<commit>`). A failure fails the run, and GitHub then emails the person who pushed. Run it by hand with `npm run live-check` (`LIVE_URL`, `LIVE_COMMIT`, `LIVE_WAIT_MIN`, `LIVE_BROWSER=0`); the report goes to `reports/live-check.md`.
+
 ## Operations
 
 - **Backups**: copy `DATA_DIR`. **Retention**: delete old session files according to your policy; they contain pseudonymous learner IDs, scores and event logs.

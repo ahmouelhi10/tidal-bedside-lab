@@ -16,6 +16,7 @@
     "verify": "npm run check && npm test",
     "smoke": "node scripts/smoke.js",
     "load-test": "node scripts/load-test.js",
-    "docs": "node scripts/gen-references.js"
+    "docs": "node scripts/gen-references.js",
+    "live-check": "node scripts/live-check.js"
   }
 }

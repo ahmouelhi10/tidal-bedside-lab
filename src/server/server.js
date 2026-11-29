@@ -23,6 +23,8 @@ export const LIMITS = Object.freeze({
   ratePerMinute: 120, replayTimeoutMs: 120_000, replayConcurrency: 2, replayQueue: 100,   // a whole class finishing at once queues (a few seconds each) instead of being refused (docs/DEPLOYMENT.md)
 });
 const EVENT_SET = new Set(EVENT_TYPES);
+// the commit this process runs, when the host says (Render sets RENDER_GIT_COMMIT): the live check waits for it after a push
+const DEPLOYED_COMMIT = String(process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 40) || null;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin',
@@ -156,7 +158,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   async function api(req, res, url, ip) {
     const parts = url.pathname.split('/').filter(Boolean);              // ['api', ...]
     const m = req.method;
-    if (parts[1] === 'health' && parts.length === 2 && m === 'GET') return send(res, 200, { status: 'ok', version: VERSION, uptimeS: Math.round((Date.now() - started) / 1000), scenarios: Object.keys(SCENARIOS).length, node: process.version, proxy: proxyShape(req, ip) });
+    if (parts[1] === 'health' && parts.length === 2 && m === 'GET') return send(res, 200, { status: 'ok', version: VERSION, uptimeS: Math.round((Date.now() - started) / 1000), scenarios: Object.keys(SCENARIOS).length, node: process.version, commit: DEPLOYED_COMMIT, proxy: proxyShape(req, ip) });
     if (parts[1] === 'scenarios' && parts.length === 2 && m === 'GET') return send(res, 200, scenarioList());
     if (parts[1] === 'live' && parts.length >= 4) return live.handle(req, res, parts, ip);   // live instructor channel (see live.js)
     if (parts[1] === 'research' && parts[2] === 'export' && parts.length === 3 && m === 'GET') {   // de-identified rows for validity studies (research.js)

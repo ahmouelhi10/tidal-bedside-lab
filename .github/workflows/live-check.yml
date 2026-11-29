@@ -1,0 +1,44 @@
+name: Live check
+
+# After every push to main, Render deploys it. This waits until the live site serves that commit, then checks it and
+# publishes a diagnostic report (scripts/live-check.js): on the run page (job summary), as an artifact, and as
+# annotations for anything that failed or warned. A failure fails the run, so GitHub emails the pusher.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'     # once a day as well: catches a host or certificate change with no push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check
+  cancel-in-progress: true   # only the newest commit is worth checking
+
+jobs:
+  live:
+    name: Live site diagnostics
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Headless Chrome is preinstalled on the runner. No dependency to install.
+      - name: Wait for the deploy, then check the live site
+        run: npm run live-check
+        env:
+          LIVE_URL: https://tidal-bedside-lab.onrender.com
+          LIVE_COMMIT: ${{ github.sha }}   # on the daily run, the newest commit of main
+          LIVE_WAIT_MIN: '25'
+          LIVE_REPORT: live-check-report.md
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-check-report-${{ github.sha }}
+          path: live-check-report.md
+          if-no-files-found: warn
