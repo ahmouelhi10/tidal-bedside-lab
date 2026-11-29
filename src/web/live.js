@@ -90,19 +90,34 @@ export class LiveConsole {
       el('header', { class: 'lv-head' }, d.title, d.status, el('button', { class: 'x', 'aria-label': t('close'), onclick: () => this.close(), text: '×' })),
       el('div', { class: 'lv-body' }, el('div', { class: 'lv-mon' }, d.info, d.vit, el('h4', { text: t('lv_feed') }), d.feed), controls));
     document.body.append(this.root);
-    this.es = new EventSource(`/api/live/join/${encodeURIComponent(code)}`);
-    this.es.addEventListener('hello', (e) => { const h = JSON.parse(e.data); this.hello = h; this._info(); this._status(h.learnerOnline); });
+    this.watcher = null; this._retries = 0; this._connect();
+  }
+  /** Opens the instructor stream. After the first join the server's watcher token goes with every reconnect and change,
+   *  so a wrong-code limit tripped by someone on the same network cannot lock this instructor out. */
+  _connect() {
+    const d = this.d, w = this.watcher ? `?w=${encodeURIComponent(this.watcher)}` : '';
+    this.es = new EventSource(`/api/live/join/${encodeURIComponent(this.code)}${w}`);
+    this.es.addEventListener('hello', (e) => { const h = JSON.parse(e.data); this.hello = h; this.watcher = h.watcher || this.watcher; this._retries = 0; this._info(); this._status(h.learnerOnline); });
     this.es.addEventListener('learner', (e) => this._status(JSON.parse(e.data).online));
     this.es.addEventListener('state', (e) => this._state(JSON.parse(e.data)));
     this.es.addEventListener('sent', (e) => { const c = JSON.parse(e.data); d.sent.prepend(el('li', { text: `#${c.seq} ${c.what === 'marker' ? '📍 ' + c.text : t('lv_w_' + c.what) + (c.mlPerMin ? ` ${c.mlPerMin} mL/min` : '') + (c.side ? ` (${c.side})` : '')}` })); });
-    this.es.onerror = () => { if (this.es?.readyState === EventSource.CLOSED) { d.status.textContent = t('lv_nocase'); d.status.className = 'lv-status bad'; } else { d.status.textContent = t('lv_connecting'); d.status.className = 'lv-status'; } };
+    this.es.onerror = () => {
+      if (this.es?.readyState === EventSource.CLOSED) {
+        // the browser gives up on a refused stream (e.g. 429); retry with the watcher token a few times before saying the case is gone
+        if (this.watcher && this._retries < 5 && this.root) { this._retries++; this.es.close(); setTimeout(() => { if (this.root) this._connect(); }, 2000 * this._retries); return; }
+        d.status.textContent = t('lv_nocase'); d.status.className = 'lv-status bad';
+      } else { d.status.textContent = t('lv_connecting'); d.status.className = 'lv-status'; }
+    };
   }
   close() { this.es?.close(); this.es = null; this.root?.remove(); this.root = null; }
   async send(cmd) {
     try {
-      const r = await fetch(`/api/live/join/${encodeURIComponent(this.code)}/cmd`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cmd) });
+      const headers = { 'content-type': 'application/json' };
+      if (this.watcher) headers['x-live-watcher'] = this.watcher;
+      if (this.ui._apiToken) headers.authorization = 'Bearer ' + this.ui._apiToken;   // required by the server when it has an API_TOKEN
+      const r = await fetch(`/api/live/join/${encodeURIComponent(this.code)}/cmd`, { method: 'POST', headers, body: JSON.stringify(cmd) });
       const b = await r.json().catch(() => ({}));
-      if (!r.ok) this.ui.toast(b.error || `HTTP ${r.status}`, true); else if (!b.delivered) this.ui.toast(t('lv_offline'), true);
+      if (!r.ok) this.ui.toast(r.status === 403 ? t('lv_needtoken') : b.error || `HTTP ${r.status}`, true); else if (!b.delivered) this.ui.toast(t('lv_offline'), true);
     } catch { this.ui.toast(t('offline'), true); }
   }
   _status(online) { this.d.status.textContent = online ? t('lv_online') : t('lv_learner_off'); this.d.status.className = 'lv-status ' + (online ? 'good' : 'warn'); }

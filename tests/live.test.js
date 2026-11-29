@@ -113,3 +113,74 @@ test('a session with instructor changes replays to the same hash, and the change
   const h = mk(); h.dispatch({ type: 'instructor.inject', what: 'hyperkalaemia' }); h.run(5); assert.ok(h.lytes.k >= 6.5);
   assert.ok(new Patient({}).stateHash() !== h.stateHash());
 });
+
+// ------------------------------------------------------------------ audit run 2: who can change the case, and what is kept
+async function withTokenServer(apiToken, fn) {
+  const s = createServer({ port: 0, host: '127.0.0.1', dataDir: tmp(), quiet: true, apiToken });
+  const addr = await s.listen(); const base = `http://127.0.0.1:${addr.port}`;
+  try { return await fn(base, addr.port); } finally { await s.close(); }
+}
+async function liveCase(base) {
+  const sess = await (await post(base + '/api/sessions', { scenario: null })).json();
+  const { code } = await (await post(`${base}/api/live/${sess.id}/open`, {})).json();
+  const learner = sseReader(await fetch(`${base}/api/live/${sess.id}/stream`)); await learner.next('watchers');
+  return { sess, code, learner };
+}
+const cmdPost = (base, code, body, headers = {}) => fetch(`${base}/api/live/join/${code}/cmd`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+test('a learner who reports the case finished cannot stop delivered changes from being required', async () => {
+  await withServer(async (base) => {
+    const { sess, code, learner } = await liveCase(base);
+    assert.equal((await post(`${base}/api/live/${sess.id}/state`, { t: 5, finished: true })).status, 204);
+    const r = await (await cmdPost(base, code, { what: 'vf' })).json();
+    assert.equal(r.delivered, true);
+    await learner.next('cmd');
+    const p = new Patient(sess.spec, { seed: sess.seed }); p.run(20);   // the learner leaves the VF out of its log
+    const res = (await (await post(`${base}/api/sessions/${sess.id}/submit`, { log: p.log, until: +p.t.toFixed(3), hash: p.stateHash() })).json()).result;
+    assert.equal(res.verified, false); assert.ok(res.instructorMismatch);
+    learner.close();
+  });
+});
+
+test('with an API_TOKEN only the instructor token can change the case; the join code alone (the learner has it) cannot', async () => {
+  await withTokenServer('inst-token', async (base) => {
+    const { code, learner } = await liveCase(base);
+    assert.equal((await cmdPost(base, code, { what: 'bleed_stop' })).status, 403, 'the learner cannot send itself a helpful change');
+    assert.equal((await cmdPost(base, code, { what: 'vf' }, { authorization: 'Bearer wrong' })).status, 403);
+    const ok = await (await cmdPost(base, code, { what: 'vf' }, { authorization: 'Bearer inst-token' })).json();
+    assert.equal(ok.delivered, true);
+    assert.equal((await cmdPost(base, code, { what: 'vf' }, { authorization: 'Bearer inst-token' })).status, 429, 'at most one change every half second');
+    learner.close();
+  });
+});
+
+test('a joined instructor keeps access through a wrong-code lockout on its address; others still meet the limit first', async () => {
+  await withServer(async (base) => {
+    const { code, learner } = await liveCase(base);
+    const instr = sseReader(await fetch(`${base}/api/live/join/${code}`));
+    const { watcher } = await instr.next('hello');
+    assert.match(watcher, /^[0-9a-f]{32}$/);
+    for (let i = 0; i < 20; i++) await fetch(`${base}/api/live/join/ZZZZZZ`);      // someone on the same address guesses
+    assert.equal((await fetch(`${base}/api/live/join/${code}`)).status, 429, 'a code-only request still meets the limit before any lookup');
+    assert.equal((await fetch(`${base}/api/live/join/ZZZZZZ?w=${'0'.repeat(32)}`)).status, 429, 'a made-up watcher token does not help');
+    const again = await fetch(`${base}/api/live/join/${code}?w=${watcher}`, { signal: AbortSignal.timeout(5000) });
+    assert.equal(again.status, 200, 'the joined instructor reconnects'); again.body.cancel().catch(() => {});
+    assert.equal((await cmdPost(base, code, { what: 'marker', text: 'still here' }, { 'x-live-watcher': watcher })).status, 200, 'and still sends changes');
+    instr.close(); learner.close();
+  });
+});
+
+test('a change sent while the case is being submitted is refused, not silently required', async () => {
+  const http = await import('node:http');
+  await withTokenServer('', async (base, port) => {
+    const { sess, code, learner } = await liveCase(base);
+    const p = new Patient(sess.spec, { seed: sess.seed }); p.run(10);
+    const body = JSON.stringify({ log: p.log, until: +p.t.toFixed(3), hash: p.stateHash() });
+    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: `/api/sessions/${sess.id}/submit`, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } });
+    const done = new Promise(r => req.on('response', res => { res.resume(); res.on('end', () => r(res.statusCode)); }));
+    req.flushHeaders(); await new Promise(r => setTimeout(r, 150));                      // the submit has started, its body not yet sent
+    assert.equal((await cmdPost(base, code, { what: 'vf' })).status, 409);
+    req.end(body); assert.equal(await done, 200);
+    learner.close();
+  });
+});

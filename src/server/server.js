@@ -140,7 +140,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
 
-  const live = createLive({ store, send, fail, readJson, info });
+  const live = createLive({ store, send, fail, readJson, info, authorised, requireToken: Boolean(apiToken), isSubmitting: (id) => inflight.has(id) });
   const salt = apiToken || crypto.randomBytes(16).toString('hex');   // learner pseudonyms in the research export (stable while API_TOKEN is)
   const publicView = (r) => ({ id: r.id, scenario: r.scenario, learner: r.learner, spec: r.spec, seed: r.seed, createdAt: r.createdAt, status: r.status, result: r.result ?? null });
 

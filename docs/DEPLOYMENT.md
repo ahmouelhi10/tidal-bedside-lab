@@ -57,7 +57,7 @@ Measured with `npm run load-test` (25 November 2026; 20-CPU workstation, Node 24
 - A queued submit holds its log in memory (at most 1 MB each, typically a few kB): 100 waiting is at most ~100 MB.
 - A smaller host is slower in proportion to its CPU (a fraction of a core on a small cloud instance: expect several times the waits above); throughput scales with `replayConcurrency` up to the number of cores.
 - Not measured: the live instructor channel (Server-Sent Events) under many viewers, and the production host itself (no load was sent to it).
-- Live channel limits (`LIVE_LIMITS` in `src/server/live.js`): at most 500 open cases, 8 instructors and 4 learner tabs per case; 20 wrong join codes a minute per client address; a stream whose reader stops reading is dropped after 256 KB of unsent data; a case's channel closes when it is submitted.
+- Live channel limits (`LIVE_LIMITS` in `src/server/live.js`): at most 500 open cases, 8 instructors and 4 learner tabs per case; 20 wrong join codes a minute per client address; a stream whose reader stops reading is dropped after 256 KB of unsent data; a case's channel closes when it is submitted; at most 200 instructor changes per case and one every 0.5 s. With API_TOKEN set, sending a change needs the instructor token (entered in the instructor panel); a joined instructor's console carries a watcher token, so the wrong-code limit does not lock it out.
 
 ## Operations
 

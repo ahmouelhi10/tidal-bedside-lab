@@ -8,7 +8,8 @@ import { INJECTS } from '../engine/patient.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';            // no 0/O, 1/I: read aloud or typed from a screen
 export const LIVE_LIMITS = Object.freeze({ codeLen: 6, stateBytes: 8_000, minStateMs: 400, idleMs: 2 * 3600_000, heartbeatMs: 15_000, maxChannels: 500, maxWatchers: 8,
-  maxLearners: 4, joinMissesPerMin: 20, maxBufferedBytes: 256_000 });   // learner tabs per case; wrong join codes a minute per address; unsent bytes before a stream is dropped
+  maxLearners: 4, joinMissesPerMin: 20, maxBufferedBytes: 256_000,
+  maxCmds: 200, minCmdMs: 500 });   // instructor changes kept per case, and at most one change every half second per case   // learner tabs per case; wrong join codes a minute per address; unsent bytes before a stream is dropped
 
 export function newCode() { let s = ''; for (let i = 0; i < LIVE_LIMITS.codeLen; i++) s += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]; return s; }
 export const validCode = (c) => typeof c === 'string' && c.length === LIVE_LIMITS.codeLen && [...c].every(ch => CODE_CHARS.includes(ch));
@@ -34,7 +35,9 @@ export function checkInjects(sent, log) {
   return i < 0 ? { ok: true } : { ok: false, error: `instructor change ${i + 1} does not match what the server delivered` };
 }
 
-export function createLive({ store, send, fail, readJson, info }) {
+/** authorised(req): the instructor bearer token check; requireToken: true when the server has an API_TOKEN;
+ *  isSubmitting(id): a submit for that session is in progress (server.js). */
+export function createLive({ store, send, fail, readJson, info, authorised = () => false, requireToken = false, isSubmitting = () => false }) {
   const byId = new Map(), byCode = new Map();
   const sse = (res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff', 'X-Accel-Buffering': 'no' });
@@ -70,31 +73,49 @@ export function createLive({ store, send, fail, readJson, info }) {
     const m = req.method;
     // instructor side: /api/live/join/:code[/cmd]
     if (parts[2] === 'join') {
-      if ((misses.get(ip) || 0) >= LIVE_LIMITS.joinMissesPerMin) { fail(res, 429, 'too many wrong codes, wait a minute'); return true; }
       const code = String(parts[3] || '').toUpperCase(), ch = validCode(code) ? byCode.get(code) : null;
-      if (!ch) { misses.set(ip, (misses.get(ip) || 0) + 1); fail(res, 404, 'no live case with this code'); return true; }
+      // A joined instructor holds a watcher token (sent in 'hello'); with it, or with the instructor bearer token, the
+      // wrong-code limit does not apply, so classmates sharing the instructor's address cannot lock the instructor out.
+      // Everyone else meets the limit BEFORE the code is looked up, so the limit never tells a right guess from a wrong one.
+      const wtok = String(req.headers['x-live-watcher'] || new URL(req.url, 'http://localhost').searchParams.get('w') || '');
+      const trusted = (ch && wtok && ch.watcherTokens.has(wtok)) || (requireToken && authorised(req));
+      if (!trusted) {
+        if ((misses.get(ip) || 0) >= LIVE_LIMITS.joinMissesPerMin) { fail(res, 429, 'too many wrong codes, wait a minute'); return true; }
+        if (!ch) { misses.set(ip, (misses.get(ip) || 0) + 1); fail(res, 404, 'no live case with this code'); return true; }
+      } else if (!ch) { fail(res, 404, 'no live case with this code'); return true; }
       if (parts.length === 4 && m === 'GET') {
         if (ch.watchers.size >= LIVE_LIMITS.maxWatchers) { fail(res, 429, 'too many instructors on this case'); return true; }
         sse(res); ch.watchers.add(res); touch(ch);
+        const watcher = crypto.randomBytes(16).toString('hex');
+        ch.watcherTokens.add(watcher); if (ch.watcherTokens.size > 4 * LIVE_LIMITS.maxWatchers) ch.watcherTokens.delete(ch.watcherTokens.values().next().value);
         const rec = store.get(ch.id);
-        emit(res, 'hello', { scenario: rec?.scenario ?? null, learner: rec?.learner ?? '', spec: rec?.spec ?? null, learnerOnline: ch.learners.size > 0 });
+        emit(res, 'hello', { scenario: rec?.scenario ?? null, learner: rec?.learner ?? '', spec: rec?.spec ?? null, learnerOnline: ch.learners.size > 0, watcher, needsToken: requireToken });
         if (ch.state) emit(res, 'state', ch.state);
         for (const l of ch.learners) emit(l, 'watchers', watchersMsg(ch));
         req.on('close', () => { ch.watchers.delete(res); for (const l of ch.learners) emit(l, 'watchers', watchersMsg(ch)); });
         return true;
       }
       if (parts.length === 5 && parts[4] === 'cmd' && m === 'POST') {
+        // The learner sees the join code (to give it to the instructor), so the code cannot tell the two apart. When the
+        // server has an instructor token (API_TOKEN), only its holder may change the case; without one, anyone with the
+        // code may, the learner included (documented in docs/API.md).
+        if (requireToken && !authorised(req)) { req.resume(); fail(res, 403, 'instructor token required to change the case'); return true; }
         const v = validateCommand(await readJson(req)); if (!v.ok) { fail(res, 400, v.error); return true; }
         const rec = store.get(ch.id);
-        if (!rec || rec.status !== 'open') { fail(res, 409, 'the case has been submitted'); return true; }
-        const c = { seq: ++ch.seq, ...v.cmd }; touch(ch);
-        // keep what the learner's client will apply (it ignores changes once the case has finished), so the submit can
-        // check the log against it; synchronous read and write, so it cannot interleave with a submit's final write
-        if (ch.learners.size > 0 && !ch.state?.finished) store.put({ ...rec, instructor: [...(rec.instructor || []), v.cmd] });
+        if (!rec || rec.status !== 'open' || isSubmitting(ch.id)) { fail(res, 409, 'the case has been submitted'); return true; }
+        const now = Date.now();
+        if (now - ch.lastCmd < LIVE_LIMITS.minCmdMs) { fail(res, 429, 'changes too frequent'); return true; }
+        if ((rec.instructor || []).length >= LIVE_LIMITS.maxCmds) { fail(res, 429, 'too many changes on this case'); return true; }
+        const c = { seq: ++ch.seq, ...v.cmd }; touch(ch); ch.lastCmd = now;
+        // Every change delivered to the learner is kept on the session, whatever the learner's own state says, so the
+        // submit can require it in the log (checkInjects). Synchronous read and write: it cannot interleave with a submit,
+        // and a submit in progress refuses changes (above).
+        const delivered = ch.learners.size > 0;
+        if (delivered) store.put({ ...rec, instructor: [...(rec.instructor || []), v.cmd] });
         for (const l of ch.learners) emit(l, 'cmd', c);
         for (const w of ch.watchers) emit(w, 'sent', c);
         info('info', 'live command', { id: ch.id, what: c.what });
-        send(res, 200, { ok: true, seq: c.seq, delivered: ch.learners.size > 0 }); return true;
+        send(res, 200, { ok: true, seq: c.seq, delivered }); return true;
       }
       fail(res, 405, 'method not allowed'); return true;
     }
@@ -107,7 +128,7 @@ export function createLive({ store, send, fail, readJson, info }) {
       if (!ch) {
         if (byId.size >= LIVE_LIMITS.maxChannels) { fail(res, 503, 'too many live cases'); return true; }
         let code; do code = newCode(); while (byCode.has(code));
-        ch = { id, code, seq: 0, state: null, lastState: 0, learners: new Set(), watchers: new Set(), seen: Date.now() };
+        ch = { id, code, seq: 0, state: null, lastState: 0, lastCmd: 0, learners: new Set(), watchers: new Set(), watcherTokens: new Set(), seen: Date.now() };
         byId.set(id, ch); byCode.set(code, ch);
       }
       touch(ch); send(res, 200, { code: ch.code, watchers: ch.watchers.size }); return true;
