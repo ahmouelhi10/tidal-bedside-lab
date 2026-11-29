@@ -283,6 +283,9 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
 
   const server = http.createServer(async (req, res) => {
     const t0 = Date.now(); const ip = clientIp(req);
+    // HTTPS only (TLS here, or a trusted proxy that terminated it): browsers then never try plain HTTP for a year. Never on
+    // plain HTTP, where it would be ignored anyway, so local and LAN use is unchanged.
+    if (req.socket.encrypted || (trustProxy && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname.startsWith('/api/')) {

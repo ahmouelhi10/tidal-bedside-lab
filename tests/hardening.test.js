@@ -92,3 +92,16 @@ test('health reports whether sessions can be written and since when the data fol
   const h2 = await fetch(`http://127.0.0.1:${b.port}/api/health`).then(r => r.json()); await again.close();
   assert.equal(h2.storage.since, h1.storage.since, 'the first-use time survives a restart on the same folder');
 });
+
+test('HSTS only when the request came over HTTPS through a trusted proxy, never on plain HTTP', async () => {
+  await withServer({ trustProxy: true }, async (base) => {
+    const https = await fetch(base + '/', { headers: { 'x-forwarded-proto': 'https' } });
+    assert.equal(https.headers.get('strict-transport-security'), 'max-age=31536000');
+    const api = await fetch(base + '/api/health', { headers: { 'x-forwarded-proto': 'https' } });
+    assert.equal(api.headers.get('strict-transport-security'), 'max-age=31536000');
+    assert.equal((await fetch(base + '/')).headers.get('strict-transport-security'), null, 'plain HTTP');
+  });
+  await withServer({}, async (base) => {                             // no trusted proxy: a client cannot ask for it
+    assert.equal((await fetch(base + '/', { headers: { 'x-forwarded-proto': 'https' } })).headers.get('strict-transport-security'), null);
+  });
+});

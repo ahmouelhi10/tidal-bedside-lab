@@ -34,7 +34,7 @@ Terminate TLS (and, for exams, authentication/SSO) in a reverse proxy such as ng
 ```nginx
 location / { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; proxy_set_header X-Forwarded-For $remote_addr; client_max_body_size 2m; }
 ```
-The app sets a strict CSP (`script-src 'self'`), `X-Frame-Options: DENY`, `nosniff`, no-referrer and a restrictive Permissions-Policy. Static files use `Cache-Control: no-cache` with ETags, so a new release is picked up immediately and the client and engine can never be a stale mix.
+The app sets a strict CSP (`script-src 'self'`), `X-Frame-Options: DENY`, `nosniff`, no-referrer and a restrictive Permissions-Policy. On HTTPS it also sends `Strict-Transport-Security: max-age=31536000`: when the server terminates TLS itself, or behind a trusted proxy (`TRUST_PROXY=1`) that sends `X-Forwarded-Proto: https`. Never on plain HTTP, so local use is unchanged. Static files use `Cache-Control: no-cache` with ETags, so a new release is picked up immediately and the client and engine can never be a stale mix.
 
 ## Capacity
 
