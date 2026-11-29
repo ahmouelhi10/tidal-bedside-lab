@@ -727,7 +727,7 @@ export class UI {
   buildRight() {
     const R = this.dom.right;
     // one click connects the standard monitoring while nothing is plugged in (attaching it stays the learner's action)
-    this.dom.monAttach = el('button', { class: 'mon-attach', hidden: true, onclick: () => { this.act({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }, t('mon_attached')); this.act({ type: 'nibp.cycle' }); } }, el('b', { text: t('mon_attach') }), el('span', { class: 'small', text: t('mon_attach_sub') }));
+    this.dom.monAttach = el('button', { class: 'mon-attach', hidden: true, 'aria-label': `${t('mon_attach')} – ${t('mon_attach_sub')}`, title: t('mon_attach_sub'), onclick: () => { this.act({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }, t('mon_attached')); this.act({ type: 'nibp.cycle' }); } }, el('b', { text: t('mon_attach') }), el('span', { class: 'small', text: t('mon_attach_sub') }));
     this.dom.monWrap = el('div', { class: 'monWrap' }, this.monCanvas, this.dom.monAttach);
     this.dom.effList = el('ol', { class: 'eff-list', 'aria-live': 'polite' });
     this.dom.effBox = el('section', { class: 'card effects' }, el('h3', { text: t('eff_title') }), this.dom.effList, el('p', { class: 'muted small eff-empty', text: t('eff_empty') }));

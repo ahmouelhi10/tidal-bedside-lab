@@ -318,6 +318,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
   .hud-dock { bottom: 46px; max-width: 98vw; overflow-x: auto; }
   .dockbtn { width: 56px; } .dockbtn span { display: none; }
   .foot { font-size: 10px; bottom: 4px; }
+  .mon-attach { inset: 6px; padding: 4px 6px; } .mon-attach b { font-size: 14px; } .mon-attach .small { display: none; }   /* the small monitor: the title only (the list is in its label and tooltip) */
   .toast { bottom: 176px; border-radius: var(--r-lg); }
   .menu { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: min-content; overflow-y: auto; pointer-events: auto; padding: 56px 12px 64px; gap: 12px; background: rgba(5, 8, 11, .6); }
   .menuL, .menuR { grid-column: 1; grid-row: auto; }

@@ -69,3 +69,15 @@ test('rate-limit key behind a proxy: invented header values are ignored; with TR
     assert.equal(await burst(base, i => `198.51.100.${i % 250}`), 200, 'default: the first entry is the client (a replacing proxy), as before');
   });
 });
+
+test('health reports the proxy shape without any address, so TRUST_PROXY_HOPS can be chosen from one request', async () => {
+  await withServer({ trustProxy: true, trustProxyHops: 1 }, async (base) => {
+    const h = await fetch(base + '/api/health', { headers: { 'x-forwarded-for': '192.0.2.77, 198.51.100.9', 'cf-connecting-ip': '198.51.100.9' } }).then(r => r.json());
+    assert.deepEqual(h.proxy, { trustProxy: true, hops: 1, xffEntries: 2, cfConnectingIp: true, cfMatchesLimitKey: true, limitKeyIsFirstEntry: false });
+    assert.ok(!JSON.stringify(h).includes('198.51.100.9') && !JSON.stringify(h).includes('192.0.2.77'), 'no address is echoed');
+  });
+  await withServer({}, async (base) => {
+    const h = await fetch(base + '/api/health').then(r => r.json());
+    assert.deepEqual(h.proxy, { trustProxy: false, hops: 0, xffEntries: 0, cfConnectingIp: false, cfMatchesLimitKey: null, limitKeyIsFirstEntry: null });
+  });
+});

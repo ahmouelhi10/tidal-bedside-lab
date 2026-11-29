@@ -145,10 +145,18 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   const salt = apiToken || crypto.randomBytes(16).toString('hex');   // learner pseudonyms in the research export (stable while API_TOKEN is)
   const publicView = (r) => ({ id: r.id, scenario: r.scenario, learner: r.learner, spec: r.spec, seed: r.seed, createdAt: r.createdAt, status: r.status, result: r.result ?? null });
 
+  /** How the proxy in front presents the client, without any address: the number of X-Forwarded-For entries and whether a
+   *  Cloudflare client header arrives and agrees with the address the rate limits use. Lets an operator choose TRUST_PROXY_HOPS
+   *  (docs/DEPLOYMENT.md) by sending one request with a made-up X-Forwarded-For. */
+  function proxyShape(req, ip) {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean), cf = req.headers['cf-connecting-ip'];
+    return { trustProxy, hops: trustProxyHops, xffEntries: xff.length, cfConnectingIp: Boolean(cf), cfMatchesLimitKey: cf ? cf === ip : null, limitKeyIsFirstEntry: xff.length ? xff[0] === ip : null };
+  }
+
   async function api(req, res, url, ip) {
     const parts = url.pathname.split('/').filter(Boolean);              // ['api', ...]
     const m = req.method;
-    if (parts[1] === 'health' && parts.length === 2 && m === 'GET') return send(res, 200, { status: 'ok', version: VERSION, uptimeS: Math.round((Date.now() - started) / 1000), scenarios: Object.keys(SCENARIOS).length, node: process.version });
+    if (parts[1] === 'health' && parts.length === 2 && m === 'GET') return send(res, 200, { status: 'ok', version: VERSION, uptimeS: Math.round((Date.now() - started) / 1000), scenarios: Object.keys(SCENARIOS).length, node: process.version, proxy: proxyShape(req, ip) });
     if (parts[1] === 'scenarios' && parts.length === 2 && m === 'GET') return send(res, 200, scenarioList());
     if (parts[1] === 'live' && parts.length >= 4) return live.handle(req, res, parts, ip);   // live instructor channel (see live.js)
     if (parts[1] === 'research' && parts[2] === 'export' && parts.length === 3 && m === 'GET') {   // de-identified rows for validity studies (research.js)
