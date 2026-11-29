@@ -330,6 +330,14 @@ export class Scene {
       const glb = parseGlb(buf), out = {};
       for (const [name, m] of Object.entries(glb.meshes)) out[name] = m.prims.map(pr => { const f = pr.material?.pbrMetallicRoughness?.baseColorFactor || [0.8, 0.8, 0.8, 1]; return { g: this.r.upload({ pos: pr.pos, nrm: pr.nrm, w: new Float32Array(pr.pos.length / 3 * 2), idx: pr.idx }), color: f.slice(0, 3), alpha: f[3], metal: pr.material?.pbrMetallicRoughness?.metallicFactor ?? 0, mat: pr.material?.name || '' }; });
       this.instruments = out;
+    } catch (e) { console.warn('instruments unavailable:', e && e.message); }
+  }
+  /** The gloved hands (1.7 MB) and the CPR rescuers (2.9 MB) are not needed on the case menu: each loads once, when a case
+   *  first needs it (loadHands at the start of a case, loadRescuers for CPR). Until then the scene simply draws without them. */
+  loadHands(base = '/assets/') { return (this._handsP ??= this._loadHands(base)); }
+  loadRescuers(base = '/assets/') { return (this._rescP ??= this._loadRescuers(base)); }
+  async _loadHands(base) {
+    try {
       // gloved hands posed in each instrument's frame (assets/hands.glb, optional)
       const hb = await fetch(base + 'hands.glb').then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
       if (hb) { const hg = parseGlb(hb), hands = {}; for (const [name, m] of Object.entries(hg.meshes)) hands[name] = m.prims.map(pr => { const f = pr.material?.pbrMetallicRoughness?.baseColorFactor || [0.23, 0.44, 0.85, 1], sleeve = /sleeve/i.test(pr.material?.name || '');
@@ -341,6 +349,10 @@ export class Scene {
           h.cuff = sleeveEnd(h.filter(pt => pt.pos).map(pt => pt.pos)); for (const pt of h) delete pt.pos;   // where the sleeve ends up the forearm (a CPR rescuer's arm carries on from there)
         }
         this.hands = hands; }
+    } catch (e) { console.warn('hands unavailable:', e && e.message); }
+  }
+  async _loadRescuers(base) {
+    try {
       // the two CPR rescuers (assets/rescuer.glb, optional): textured like the patient, two arm poses each ('cpr': down to the hands,
       // 'idle': at the sides), COLOR_0 = how much each vertex follows the trunk and the head when they bend (rescuer.json: joints)
       const [rb, rj] = await Promise.all([fetch(base + 'rescuer.glb').then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null), fetch(base + 'rescuer.json').then(r => (r.ok ? r.json() : null)).catch(() => null)]);
@@ -357,7 +369,7 @@ export class Scene {
         }
         this.rescuers = ['m', 'f'].map(k => people[k]).filter(Boolean);
       }
-    } catch (e) { console.warn('instruments unavailable:', e && e.message); }
+    } catch (e) { console.warn('rescuers unavailable:', e && e.message); }
   }
   /** Ray-pick the realistic body's skin: { p, n, region } in world space, or null (also null with the procedural body). */
   pickBody(cx, cy) {
@@ -724,6 +736,7 @@ export class Scene {
     const rrNow = p.resp.rr;
     this.breathPh += realDt * (rrNow / 60) * Math.PI * 2;
     const cprOn = !!(p.cpr?.mode && p.cpr.mode !== 'off'), awd = p.airway?.device;
+    if ((cprOn || p.arrest?.arrested) && !this._rescP) this.loadRescuers();   // first CPR or arrest: the rescuers arrive a moment later
     const bmv = !cprOn && p.vent?.mode === 'ctrl' && !p.airway?.intubated && awd !== 'sga' && awd !== 'ett';   // bag-mask ventilation with a pulse: a bag and mask, not a ventilator circuit
     this.bag = (cprOn && this.rescuers?.length) || bmv ? bagger(p, true) : null;   // a rescuer bagging at the head: the chest rises with each squeeze
     const bp = breathPose(p, this.bag ? this.bag.cycles : this.breathPh / (Math.PI * 2)), breath = [bp.L, bp.R, bp.A];   // left chest, right chest, abdomen (breathing.js)

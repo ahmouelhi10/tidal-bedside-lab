@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import net from 'node:net';
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { SCENARIOS, scenarioList } from '../engine/scenarios.js';
@@ -26,6 +28,15 @@ const EVENT_SET = new Set(EVENT_TYPES);
 // the commit this process runs, when the host says (Render sets RENDER_GIT_COMMIT): the live check waits for it after a push
 const DEPLOYED_COMMIT = String(process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 40) || null;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
+// Static files sent compressed when the browser accepts it (Brotli, else gzip): the 3D models shrink by a quarter to 40 %,
+// the code by two thirds. Each file is compressed once per version and kept in memory (all of src/web is about 13 MB).
+const COMPRESSIBLE = new Set(['.glb', '.js', '.mjs', '.css', '.html', '.json', '.svg', '.md', '.txt', '.webmanifest']);
+const brotli = promisify(zlib.brotliCompress), gzip = promisify(zlib.gzip);
+/** The encoding to send: 'br', 'gzip' or null, from Accept-Encoding (an encoding with q=0 is refused). */
+export function pickEncoding(header) {
+  const ok = new Set(String(header || '').toLowerCase().split(',').map(x => x.trim().split(';')).filter(([n, ...p]) => n && !p.some(q => /^\s*q\s*=\s*0(\.0*)?\s*$/.test(q))).map(([n]) => n.trim()));
+  return ok.has('br') ? 'br' : ok.has('gzip') ? 'gzip' : null;
+}
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -244,6 +255,11 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     return fail(res, 404, 'not found');
   }
 
+  const packedCache = new Map();                                     // file -> { etag, br, gzip } (promises of the compressed bytes)
+  function packed(file, etag, enc) {
+    let e = packedCache.get(file); if (!e || e.etag !== etag) packedCache.set(file, e = { etag });
+    return (e[enc] ??= fs.promises.readFile(file).then(b => (enc === 'br' ? brotli(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } }) : gzip(b, { level: 6 }))).catch((err) => { e[enc] = null; throw err; }));
+  }
   function serveStatic(req, res, url) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'method not allowed');
     let rel; try { rel = decodeURIComponent(url.pathname); } catch { return fail(res, 400, 'bad path'); }
@@ -258,7 +274,15 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     const ext = path.extname(file).toLowerCase();
     if (!MIME[ext]) return fail(res, 404, 'not found');
     const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
-    const headers = { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], 'Content-Length': st.size, ETag: etag, 'Cache-Control': 'no-cache' };       // always revalidate (ETag): engine and client modules must never be a stale mix after a deployment
+    const enc = COMPRESSIBLE.has(ext) && st.size > 1024 ? pickEncoding(req.headers['accept-encoding']) : null;
+    if (enc) {
+      const tag = etag.slice(0, -1) + '-' + enc + '"', h = { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], ETag: tag, 'Cache-Control': 'no-cache', 'Content-Encoding': enc, Vary: 'Accept-Encoding' };
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); return res.end(); }
+      packed(file, etag, enc).then((buf) => { res.writeHead(200, { ...h, 'Content-Length': buf.length }); res.end(req.method === 'HEAD' ? undefined : buf); })
+        .catch((e) => { info('error', 'static compress failed', { file: path.basename(file), err: e.code || String(e.message || e) }); if (!res.headersSent) fail(res, 500, 'read failed'); else res.destroy(); });
+      return;
+    }
+    const headers = { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], 'Content-Length': st.size, ETag: etag, 'Cache-Control': 'no-cache', ...(COMPRESSIBLE.has(ext) ? { Vary: 'Accept-Encoding' } : {}) };       // always revalidate (ETag): engine and client modules must never be a stale mix after a deployment
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();

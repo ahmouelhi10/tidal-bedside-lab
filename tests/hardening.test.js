@@ -105,3 +105,26 @@ test('HSTS only when the request came over HTTPS through a trusted proxy, never 
     assert.equal((await fetch(base + '/', { headers: { 'x-forwarded-proto': 'https' } })).headers.get('strict-transport-security'), null);
   });
 });
+
+test('static files go out compressed when the browser accepts it, byte for byte the same once decoded', async () => {
+  const { pickEncoding } = await import('../src/server/server.js');
+  assert.equal(pickEncoding('gzip, deflate, br'), 'br'); assert.equal(pickEncoding('gzip'), 'gzip'); assert.equal(pickEncoding('br;q=0, gzip'), 'gzip');
+  assert.equal(pickEncoding('br; q = 0.0'), null); assert.equal(pickEncoding(''), null); assert.equal(pickEncoding('identity'), null);
+  const zlib = await import('node:zlib'), http = await import('node:http');
+  const raw = (url, headers) => new Promise((res, rej) => http.get(url, { headers }, (r) => { const b = []; r.on('data', d => b.push(d)); r.on('end', () => res({ status: r.statusCode, h: r.headers, body: Buffer.concat(b) })); }).on('error', rej));
+  await withServer({}, async (base) => {
+    const disk = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'src', 'web', 'assets', 'instruments.glb'));
+    const br = await raw(base + '/assets/instruments.glb', { 'accept-encoding': 'br' });
+    assert.equal(br.h['content-encoding'], 'br'); assert.equal(br.h.vary, 'Accept-Encoding');
+    assert.ok(br.body.length < disk.length / 2, `${br.body.length} compressed bytes for ${disk.length}`);
+    assert.ok(zlib.brotliDecompressSync(br.body).equals(disk));
+    const gz = await raw(base + '/assets/instruments.glb', { 'accept-encoding': 'gzip' });
+    assert.equal(gz.h['content-encoding'], 'gzip'); assert.ok(zlib.gunzipSync(gz.body).equals(disk));
+    assert.notEqual(br.h.etag, gz.h.etag);
+    assert.equal((await raw(base + '/assets/instruments.glb', { 'accept-encoding': 'br', 'if-none-match': br.h.etag })).status, 304);
+    const plain = await raw(base + '/assets/instruments.glb', {});
+    assert.equal(plain.h['content-encoding'], undefined); assert.ok(plain.body.equals(disk));
+    const jpg = await raw(base + '/assets/patient_albedo_female.jpg', { 'accept-encoding': 'br' });
+    assert.equal(jpg.h['content-encoding'], undefined, 'a JPEG is already compressed');
+  });
+});

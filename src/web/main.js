@@ -1,6 +1,8 @@
 // Boot and render loop. Wires Sim (engine + server session), Monitor (2D), Scene (WebGL2) and the DOM UI.
 import { Sim } from './sim.js';
 import { bodyProblem } from '/engine/anthropometrics.js';
+import { SCENARIOS } from '/engine/scenarios.js';
+const SCEN_KIND = Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [k, v.kind]));
 import { Monitor, MonitorSound } from './monitor.js';
 import { Scene } from './scene.js';
 import { UI } from './ui.js';
@@ -70,6 +72,7 @@ ui.onStart = async (setup) => {
   scene.setPatient(sim.session.spec, setup.tone);
   scene.setCamera('default');
   ui.onSessionStart();
+  scene.loadHands(); if (SCEN_KIND[setup.scenarioId] === 'ACLS') scene.loadRescuers();   // the hands for the gestures; the rescuers ahead of an arrest case
   if (!sim.online) ui.toast(t('offline_note'));
   glCanvas.focus();
 };
@@ -132,7 +135,7 @@ async function resumeOffer() {
   try { sim.restore(c); } catch (e) { console.warn('resume failed:', e && e.message); sim.forgetSaved(); ui.toast(t('rs_failed'), true); return; }
   ui._mode = c.meta?.mode ?? undefined; ui.liveTone = c.meta?.tone ?? ui.liveTone;
   scene.setPatient(sim.session.spec, ui.liveTone); scene.setCamera('default');
-  ui.onSessionStart(true); sim.setSpeed(0);                     // paused: the learner finds their bearings first
+  ui.onSessionStart(true); sim.setSpeed(0); scene.loadHands();                     // paused: the learner finds their bearings first
   ui.toast(t('rs_done', { at: mmss(c.t) }));
   glCanvas.focus();
 }

@@ -85,6 +85,7 @@ const PAGE_READY = 'Boolean(window.__tbl && window.__tbl.ui && window.__tbl.ui.d
 const PLAY_ALL = `(async () => {                               // every case offline, 5 simulated minutes, as a learner who only watches
   const T = window.__tbl, S = T.sim, U = T.ui; S.online = false;
   const KEY = /^[a-z]{1,6}_[a-z0-9_]{2,}$/, rawKeys = () => { const out = new Set(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const s = n.nodeValue.trim(); if (KEY.test(s) && n.parentElement && n.parentElement.offsetParent !== null) out.add(s); } return [...out]; };
+  const blanks = () => { const out = new Set(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const s = n.nodeValue.trim(); if ((s === 'null' || s === 'undefined') && n.parentElement && n.parentElement.offsetParent !== null) out.add(s); } return [...out]; };   // a missing value written as text
   const out = [];
   for (const sc of U.scenarios) {
     try {
@@ -92,7 +93,7 @@ const PLAY_ALL = `(async () => {                               // every case off
       document.querySelectorAll('.modal').forEach(m => (m._close ? m._close() : m.remove()));
       S.setSpeed(30); for (let i = 0; i < 40; i++) S.frame(0.25); S.setSpeed(0); U.refresh();
       const s = S.patient.snapshot(), bad = ['hr', 'map', 'spo2', 'sbp'].filter(k => !Number.isFinite(s[k]));
-      const txt = document.body.innerText, keys = rawKeys();
+      const txt = document.body.innerText, keys = rawKeys().concat(blanks().map(x => 'text \"' + x + '\"'));
       if (bad.length || /\\bNaN\\b/.test(txt) || keys.length) out.push(sc.id + ': ' + [bad.length ? 'not finite ' + bad.join(',') : '', /\\bNaN\\b/.test(txt) ? 'NaN on screen' : '', keys.length ? 'raw keys ' + keys.slice(0, 3).join(',') : ''].filter(Boolean).join('; '));
     } catch (e) { out.push(sc.id + ': ' + (e && e.message || e)); }
   }

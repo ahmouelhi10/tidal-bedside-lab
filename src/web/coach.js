@@ -99,14 +99,14 @@ export class Coach {
       const learn = SCENARIOS[id]?.learning || [];
       const li = (i) => el('li', { class: 'co-' + i.state, title: i.text + (en && i.detail ? ' - ' + i.detail : '') }, el('span', { class: 'co-i', text: ICON[i.state] }), el('span', { text: i.text }));
       const wasOpen = !!this.box.querySelector('.co-all[open]');
-      this.box.replaceChildren(
+      this.box.replaceChildren(...[                                    // DOM replaceChildren writes a null as the text "null": absent parts are dropped
         el('h3', { text: t('co_title') }),
         nx ? el('div', { class: 'co-next' }, el('span', { class: 'co-k', text: t('co_next') }), el('b', { text: nx.text }), nx.detail && en ? el('span', { class: 'muted small', text: nx.detail }) : null)
           : el('div', { class: 'co-next ok' }, el('b', { text: t('co_alldone') })),
         // what matters now stays in view; what is done or not yet relevant folds away, so the card fits beside the monitor
         el('ol', { class: 'co-list', title: t('co_legend') }, items.filter(i => i.state !== 'done' && i.state !== 'later' && i !== nx).map(li)),   // the next one is already in the box above
         items.some(i => i.state === 'done' || i.state === 'later') ? el('details', { class: 'co-all' }, el('summary', { title: t('co_legend'), text: t('co_more', { d: items.filter(i => i.state === 'done').length, l: items.filter(i => i.state === 'later').length }) }), el('ol', { class: 'co-list' }, items.filter(i => i.state === 'done' || i.state === 'later').map(li))) : null,
-        learn.length ? el('details', { class: 'co-learn' }, el('summary', { text: t('co_points') }), el('ul', { class: 'small' }, learn.map(x => el('li', { text: x })))) : null);
+        learn.length ? el('details', { class: 'co-learn' }, el('summary', { text: t('co_points') }), el('ul', { class: 'small' }, learn.map(x => el('li', { text: x })))) : null].filter(Boolean));
       if (wasOpen) this.box.querySelector('.co-all')?.setAttribute('open', '');
       return;
     }
