@@ -183,3 +183,66 @@ test('audit run 2 leads: oxygen device parameters are bounded, so an edited log 
   assert.notEqual(p.dispatch({ type: 'apox.set', on: true, fio2: 1, eff: 0.5 }).ok, false, 'what the app sends still works');
   assert.notEqual(p.dispatch({ type: 'o2.mask', fio2: 1, seal: 0.97 }).ok, false);
 });
+
+test('a stale open session in the data folder at start is pruned and logged, not a crash (audit run 3)', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-hard-')), id = 'd'.repeat(32);
+  fs.mkdirSync(path.join(dataDir, 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'sessions', id + '.json'), JSON.stringify({ id, status: 'open', createdAt: '2020-01-01T00:00:00.000Z' }));
+  const s = createServer({ port: 0, host: '127.0.0.1', dataDir, quiet: false }); const a = await s.listen();   // quiet:false: the deletion is logged
+  try { assert.equal((await fetch(`http://127.0.0.1:${a.port}/api/health`)).status, 200); } finally { await s.close(); }
+  assert.equal(fs.existsSync(path.join(dataDir, 'sessions', id + '.json')), false);
+});
+
+test('audit run 3: the replay queue is shared fairly between addresses, and a full store refuses new cases', async () => {
+  const { ReplayPool, addressKey } = await import('../src/server/server.js');
+  const { EventEmitter } = await import('node:events');
+  const workers = [];
+  const spawn = () => { const w = new EventEmitter(); w.terminate = async () => {}; workers.push(w); return w; };
+  const pool = new ReplayPool({ concurrency: 1, maxQueue: 4, timeoutMs: 60_000, spawn });
+  const out = [];
+  const run = (key, tag) => pool.run({ tag }, key).then(() => out.push(tag), (e) => out.push(tag + ':' + e.status));
+  [run('A', 'a1'), run('A', 'a2'), run('A', 'a3'), run('A', 'a4'), run('A', 'a5')];   // a1 runs, a2-a5 fill the queue
+  const b1 = run('B', 'b1');                                                             // a newcomer: the newest A job makes room
+  await new Promise(r => setImmediate(r));
+  assert.ok(out.includes('a5:503'), 'the busiest address gives up its newest queued job');
+  workers[0].emit('message', { ok: true });                                              // a1 done: B (nothing running) goes next
+  await new Promise(r => setImmediate(r));
+  assert.equal(workers.length, 2); workers[1].emit('message', { ok: true }); await b1;
+  assert.ok(out.indexOf('b1') < out.indexOf('a2') || !out.includes('a2'), 'B was served before the rest of A');
+  for (let guard = 0; (pool.running || pool.queue.length) && guard < 20; guard++) { workers[workers.length - 1].emit('message', { ok: true }); await new Promise(r => setImmediate(r)); }   // finish the rest (concurrency 1: the newest worker is the running one; no 60 s timeouts left behind)
+  assert.equal(pool.running + pool.queue.length, 0);
+  assert.equal(addressKey('2001:db8:1:2::9'), addressKey('2001:db8:1:2:ffff::1'), 'one IPv6 /64 is one address');
+  assert.equal(addressKey('::ffff:203.0.113.5'), '203.0.113.5');
+  await withServer({ perAddress: { storeBytes: 1 } }, async (base) => {
+    assert.equal((await post(base + '/api/sessions', {})).status, 201);                 // the first fits (store empty)
+    assert.equal((await post(base + '/api/sessions', {})).status, 507);                 // then the budget is spent
+  });
+});
+
+test('audit run 3 hardening: only a real scenario id creates a session', async () => {
+  await withServer({}, async (base) => {
+    for (const s of ['constructor', '__proto__', 'toString', ['svt']]) assert.equal((await post(base + '/api/sessions', { scenario: s })).status, 404, String(s));
+    assert.equal((await post(base + '/api/sessions', { scenario: 'svt' })).status, 201);
+  });
+});
+
+test('audit run 3 hardening: API writes must be JSON and not from another site (blind cross-site POSTs)', async () => {
+  await withServer({}, async (base) => {
+    const plain = await fetch(base + '/api/sessions', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' });
+    assert.equal(plain.status, 415);
+    assert.equal((await post(base + '/api/sessions', {}, { 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await post(base + '/api/sessions', {}, { 'sec-fetch-site': 'same-origin' })).status, 201);
+    assert.equal((await fetch(base + '/api/health')).status, 200, 'reads are unaffected');
+  });
+});
+
+test('audit run 3: on a case-insensitive disk, case variants of a static path share one compressed copy', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-web-'));
+  fs.writeFileSync(path.join(dir, 'a.js'), 'x'.repeat(4096));
+  if (!fs.existsSync(path.join(dir, 'A.JS'))) { t.skip('case-sensitive filesystem: case variants are other files'); return; }
+  const s = createServer({ port: 0, host: '127.0.0.1', dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-hard-')), webDir: dir, quiet: true }), a = await s.listen();
+  try {
+    for (const p of ['/a.js', '/A.js', '/a.JS', '/A.JS']) assert.equal((await fetch(`http://127.0.0.1:${a.port}${p}`, { headers: { 'accept-encoding': 'br' } })).status, 200);
+    assert.equal(s.packedFiles(), 1, 'one compressed copy for the one file');
+  } finally { await s.close(); }
+});

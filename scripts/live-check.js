@@ -26,7 +26,8 @@ const REPORT = path.resolve(ROOT, process.env.LIVE_REPORT || 'reports/live-check
 const UA = 'tidal-live-check';
 
 const results = [];                                          // { area, check, status: 'pass'|'warn'|'fail', detail }
-const add = (area, check, status, detail = '') => { results.push({ area, check, status, detail }); console.log(`live: ${status.toUpperCase().padEnd(4)} ${area} · ${check}${detail ? ' · ' + detail : ''}`); };
+// text from the live site never forms a workflow command: one line, and no '::'
+const add = (area, check, status, detail = '') => { detail = String(detail).replace(/[\r\n]+/g, ' ').replace(/::/g, ': :'); results.push({ area, check, status, detail }); console.log(`live: ${status.toUpperCase().padEnd(4)} ${area} · ${check}${detail ? ' · ' + detail : ''}`); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function get(p, opts = {}) {
   const t0 = Date.now();

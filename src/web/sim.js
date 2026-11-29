@@ -55,7 +55,7 @@ export class Sim extends EventTarget {
     saveCase(st, packCase({ session: this.session, scenarioId: this.scenarioId, learner: this.learner, patient: p, meta: this.meta })); this._savedT = p.t;
   }
   /** A saved case of this tab that can be rebuilt, or null. */
-  savedCase() { const st = store(); if (!st) return null; const c = loadCase(st); return c && (c.scenarioId === null || SCENARIOS[c.scenarioId]) ? c : null; }
+  savedCase() { const st = store(); if (!st) return null; const c = loadCase(st); return c && Date.now() - (c.savedAt || 0) < 12 * 3600_000 && (c.scenarioId === null || Object.hasOwn(SCENARIOS, c.scenarioId)) ? c : null; }
   forgetSaved() { const st = store(); if (st) clearCase(st); }
   /** Rebuilds a saved case by replaying its log to the time it had reached: the same patient, hash and server session as before the reload. */
   restore(c) {

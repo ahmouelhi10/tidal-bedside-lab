@@ -80,3 +80,13 @@ test('no points for doing nothing: an untreated case scores 0', () => {
   const p = new Patient({}, { seed: 1 }); p.dispatch({ type: 'o2.mask', fio2: 0.6, seal: 0.6 });
   assert.equal(treated(p), true);
 });
+
+test('audit run 3 hardening: preparation alone is not treatment; inherited names are refused, not crashes', () => {
+  const sc = SCENARIOS.witnessed_vf, p = new Patient(sc.spec, { seed: 5, scenario: sc });
+  for (const e of [{ type: 'position.set', headUp: false }, { type: 'defib.mode', mode: 'async' }, { type: 'cpr.surface', surface: 'hard' }, { type: 'defib.pads' }]) p.dispatch(e);
+  p.run(300);
+  assert.equal(treated(p), false); assert.equal(scoreSession(p, sc).total, 0);
+  const q = new Patient({}, { seed: 1 });
+  assert.equal(q.dispatch({ type: 'echo.report', constructor: 'x' }).ok, false);           // refused, no TypeError
+  assert.equal(q.dispatch({ type: 'vent.set', settings: { toString: 1 } }).ok, false);
+});

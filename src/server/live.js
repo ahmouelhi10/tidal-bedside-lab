@@ -55,7 +55,9 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
     const n = streamsBy.get(ip) || 0;
     if (n >= LIVE_LIMITS.maxStreamsPerAddress) { fail(res, 429, 'too many live streams from this address'); return false; }
     streamsBy.set(ip, n + 1); sse(res);
-    req.on('close', () => { const k = (streamsBy.get(ip) || 1) - 1; if (k > 0) streamsBy.set(ip, k); else streamsBy.delete(ip); });
+    let released = false;                                            // once, on whichever closes first (request or response)
+    const release = () => { if (released) return; released = true; const k = (streamsBy.get(ip) || 1) - 1; if (k > 0) streamsBy.set(ip, k); else streamsBy.delete(ip); };
+    req.on('close', release); res.on('close', release);
     return true;
   };
   const watchersMsg = (ch) => ({ watchers: ch.watchers.size });
@@ -111,13 +113,14 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
         // server has an instructor token (API_TOKEN), only its holder may change the case; without one, anyone with the
         // code may, the learner included (documented in docs/API.md).
         if (requireToken && !authorised(req)) { req.resume(); fail(res, 403, 'instructor token required to change the case'); return true; }
-        const v = validateCommand(await readJson(req)); if (!v.ok) { fail(res, 400, v.error); return true; }
+        const v = validateCommand(await readJson(req, 4096)); if (!v.ok) { fail(res, 400, v.error); return true; }   // a change is a few bytes
+        const now = Date.now();                                          // the interval comes before the record is read from disk (audit run 3)
+        if (now - ch.lastCmd < LIVE_LIMITS.minCmdMs) { fail(res, 429, 'changes too frequent'); return true; }
+        ch.lastCmd = now;
         const rec = store.get(ch.id);
         if (!rec || rec.status !== 'open' || isSubmitting(ch.id)) { fail(res, 409, 'the case has been submitted'); return true; }
-        const now = Date.now();
-        if (now - ch.lastCmd < LIVE_LIMITS.minCmdMs) { fail(res, 429, 'changes too frequent'); return true; }
         if ((rec.instructor || []).length >= LIVE_LIMITS.maxCmds) { fail(res, 429, 'too many changes on this case'); return true; }
-        const c = { seq: ++ch.seq, ...v.cmd }; touch(ch); ch.lastCmd = now;
+        const c = { seq: ++ch.seq, ...v.cmd }; touch(ch);
         // Every change delivered to the learner is kept on the session, whatever the learner's own state says, so the
         // submit can require it in the log (checkInjects). Synchronous read and write: it cannot interleave with a submit,
         // and a submit in progress refuses changes (above).
@@ -131,10 +134,13 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
       fail(res, 405, 'method not allowed'); return true;
     }
     // learner side: /api/live/:sessionId/(open|stream|state)
-    const id = parts[2], rec = store.get(id);
-    if (!rec) { fail(res, 404, 'session not found'); return true; }
+    // A channel exists only while its case is open (closeSession on submit), so stream and state are answered from memory; only
+    // open reads the record, and open (with cmd) is under the server's general per-address limit (server.js; audit run 3).
+    const id = parts[2];
     let ch = byId.get(id);
     if (parts[3] === 'open' && m === 'POST') {
+      const rec = store.get(id);
+      if (!rec) { fail(res, 404, 'session not found'); return true; }
       if (rec.status !== 'open') { fail(res, 409, 'session already submitted'); return true; }
       if (!ch) {
         if (byId.size >= LIVE_LIMITS.maxChannels) { fail(res, 503, 'too many live cases'); return true; }
@@ -148,7 +154,6 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
     }
     if (!ch) { fail(res, 404, 'live channel not open'); return true; }
     if (parts[3] === 'stream' && m === 'GET') {
-      if (rec.status !== 'open') { fail(res, 409, 'session already submitted'); return true; }
       if (ch.learners.size >= LIVE_LIMITS.maxLearners) { fail(res, 429, 'too many open tabs on this case'); return true; }
       if (!openStream(req, res, ip)) return true;
       ch.learners.add(res); touch(ch); emit(res, 'watchers', watchersMsg(ch));
@@ -158,12 +163,13 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
     }
     if (parts[3] === 'state' && m === 'POST') {
       const now = Date.now();
-      if (now - ch.lastState < LIVE_LIMITS.minStateMs) { send(res, 429, { error: 'state too frequent' }); return true; }
-      const declared = Number(req.headers['content-length']);
-      if (Number.isFinite(declared) && declared > LIVE_LIMITS.stateBytes) { req.resume(); fail(res, 413, 'state too large'); return true; }
-      const b = await readJson(req);
+      // one state body per case at a time, and the slot is taken before the body is read: concurrent requests cannot all pass
+      // the interval check while the first is still arriving, and no body is buffered beyond the state limit (audit run 3)
+      if (ch.stateBusy || now - ch.lastState < LIVE_LIMITS.minStateMs) { req.resume(); send(res, 429, { error: 'state too frequent' }); return true; }
+      ch.stateBusy = true; ch.lastState = now;
+      let b; try { b = await readJson(req, LIVE_LIMITS.stateBytes); } finally { ch.stateBusy = false; }
       if (JSON.stringify(b).length > LIVE_LIMITS.stateBytes) { fail(res, 413, 'state too large'); return true; }
-      ch.state = b; ch.lastState = now; touch(ch);
+      ch.state = b; touch(ch);
       for (const w of ch.watchers) emit(w, 'state', b);
       send(res, 204, ''); return true;
     }

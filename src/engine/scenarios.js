@@ -630,7 +630,8 @@ export function playOut(p, scenario = p.scenario) {
 }
 
 /** Events that look at or record the patient without treating it (monitoring, examination, notes, an instructor's change). */
-const NOT_TREATMENT = new Set(['monitor.attach', 'nibp.cycle', 'note', 'lab.order', 'instructor.inject', 'team.order', 'team.confirm', 'team.correct', 'equipment.remove']);
+const NOT_TREATMENT = new Set(['monitor.attach', 'nibp.cycle', 'note', 'lab.order', 'instructor.inject', 'team.order', 'team.confirm', 'team.correct', 'equipment.remove',
+  'position.set', 'defib.mode', 'defib.setEnergy', 'defib.pads', 'defib.charge', 'cpr.surface', 'cpr.switch', 'cpr.stop', 'drug.stop', 'bronch.remove']);   // preparation or undoing: alone, not a treatment (audit run 3)
 /** True when the learner did something to the patient: without it, "no harmful drug" and "patient still alive" are not earned. */
 export const treated = (p) => acts(p).some(e => !NOT_TREATMENT.has(e.type) && !e.type.startsWith('exam.'));
 

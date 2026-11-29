@@ -25,7 +25,8 @@ export const LIMITS = Object.freeze({
   ratePerMinute: 120, replayTimeoutMs: 120_000, replayConcurrency: 2, replayQueue: 100,
   // per client address, sized for a whole class behind one school address: no one address can take every replay slot, nor
   // create sessions without end; a session left open (never submitted) is deleted after staleOpenHours
-  replaysPerAddress: 50, sessionsPerAddressHour: 600, staleOpenHours: 48,   // a whole class finishing at once queues (a few seconds each) instead of being refused (docs/DEPLOYMENT.md)
+  replaysPerAddress: 50, sessionsPerAddressHour: 600, staleOpenHours: 48,
+  storeBytes: (Number(process.env.MAX_STORE_MB) || 512) * 1024 * 1024,   // all session files together: past this, no new case is accepted (507), so the disk cannot fill   // a whole class finishing at once queues (a few seconds each) instead of being refused (docs/DEPLOYMENT.md)
 });
 const EVENT_SET = new Set(EVENT_TYPES);
 // the commit this process runs, when the host says (Render sets RENDER_GIT_COMMIT): the live check waits for it after a push
@@ -92,7 +93,7 @@ export class SessionStore {
     for (const f of fs.readdirSync(this.dir)) {
       if (!f.endsWith('.json')) continue;
       const p = path.join(this.dir, f);
-      try { const r = JSON.parse(fs.readFileSync(p, 'utf8')); if (r.status === 'open' && now - Date.parse(r.createdAt) > maxAgeMs) { fs.unlinkSync(p); n++; } } catch { /* unreadable: left alone */ }
+      try { const r = JSON.parse(fs.readFileSync(p, 'utf8')); if (r.status === 'open' && now - Date.parse(r.createdAt) > maxAgeMs) { const sz = fs.statSync(p).size; fs.unlinkSync(p); n++; if (this.bytes != null) this.bytes -= sz; } } catch { /* unreadable: left alone */ }
     }
     return n;
   }
@@ -107,8 +108,15 @@ export class SessionStore {
   file(id) { return path.join(this.dir, id + '.json'); }
   get(id) { if (!SessionStore.validId(id)) return null; try { return JSON.parse(fs.readFileSync(this.file(id), 'utf8')); } catch { return null; } }
   put(rec) {
-    const f = this.file(rec.id), tmp = f + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(rec)); fs.renameSync(tmp, f);
+    const f = this.file(rec.id), tmp = f + '.' + crypto.randomBytes(4).toString('hex') + '.tmp', text = JSON.stringify(rec);
+    let before = 0; try { before = fs.statSync(f).size; } catch { /* new record */ }
+    fs.writeFileSync(tmp, text); fs.renameSync(tmp, f);
+    this.bytes = this.usedBytes() - before + Buffer.byteLength(text);
+  }
+  /** Bytes held by the session files (counted once at start, then kept up to date by put and pruneOpen). */
+  usedBytes() {
+    if (this.bytes == null) { this.bytes = 0; for (const f of fs.readdirSync(this.dir)) if (f.endsWith('.json')) { try { this.bytes += fs.statSync(path.join(this.dir, f)).size; } catch { /* removed meanwhile */ } } }
+    return this.bytes;
   }
   list() {
     return fs.readdirSync(this.dir).filter(f => f.endsWith('.json')).map(f => { try { return JSON.parse(fs.readFileSync(path.join(this.dir, f), 'utf8')); } catch { return null; } }).filter(Boolean);
@@ -116,20 +124,50 @@ export class SessionStore {
 }
 
 // ----------------------------------------------------------------------------- replay job queue
-class ReplayPool {
-  constructor({ concurrency, maxQueue, timeoutMs }) { this.c = concurrency; this.max = maxQueue; this.timeout = timeoutMs; this.running = 0; this.queue = []; }
-  run(data) {
+/** Replays in worker threads, shared fairly between client addresses (key): the next job goes to the address with the
+ *  fewest replays running, and a full queue makes room for a newcomer by turning away the newest job of the address holding
+ *  the most (that client is told to retry), so a few addresses cannot keep everyone else out (audit run 3). */
+/** The key the per-address limits use: an IPv4 address as is, an IPv6 address by its /64 prefix (one subscriber usually holds a
+ *  whole /64, so counting each of its addresses separately would multiply every limit; audit run 3). */
+export function addressKey(addr) {
+  let a = String(addr || '?').toLowerCase().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');   // IPv4-mapped IPv6 -> IPv4
+  if (net.isIP(a) !== 6) return a;
+  const [head, tail = ''] = a.split('::'), h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
+  const full = a.includes('::') ? [...h, ...Array(8 - h.length - t.length).fill('0'), ...t] : h;
+  return full.slice(0, 4).map(x => parseInt(x || '0', 16).toString(16)).join(':') + '::/64';
+}
+
+export class ReplayPool {
+  constructor({ concurrency, maxQueue, timeoutMs, spawn = (data) => new Worker(new URL('./replay-worker.js', import.meta.url), { workerData: data }) }) {
+    this.c = concurrency; this.max = maxQueue; this.timeout = timeoutMs; this.spawn = spawn; this.running = 0; this.queue = []; this.runningBy = new Map(); this.startedAt = new Map(); this.starts = 0;
+  }
+  run(data, key = '?') {
     return new Promise((resolve, reject) => {
-      if (this.queue.length >= this.max) return reject(Object.assign(new Error('replay queue full'), { status: 503 }));
-      this.queue.push({ data, resolve, reject }); this._next();
+      if (this.queue.length >= this.max) {
+        const counts = new Map(); for (const j of this.queue) counts.set(j.key, (counts.get(j.key) || 0) + 1);
+        let top = null, n = 0; for (const [k, v] of counts) if (v > n) { top = k; n = v; }
+        if (top === null || n <= (counts.get(key) || 0) + 1) return reject(Object.assign(new Error('replay queue full'), { status: 503 }));
+        const i = this.queue.map(j => j.key).lastIndexOf(top), [out] = this.queue.splice(i, 1);
+        out.reject(Object.assign(new Error('replay queue full'), { status: 503 }));
+      }
+      this.queue.push({ data, key, resolve, reject }); this._next();
     });
   }
   _next() {
     while (this.running < this.c && this.queue.length) {
-      const job = this.queue.shift(); this.running++;
-      const w = new Worker(new URL('./replay-worker.js', import.meta.url), { workerData: job.data });
+      // the address with the fewest replays running, then the one served longest ago (never: first), then its oldest job
+      const rank = (j) => [this.runningBy.get(j.key) || 0, this.startedAt.get(j.key) ?? -1];
+      let best = 0;
+      for (let i = 1; i < this.queue.length; i++) { const [r, s0] = rank(this.queue[i]), [rb, sb] = rank(this.queue[best]); if (r < rb || (r === rb && s0 < sb)) best = i; }
+      const [job] = this.queue.splice(best, 1); this.running++; this.runningBy.set(job.key, (this.runningBy.get(job.key) || 0) + 1); this.startedAt.set(job.key, ++this.starts);
+      if (this.startedAt.size > 10_000) for (const k of this.startedAt.keys()) if (!this.runningBy.has(k) && !this.queue.some(j => j.key === k)) this.startedAt.delete(k);   // forget idle addresses
+      const w = this.spawn(job.data);
       let done = false;
-      const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); this.running--; w.terminate().catch(() => {}); fn(v); this._next(); };
+      const finish = (fn, v) => {
+        if (done) return; done = true; clearTimeout(timer); this.running--;
+        const k = (this.runningBy.get(job.key) || 1) - 1; if (k > 0) this.runningBy.set(job.key, k); else this.runningBy.delete(job.key);
+        w.terminate().catch(() => {}); fn(v); this._next();
+      };
       const timer = setTimeout(() => finish(job.reject, Object.assign(new Error('replay timeout'), { status: 504 })), this.timeout);
       w.once('message', m => (m.ok ? finish(job.resolve, m) : finish(job.reject, Object.assign(new Error(m.error), { status: 422 }))));
       w.once('error', e => finish(job.reject, Object.assign(e, { status: 500 })));
@@ -150,9 +188,9 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   // sessions created and never submitted carry no result: after staleOpenHours they are deleted, so abandoned or junk
   // sessions cannot pile up in DATA_DIR and slow the instructor list down
   const pruneStale = () => { try { const n = store.pruneOpen(LIMITS.staleOpenHours * 3600_000); if (n) info('info', 'stale open sessions deleted', { n }); } catch (e) { info('error', 'prune failed', { err: String(e.message || e) }); } };
-  pruneStale(); setInterval(pruneStale, 3600_000).unref();
   const debug = process.env.LOG_LEVEL === 'debug';
   const info = (level, ...a) => { if (!quiet && (level !== 'debug' || debug)) log(level, ...a); };
+  pruneStale(); setInterval(pruneStale, 3600_000).unref();   // after info: a stale session at start must be logged, not crash the start (audit run 3)
 
   const rateLimited = (ip) => {
     const now = Date.now(), w = hits.get(ip);
@@ -169,14 +207,14 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   };
   const fail = (res, status, error) => send(res, status, { error }, status === 413 ? { Connection: 'close' } : status === 503 || status === 429 ? { 'Retry-After': '2' } : {});   // busy: the client tries again (web/retry.js)
   const tooBig = () => Object.assign(new Error('payload too large'), { status: 413 });
-  const readJson = (req) => new Promise((resolve, reject) => {
+  const readJson = (req, max = LIMITS.maxBodyBytes) => new Promise((resolve, reject) => {   // max: a route may take less (live state: 8 KB)
     const declared = Number(req.headers['content-length']);
-    if (Number.isFinite(declared) && declared > LIMITS.maxBodyBytes) { req.resume(); return reject(tooBig()); }     // refuse before buffering anything
+    if (Number.isFinite(declared) && declared > max) { req.resume(); return reject(tooBig()); }     // refuse before buffering anything
     let n = 0, over = false; const chunks = [];
     req.on('data', c => {
       n += c.length;
-      if (over) { if (n > 4 * LIMITS.maxBodyBytes) req.destroy(); return; }                                          // keep draining (so the client can read the 413) up to a hard cap
-      if (n > LIMITS.maxBodyBytes) { over = true; chunks.length = 0; reject(tooBig()); } else chunks.push(c);
+      if (over) { if (n > 4 * max) req.destroy(); return; }                                          // keep draining (so the client can read the 413) up to a hard cap
+      if (n > max) { over = true; chunks.length = 0; reject(tooBig()); } else chunks.push(c);
     });
     req.on('end', () => { if (over) return; try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(Object.assign(new Error('invalid JSON'), { status: 400 })); } });
     req.on('error', reject);
@@ -215,13 +253,14 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
       if (parts.length === 2 && m === 'POST') {
         const b = await readJson(req);
         const scenarioId = b.scenario ?? null;
-        if (scenarioId !== null && !SCENARIOS[scenarioId]) return fail(res, 404, 'unknown scenario');
+        if (scenarioId !== null && !(typeof scenarioId === 'string' && Object.hasOwn(SCENARIOS, scenarioId))) return fail(res, 404, 'unknown scenario');   // own keys only: 'constructor' is not a scenario
         const v = validateBodySpec(b.spec); if (!v.ok) return fail(res, 400, v.error);
         const learner = b.learner == null ? '' : String(b.learner).slice(0, LIMITS.maxStrLen);
         const base = scenarioId ? SCENARIOS[scenarioId].spec : { sex: 'M', age: 45, heightCm: 175, weightKg: 80 };
         const spec = { ...base, ...v.spec };
         const bmi = spec.weightKg / (spec.heightCm / 100) ** 2;
         if (!(bmi >= LIMITS.bmi[0] && bmi <= LIMITS.bmi[1])) return fail(res, 400, `BMI must be within [${LIMITS.bmi.join(', ')}] (validated envelope), got ${bmi.toFixed(1)}`);
+        if (store.usedBytes() > (PER.storeBytes ?? LIMITS.storeBytes)) { info('error', 'session store full', { bytes: store.usedBytes() }); return fail(res, 507, 'the server has no room for new cases: ask the operator (MAX_STORE_MB, docs/DEPLOYMENT.md)'); }
         if (perHour(created, ip) > PER.sessionsHour) return fail(res, 429, 'too many new cases from this address in the last hour');
         const seed = crypto.randomInt(1, 2 ** 31 - 1);                  // the server issues the seed: the client cannot choose a favourable one
         const rec = { id: crypto.randomBytes(16).toString('hex'), scenario: scenarioId, learner, spec, seed, createdAt: new Date().toISOString(), status: 'open' };
@@ -250,7 +289,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
           let out;
           if ((replaysBy.get(ip) || 0) >= PER.replays) return fail(res, 503, 'too many cases from this address are being verified: try again');   // the browser retries (retry.js)
           replaysBy.set(ip, (replaysBy.get(ip) || 0) + 1);
-          try { out = await pool.run({ spec: rec.spec, seed: rec.seed, scenario: rec.scenario, log: lv.log, until: b.until }); }
+          try { out = await pool.run({ spec: rec.spec, seed: rec.seed, scenario: rec.scenario, log: lv.log, until: b.until }, ip); }
           catch (e) { return fail(res, e.status || 500, e.message); }
           finally { const n = (replaysBy.get(ip) || 1) - 1; if (n > 0) replaysBy.set(ip, n); else replaysBy.delete(ip); }
           const cur = store.get(id); if (!cur || cur.status === 'submitted') return fail(res, 409, 'session already submitted');
@@ -303,7 +342,8 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     if (enc) {
       const tag = etag.slice(0, -1) + '-' + enc + '"', h = { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], ETag: tag, 'Cache-Control': 'no-cache', 'Content-Encoding': enc, Vary: 'Accept-Encoding' };
       if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); return res.end(); }
-      packed(file, etag, enc).then((buf) => { res.writeHead(200, { ...h, 'Content-Length': buf.length }); res.end(req.method === 'HEAD' ? undefined : buf); })
+      let real = file; try { real = fs.realpathSync.native(file); } catch { /* keep the resolved path */ }   // one cache entry per real file: on a case-insensitive disk /A.js and /a.js are the same file (audit run 3)
+      packed(real, etag, enc).then((buf) => { res.writeHead(200, { ...h, 'Content-Length': buf.length }); res.end(req.method === 'HEAD' ? undefined : buf); })
         .catch((e) => { info('error', 'static compress failed', { file: path.basename(file), err: e.code || String(e.message || e) }); if (!res.headersSent) fail(res, 500, 'read failed'); else res.destroy(); });
       return;
     }
@@ -338,7 +378,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     if (!trustProxy) return sock;
     const xs = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
     const pick = trustProxyHops > 0 ? xs[xs.length - trustProxyHops] : xs[0];
-    return pick && net.isIP(pick) ? pick : sock;
+    return addressKey(pick && net.isIP(pick) ? pick : sock);
   }
 
   const server = http.createServer(async (req, res) => {
@@ -350,7 +390,13 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     try {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname.startsWith('/api/')) {
-        if (!url.pathname.startsWith('/api/live/') && rateLimited(ip)) return fail(res, 429, 'too many requests');   // the live channel has its own limits (live.js)
+        // a page on another site can send a simple POST through a learner's browser (text/plain, no preflight): every API write
+        // must be JSON and must not come from another site, as the app's own requests always are (audit run 3)
+        if (req.method === 'POST') {
+          if (String(req.headers['sec-fetch-site'] || '') === 'cross-site') { req.resume(); return fail(res, 403, 'cross-site request refused'); }
+          if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { req.resume(); return fail(res, 415, 'Content-Type must be application/json'); }
+        }
+        if (!/^\/api\/live\/[^/]+\/(stream|state)$|^\/api\/live\/join\/[^/]+$/.test(url.pathname) && rateLimited(ip)) return fail(res, 429, 'too many requests');   // only the steady live streams and state posts have their own limits (live.js); open and cmd count here
         await api(req, res, url, ip);
       } else serveStatic(req, res, url);
     } catch (e) {
@@ -361,7 +407,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   });
   server.requestTimeout = 30_000; server.headersTimeout = 10_000; server.keepAliveTimeout = 5_000;
   return {
-    server, store,
+    server, store, packedFiles: () => packedCache.size,   // compressed copies held in memory (tests)
     listen: () => new Promise((resolve) => server.listen(port, host, () => resolve(server.address()))),
     close: () => new Promise((resolve) => { live.close(); server.close(() => resolve()); server.closeAllConnections?.(); }),
   };
@@ -371,7 +417,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
 /** Started as root with RUN_AS_UID (the Docker image): a host disk mounted on DATA_DIR may be owned by root, so the data
  *  folder is given to that user, and the process then gives up root for good before serving anything. */
 export function dropPrivileges(dataDir, uid = Number(process.env.RUN_AS_UID), gid = Number(process.env.RUN_AS_GID ?? process.env.RUN_AS_UID)) {
-  if (typeof process.getuid !== 'function' || process.getuid() !== 0 || !Number.isInteger(uid) || uid <= 0) return false;
+  if (typeof process.getuid !== 'function' || process.getuid() !== 0 || !Number.isInteger(uid) || uid <= 0 || !Number.isInteger(gid) || gid <= 0) return false;   // never to group root either
   fs.mkdirSync(dataDir, { recursive: true });
   const own = (p) => { fs.lchownSync(p, uid, gid); if (fs.lstatSync(p).isDirectory()) for (const e of fs.readdirSync(p)) own(path.join(p, e)); };
   own(dataDir);
@@ -383,6 +429,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.PORT || 8080), host = process.env.HOST || '0.0.0.0';
   const dataDirEnv = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
   if (dropPrivileges(dataDirEnv)) log('info', 'data folder given to the service user; running unprivileged', { uid: process.getuid() });
+  else if (typeof process.getuid === 'function' && process.getuid() === 0) log('warn', 'running as root: set RUN_AS_UID (and RUN_AS_GID) to a service user', {});
   const webDir = process.env.WEB_DIR ? path.resolve(process.env.WEB_DIR) : undefined;
   const s = createServer({ port, host, dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : undefined, ...(webDir ? { webDir } : {}) });
   s.listen().then(addr => log('info', 'listening', { addr, version: VERSION, instructorApi: Boolean(process.env.API_TOKEN) }));

@@ -83,7 +83,7 @@ function validateEventShape(ev) {
       const s = ev.settings; if (!s || typeof s !== 'object') return 'settings required';
       for (const [k, v] of Object.entries(s)) {
         if (k === 'mode') { if (!['spont', 'ctrl', 'none'].includes(v)) return 'invalid ventilation mode'; }
-        else if (k in VENT_NUM) { if (!isNum(v) || v < VENT_NUM[k][0] || v > VENT_NUM[k][1]) return `invalid ${k}`; }
+        else if (Object.hasOwn(VENT_NUM, k)) { if (!isNum(v) || v < VENT_NUM[k][0] || v > VENT_NUM[k][1]) return `invalid ${k}`; }
         else return `unknown ventilator setting ${k}`;
       }
       return null;
@@ -103,7 +103,7 @@ function validateEventShape(ev) {
       const o = ev.opts; if (o == null) return null; if (typeof o !== 'object') return 'invalid opts';
       for (const [k, v] of Object.entries(o)) {
         if (k === 'ratio') { if (!['30:2', 'continuous'].includes(v)) return 'invalid ratio'; }
-        else if (k in CPR_NUM) { if (!isNum(v) || v < CPR_NUM[k][0] || v > CPR_NUM[k][1]) return `invalid ${k}`; }
+        else if (Object.hasOwn(CPR_NUM, k)) { if (!isNum(v) || v < CPR_NUM[k][0] || v > CPR_NUM[k][1]) return `invalid ${k}`; }
         else return `unknown CPR option ${k}`;
       }
       return null;
@@ -183,7 +183,7 @@ function validateEventShape(ev) {
     case 'echo.report': {
       for (const [k, v] of Object.entries(ev)) {
         if (k === 'type') continue;
-        if (!(k in ECHO_REPORT)) return `unknown report field ${k}`;
+        if (!Object.hasOwn(ECHO_REPORT, k)) return `unknown report field ${k}`;
         if (!(v === null || ECHO_REPORT[k].includes(v))) return `invalid ${k}`;
       }
       return null;

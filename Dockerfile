@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json ./
 COPY src ./src
 COPY docs ./docs
-RUN mkdir -p /data && chown -R node:node /data /app
+RUN mkdir -p /data && chown -R node:node /data   # /app stays root-owned: the unprivileged server cannot rewrite its own code or the served files
 # The server starts as root only to give /data to the node user (uid 1000): a host disk mounted there may be owned by
 # root (Render). It then drops to that user for good before serving (dropPrivileges in src/server/server.js).
 EXPOSE 8080
