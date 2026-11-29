@@ -43,10 +43,27 @@ created=$(curl -fsS -X POST -H 'Content-Type: application/json' \
 grep -q '"seed"' <<<"$created" || { echo "FAIL: session creation did not return a seed" >&2; exit 1; }
 
 # container health status settles on healthy
+healthy=0
 for _ in $(seq 1 20); do
   st=$(docker inspect -f '{{.State.Health.Status}}' "$NAME" 2>/dev/null || echo none)
-  [ "$st" = "healthy" ] && { echo "container healthy"; echo "smoke test passed"; exit 0; }
+  [ "$st" = "healthy" ] && { healthy=1; echo "container healthy"; break; }
   sleep 2
 done
-echo "FAIL: container never became healthy (last status: $st)" >&2
-exit 1
+[ "$healthy" = 1 ] || { echo "FAIL: container never became healthy (last status: $st)" >&2; exit 1; }
+
+# the server gave up root: it runs as the node user (uid 1000)
+uid=$(docker exec "$NAME" awk '/^Uid:/{print $2}' /proc/1/status)
+[ "$uid" = "1000" ] || { echo "FAIL: the server runs as uid $uid, not 1000" >&2; exit 1; }
+echo "server runs as uid $uid"
+
+# a data disk mounted owned by root (as a host may mount it): the server still writes sessions there, unprivileged
+NAME2="$NAME-rootdisk"; PORT2=$((PORT + 1))
+docker run -d --name "$NAME2" -p "${PORT2}:8080" --tmpfs /data:mode=755,uid=0,gid=0 "$TAG" >/dev/null
+trap 'cleanup; docker rm -f "$NAME2" >/dev/null 2>&1 || true' EXIT
+for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:${PORT2}/api/health" >/tmp/tbl-health2.json 2>/dev/null && break; sleep 1; done
+grep -q '"writable":true' /tmp/tbl-health2.json || { echo "FAIL: root-owned /data is not writable by the server" >&2; cat /tmp/tbl-health2.json >&2; docker logs "$NAME2" >&2; exit 1; }
+curl -fsS -X POST -H 'Content-Type: application/json' -d '{"scenario":"stemi_vf"}' "http://127.0.0.1:${PORT2}/api/sessions" | grep -q '"seed"' || { echo "FAIL: no session on the root-owned disk" >&2; exit 1; }
+uid2=$(docker exec "$NAME2" awk '/^Uid:/{print $2}' /proc/1/status)
+[ "$uid2" = "1000" ] || { echo "FAIL: on the root-owned disk the server runs as uid $uid2" >&2; exit 1; }
+echo "root-owned data disk: writable, server unprivileged"
+echo "smoke test passed"

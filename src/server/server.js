@@ -65,7 +65,20 @@ export function validateLog(logIn, until) {
 
 // ----------------------------------------------------------------------------- session store (JSON files, atomic writes)
 export class SessionStore {
-  constructor(dir) { this.dir = path.join(dir, 'sessions'); fs.mkdirSync(this.dir, { recursive: true }); }
+  constructor(dir) {
+    this.dir = path.join(dir, 'sessions'); fs.mkdirSync(this.dir, { recursive: true });
+    // when this data folder was first used: older than the process means the sessions survived a restart (a persistent disk)
+    const mark = path.join(dir, '.created');
+    try { this.since = fs.readFileSync(mark, 'utf8').trim(); } catch { this.since = new Date().toISOString(); try { fs.writeFileSync(mark, this.since); } catch { /* read-only: reported by health */ } }
+    this._probe = { at: 0, ok: null };
+  }
+  /** Can a session be written now (checked at most once a minute)? */
+  writable() {
+    if (Date.now() - this._probe.at < 60_000) return this._probe.ok;
+    const f = path.join(this.dir, '.probe-' + process.pid);
+    let ok = true; try { fs.writeFileSync(f, 'ok'); fs.unlinkSync(f); } catch { ok = false; }
+    this._probe = { at: Date.now(), ok }; return ok;
+  }
   static validId(id) { return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id); }
   file(id) { return path.join(this.dir, id + '.json'); }
   get(id) { if (!SessionStore.validId(id)) return null; try { return JSON.parse(fs.readFileSync(this.file(id), 'utf8')); } catch { return null; } }
@@ -158,7 +171,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   async function api(req, res, url, ip) {
     const parts = url.pathname.split('/').filter(Boolean);              // ['api', ...]
     const m = req.method;
-    if (parts[1] === 'health' && parts.length === 2 && m === 'GET') return send(res, 200, { status: 'ok', version: VERSION, uptimeS: Math.round((Date.now() - started) / 1000), scenarios: Object.keys(SCENARIOS).length, node: process.version, commit: DEPLOYED_COMMIT, proxy: proxyShape(req, ip) });
+    if (parts[1] === 'health' && parts.length === 2 && m === 'GET') return send(res, 200, { status: 'ok', version: VERSION, uptimeS: Math.round((Date.now() - started) / 1000), scenarios: Object.keys(SCENARIOS).length, node: process.version, commit: DEPLOYED_COMMIT, storage: { writable: store.writable(), since: store.since }, proxy: proxyShape(req, ip) });
     if (parts[1] === 'scenarios' && parts.length === 2 && m === 'GET') return send(res, 200, scenarioList());
     if (parts[1] === 'live' && parts.length >= 4) return live.handle(req, res, parts, ip);   // live instructor channel (see live.js)
     if (parts[1] === 'research' && parts[2] === 'export' && parts.length === 3 && m === 'GET') {   // de-identified rows for validity studies (research.js)
@@ -291,8 +304,21 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
 }
 
 // ----------------------------------------------------------------------------- CLI entry
+/** Started as root with RUN_AS_UID (the Docker image): a host disk mounted on DATA_DIR may be owned by root, so the data
+ *  folder is given to that user, and the process then gives up root for good before serving anything. */
+export function dropPrivileges(dataDir, uid = Number(process.env.RUN_AS_UID), gid = Number(process.env.RUN_AS_GID ?? process.env.RUN_AS_UID)) {
+  if (typeof process.getuid !== 'function' || process.getuid() !== 0 || !Number.isInteger(uid) || uid <= 0) return false;
+  fs.mkdirSync(dataDir, { recursive: true });
+  const own = (p) => { fs.lchownSync(p, uid, gid); if (fs.lstatSync(p).isDirectory()) for (const e of fs.readdirSync(p)) own(path.join(p, e)); };
+  own(dataDir);
+  process.setgroups?.([gid]); process.setgid(gid); process.setuid(uid);
+  return true;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8080), host = process.env.HOST || '0.0.0.0';
+  const dataDirEnv = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
+  if (dropPrivileges(dataDirEnv)) log('info', 'data folder given to the service user; running unprivileged', { uid: process.getuid() });
   const webDir = process.env.WEB_DIR ? path.resolve(process.env.WEB_DIR) : undefined;
   const s = createServer({ port, host, dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : undefined, ...(webDir ? { webDir } : {}) });
   s.listen().then(addr => log('info', 'listening', { addr, version: VERSION, instructorApi: Boolean(process.env.API_TOKEN) }));

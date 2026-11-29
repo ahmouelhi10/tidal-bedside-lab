@@ -59,6 +59,24 @@ Measured with `npm run load-test` (25 November 2026; 20-CPU workstation, Node 24
 - Not measured: the live instructor channel (Server-Sent Events) under many viewers, and the production host itself (no load was sent to it).
 - Live channel limits (`LIVE_LIMITS` in `src/server/live.js`): at most 500 open cases, 8 instructors and 4 learner tabs per case; 20 wrong join codes a minute per client address; a stream whose reader stops reading is dropped after 256 KB of unsent data; a case's channel closes when it is submitted; at most 200 instructor changes per case and one every 0.5 s. With API_TOKEN set, sending a change needs the instructor token (entered in the instructor panel); a joined instructor's console carries a watcher token, so the wrong-code limit does not lock it out.
 
+## Render: persistent disk and backups
+
+On the free plan (`plan: free` in `render.yaml`) there is no disk: every restart, and every sleep after a quiet period, deletes all sessions. To keep them, move to a paid instance with a disk on `/data` (`DATA_DIR`), in `render.yaml` or in the dashboard:
+
+```yaml
+    plan: starter
+    disk:
+      name: tbl-data
+      mountPath: /data
+      sizeGB: 1        # a session is a few kB
+```
+
+Saved sessions then survive restarts and deploys, and the service no longer sleeps. A service with a disk runs as a single instance, so each deploy has a short pause.
+
+- **Disk ownership:** a mounted disk may belong to `root`. The image starts the server as root only to give `/data` to the `node` user (uid 1000, `RUN_AS_UID`), then drops to that user for good before serving (`dropPrivileges` in `src/server/server.js`). `scripts/docker-smoke.sh` checks this with a root-owned `/data`.
+- **Is it working?** `GET /api/health` has `storage.writable` and `storage.since`, the time the data folder was first used. A `since` older than the process uptime means the sessions survived a restart. The live check (below) reports both.
+- **Backups:** look in the service's Disk settings on Render for its snapshot schedule and restore option. For a copy outside Render, download every session with its log using the instructor token: `curl -H "Authorization: Bearer $API_TOKEN" "https://<host>/api/sessions?log=1" > sessions-$(date +%F).json`. Keep the copies as carefully as the data itself (pseudonymous learner IDs, scores, logs) and apply your retention policy.
+
 ## Live check after every push
 
 `.github/workflows/live-check.yml` runs `npm run live-check` (`scripts/live-check.js`) after every push to `main`, and once a day. It waits until the live site serves the pushed commit (`/api/health` reports `commit` from Render's `RENDER_GIT_COMMIT`; without it, until every served file matches), then checks:

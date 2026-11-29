@@ -81,3 +81,14 @@ test('health reports the proxy shape without any address, so TRUST_PROXY_HOPS ca
     assert.deepEqual(h.proxy, { trustProxy: false, hops: 0, xffEntries: 0, cfConnectingIp: false, cfMatchesLimitKey: null, limitKeyIsFirstEntry: null });
   });
 });
+
+test('health reports whether sessions can be written and since when the data folder is in use', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-hard-'));
+  const first = createServer({ port: 0, host: '127.0.0.1', dataDir, quiet: true }); const a = await first.listen();
+  const h1 = await fetch(`http://127.0.0.1:${a.port}/api/health`).then(r => r.json()); await first.close();
+  assert.equal(h1.storage.writable, true);
+  assert.ok(!Number.isNaN(Date.parse(h1.storage.since)));
+  const again = createServer({ port: 0, host: '127.0.0.1', dataDir, quiet: true }); const b = await again.listen();   // a restart on the same folder
+  const h2 = await fetch(`http://127.0.0.1:${b.port}/api/health`).then(r => r.json()); await again.close();
+  assert.equal(h2.storage.since, h1.storage.since, 'the first-use time survives a restart on the same folder');
+});

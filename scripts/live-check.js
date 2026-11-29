@@ -167,6 +167,14 @@ async function main() {
   const h = d.h || {};
   add('deploy', 'health', h.status === 'ok' ? 'pass' : 'fail', `status ${h.status ?? '?'}, version ${h.version ?? '?'}, ${h.scenarios ?? '?'} scenarios, Node ${h.node ?? '?'}`);
 
+  const st = h.storage;                                      // the session store: writable, and older than the process if on a disk
+  if (!st) add('storage', 'sessions are kept', 'warn', 'health has no storage field (older server)');
+  else {
+    add('storage', 'sessions can be written', st.writable ? 'pass' : 'fail', st.writable ? 'the data folder accepts a write' : 'the data folder is NOT writable: every new case would fail to start online');
+    const ageS = (Date.now() - Date.parse(st.since)) / 1000, kept = Number.isFinite(ageS) && ageS > (h.uptimeS ?? 0) + 120;
+    add('storage', 'sessions survive a restart', kept ? 'pass' : 'warn', kept ? `data folder in use since ${st.since.slice(0, 16).replace('T', ' ')} UTC, before this process started` : 'the data folder is as new as the process: sessions are lost at each restart (no persistent disk, or the first start on a new one)');
+  }
+
   if (!d.timeout) {
     const { bad, missing } = await integrity(files);
     add('integrity', 'served files equal the repository', bad.length || missing.length ? 'fail' : 'pass', bad.length || missing.length ? [...missing.map(x => 'missing ' + x), ...bad.map(x => 'differs ' + x)].slice(0, 6).join(', ') : `${files.length} files byte for byte`);
