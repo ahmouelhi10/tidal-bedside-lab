@@ -119,7 +119,7 @@ function validateEventShape(ev) {
     case 'airway.set': return typeof ev.device === 'string' && Object.hasOwn(AIRWAYS, ev.device) && ev.device !== 'ett' ? null : 'invalid airway device (a tracheal tube is placed with airway.intubate)';
     case 'procedure.needle_decompression': {
       if (ev.side != null && !['L', 'R'].includes(ev.side)) return 'invalid side';
-      if (ev.site != null && !(ev.site in SITES)) return 'invalid site';
+      if (ev.site != null && !(typeof ev.site === 'string' && Object.hasOwn(SITES, ev.site))) return 'invalid site';
       if (ev.needleMm != null && !(isNum(ev.needleMm) && ev.needleMm >= 20 && ev.needleMm <= 150)) return 'invalid needle length';
       return null;
     }
@@ -145,12 +145,14 @@ function validateEventShape(ev) {
     case 'team.order': {
       if (!Number.isInteger(ev.id) || ev.id < 1 || ev.id > 100000) return 'order id must be a positive integer';
       const a = ev.act;
-      if (!a || typeof a !== 'object' || Array.isArray(a) || !(a.type in TEAM_ACTS)) return 'this action cannot be ordered to the team';
+      if (!a || typeof a !== 'object' || Array.isArray(a) || typeof a.type !== 'string' || !Object.hasOwn(TEAM_ACTS, a.type)) return 'this action cannot be ordered to the team';
       for (const k of NUMERIC_EVENT_PARAMS) if (k in a && a[k] != null && !(typeof a[k] === 'number' && Number.isFinite(a[k]))) return `parameter ${k} must be a finite number`;
       return validateEventShape(a);
     }
     case 'team.confirm': case 'team.correct': return Number.isInteger(ev.id) ? null : 'order id must be an integer';
-    case 'drug.bolus': if (ev.drug in CALCIUM && !(ev.amount > 0 && ev.amount <= CA_MAX_BOLUS_MMOL)) return `calcium is given in mmol of elemental calcium (at most ${CA_MAX_BOLUS_MMOL} mmol a bolus)`;
+    case 'drug.infusion': case 'drug.stop': return typeof ev.drug === 'string' && Object.hasOwn(DRUGS, ev.drug) ? null : 'unknown drug';
+    case 'drug.bolus': if (typeof ev.drug !== 'string' || !Object.hasOwn(DRUGS, ev.drug)) return 'unknown drug';   // an inherited name ('constructor') used to throw in the drug system (audit run 4)
+      if (Object.hasOwn(CALCIUM, ev.drug) && !(ev.amount > 0 && ev.amount <= CA_MAX_BOLUS_MMOL)) return `calcium is given in mmol of elemental calcium (at most ${CA_MAX_BOLUS_MMOL} mmol a bolus)`;
       return ev.route == null || (DRUGS[ev.drug]?.routes || ['iv']).includes(ev.route) ? null : 'route not available for this drug';
     case 'vaporizer.set': { const a = ev.agent ?? 'sevoflurane'; return VAPOURS.includes(a) && typeof ev.percent === 'number' && Number.isFinite(ev.percent) && ev.percent >= 0 && ev.percent <= AGENTS[a].maxDial ? null : 'invalid vaporiser setting (sevoflurane 0-8, isoflurane 0-5, desflurane 0-18 %)'; }
     case 'fluid.bolus': return (ev.fluid == null || ['balanced', 'saline', 'saline3', 'glucose5'].includes(ev.fluid)) && !(ev.fluid === 'saline3' && ev.volumeL > 0.5) ? null : 'fluid must be balanced, saline, saline3 (at most 500 mL a bolus) or glucose5';
@@ -285,7 +287,7 @@ export class Patient {
       case 'drug.bolus': {
         const d = DRUGS[ev.drug]; if (!d) return { ok: false, error: 'unknown drug' };
         if (ev.drug === 'adenosine') this._adenosine(ev.amount);
-        if (ev.drug in CALCIUM) this.lytes.calcium(ev.amount);   // membrane stabilisation against hyperkalaemia; mmol of elemental calcium, either salt
+        if (Object.hasOwn(CALCIUM, ev.drug)) this.lytes.calcium(ev.amount);   // membrane stabilisation against hyperkalaemia; mmol of elemental calcium, either salt
         if (ev.drug === 'potassiumChloride') this.lytes.potassiumMmol(ev.amount);
         if (ev.drug === 'glucagon') this.lytes.glucagonMg(ev.amount);
         if (ev.drug === 'magnesium') this.lytes.magnesiumGrams(ev.amount);

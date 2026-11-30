@@ -4,3 +4,6 @@ dist
 data
 .git
 *.log
+reports
+research_notes
+backups

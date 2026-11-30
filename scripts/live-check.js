@@ -27,7 +27,8 @@ const UA = 'tidal-live-check';
 
 const results = [];                                          // { area, check, status: 'pass'|'warn'|'fail', detail }
 // text from the live site never forms a workflow command: one line, and no '::'
-const add = (area, check, status, detail = '') => { detail = String(detail).replace(/[\r\n]+/g, ' ').replace(/::/g, ': :'); results.push({ area, check, status, detail }); console.log(`live: ${status.toUpperCase().padEnd(4)} ${area} · ${check}${detail ? ' · ' + detail : ''}`); };
+const clean = (x) => String(x).replace(/[\r\n]+/g, ' ').replace(/::/g, ': :');
+const add = (area, check, status, detail = '') => { detail = clean(detail); results.push({ area, check, status, detail }); console.log(`live: ${status.toUpperCase().padEnd(4)} ${area} · ${check}${detail ? ' · ' + detail : ''}`); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function get(p, opts = {}) {
   const t0 = Date.now();
@@ -182,7 +183,7 @@ async function main() {
     add('integrity', 'served files equal the repository', bad.length || missing.length ? 'fail' : 'pass', bad.length || missing.length ? [...missing.map(x => 'missing ' + x), ...bad.map(x => 'differs ' + x)].slice(0, 6).join(', ') : `${files.length} files byte for byte`);
   }
 
-  const sc = await get('/api/scenarios'); const list = sc.r?.ok ? await sc.r.json() : null, ids = Array.isArray(list) ? list.map(x => x.id).sort() : [];
+  const sc = await get('/api/scenarios'); const list = sc.r?.ok ? await sc.r.json().catch(() => null) : null, ids = Array.isArray(list) ? list.map(x => x.id).sort() : [];
   const mine = Object.keys(SCENARIOS).sort();
   add('api', 'scenario list', JSON.stringify(ids) === JSON.stringify(mine) ? 'pass' : 'fail', `${ids.length} served, ${mine.length} in the engine${JSON.stringify(ids) === JSON.stringify(mine) ? '' : '; differ'}`);
   for (const [p, what] of [['/api/sessions', 'instructor session list'], ['/api/research/export', 'research export']]) {
@@ -206,7 +207,7 @@ async function main() {
   else {
     const plainOk = px.hops > 0 ? px.xffEntries === px.hops && px.cfMatchesLimitKey !== false : px.cfMatchesLimitKey !== false;
     add('proxy', 'chain unchanged', plainOk ? 'pass' : 'fail', `${px.xffEntries} X-Forwarded-For entries for ${px.hops} trusted hops${px.cfConnectingIp ? `, CF-Connecting-IP ${px.cfMatchesLimitKey ? 'agrees' : 'DISAGREES'}` : ''}`);
-    const sp = await get('/api/health', { headers: { 'x-forwarded-for': '192.0.2.77' } }), spx = sp.r?.ok ? (await sp.r.json()).proxy : null;
+    const sp = await get('/api/health', { headers: { 'x-forwarded-for': '192.0.2.77' } }), spx = sp.r?.ok ? (await sp.r.json().catch(() => ({}))).proxy : null;
     const spoofOk = spx && spx.limitKeyIsFirstEntry === false && spx.cfMatchesLimitKey !== false;
     add('proxy', 'an invented X-Forwarded-For is ignored', spoofOk ? 'pass' : 'fail', spx ? `limit key is ${spx.limitKeyIsFirstEntry ? 'the INVENTED first entry' : 'not the invented entry'}${spx.cfConnectingIp ? `, ${spx.cfMatchesLimitKey ? 'equals' : 'differs from'} CF-Connecting-IP` : ''}` : 'no answer');
   }
@@ -228,4 +229,4 @@ async function main() {
   process.exit(fails ? 1 : 0);
 }
 
-main().catch((e) => { console.error('live:', e); process.exit(1); });
+main().catch((e) => { console.error('live: ' + clean(e && e.stack || e)); process.exit(1); });   // the same one-line, no '::' rule as add()

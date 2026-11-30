@@ -6,4 +6,5 @@ data/*
 
 # local notes and audit reports: never published
 reports/
+backups/
 research_notes/

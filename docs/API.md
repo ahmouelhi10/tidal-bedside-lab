@@ -2,6 +2,8 @@
 
 All responses are JSON. Errors: `{ "error": "..." }`.
 
+Common refusals: `400` a body that is not a JSON object; `403` any API request the browser marks `Sec-Fetch-Site: cross-site`; `415` a POST that is not `application/json`; `429` too many requests from one client address (120 API requests a minute, and at most 32 MB of saved logs an hour); `503` the verification queue is full (`Retry-After`); `507` the storage budget is reached (no new case, or a submit that would pass it: the case stays open). See `DEPLOYMENT.md` for every limit.
+
 | Method & path | Auth | Purpose |
 |---|---|---|
 | `GET /api/health` | - | `{status, version, uptimeS, scenarios, node}` |

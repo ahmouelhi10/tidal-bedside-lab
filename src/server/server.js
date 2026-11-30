@@ -26,7 +26,11 @@ export const LIMITS = Object.freeze({
   // per client address, sized for a whole class behind one school address: no one address can take every replay slot, nor
   // create sessions without end; a session left open (never submitted) is deleted after staleOpenHours
   replaysPerAddress: 50, sessionsPerAddressHour: 600, staleOpenHours: 48,
-  storeBytes: (Number(process.env.MAX_STORE_MB) || 512) * 1024 * 1024,   // all session files together: past this, no new case is accepted (507), so the disk cannot fill   // a whole class finishing at once queues (a few seconds each) instead of being refused (docs/DEPLOYMENT.md)
+  storeBytesPerAddressHour: 32 * 1024 * 1024,   // saved logs per address an hour: a class of 100 stores a few MB; one client cannot fill the shared budget alone (audit run 4)
+  retentionDays: Number(process.env.RETENTION_DAYS) || 0,   // 0 = keep submitted sessions; > 0 = delete them that many days after submission (data protection policy)
+  // all session files together. New cases stop at 90 % of it, so the cases already started can still be submitted; a submit
+  // that would pass the budget itself is refused (507), so the disk cannot fill through submits either (audit run 4)
+  storeBytes: (Number(process.env.MAX_STORE_MB) || 512) * 1024 * 1024, storeNewCaseShare: 0.9,
 });
 const EVENT_SET = new Set(EVENT_TYPES);
 // the commit this process runs, when the host says (Render sets RENDER_GIT_COMMIT): the live check waits for it after a push
@@ -87,13 +91,14 @@ export class SessionStore {
     try { this.since = fs.readFileSync(mark, 'utf8').trim(); } catch { this.since = new Date().toISOString(); try { fs.writeFileSync(mark, this.since); } catch { /* read-only: reported by health */ } }
     this._probe = { at: 0, ok: null };
   }
-  /** Deletes sessions still open (never submitted) whose creation is older than maxAgeMs; returns how many. */
-  pruneOpen(maxAgeMs, now = Date.now()) {
+  /** Deletes sessions still open (never submitted) whose creation is older than maxAgeMs, and, when keepSubmittedMs is set
+   *  (RETENTION_DAYS), submitted sessions whose submission is older than that too; returns how many. */
+  pruneOpen(maxAgeMs, now = Date.now(), keepSubmittedMs = 0) {
     let n = 0;
     for (const f of fs.readdirSync(this.dir)) {
       if (!f.endsWith('.json')) continue;
       const p = path.join(this.dir, f);
-      try { const r = JSON.parse(fs.readFileSync(p, 'utf8')); if (r.status === 'open' && now - Date.parse(r.createdAt) > maxAgeMs) { const sz = fs.statSync(p).size; fs.unlinkSync(p); n++; if (this.bytes != null) this.bytes -= sz; } } catch { /* unreadable: left alone */ }
+      try { const r = JSON.parse(fs.readFileSync(p, 'utf8')); if ((r.status === 'open' && now - Date.parse(r.createdAt) > maxAgeMs) || (keepSubmittedMs > 0 && r.status === 'submitted' && now - Date.parse(r.submittedAt || r.createdAt) > keepSubmittedMs)) { const sz = fs.statSync(p).size; fs.unlinkSync(p); n++; if (this.bytes != null) this.bytes -= sz; } } catch { /* unreadable: left alone */ }
     }
     return n;
   }
@@ -110,10 +115,12 @@ export class SessionStore {
   put(rec) {
     const f = this.file(rec.id), tmp = f + '.' + crypto.randomBytes(4).toString('hex') + '.tmp', text = JSON.stringify(rec);
     let before = 0; try { before = fs.statSync(f).size; } catch { /* new record */ }
-    fs.writeFileSync(tmp, text); fs.renameSync(tmp, f);
+    try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, f); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* never written */ } throw e; }   // no stray .tmp left on a full disk
     this.bytes = this.usedBytes() - before + Buffer.byteLength(text);
   }
   /** Bytes held by the session files (counted once at start, then kept up to date by put and pruneOpen). */
+  /** Counts the files on disk again: space freed outside the process (an operator deleting old sessions) is seen at once. */
+  recount() { this.bytes = null; return this.usedBytes(); }
   usedBytes() {
     if (this.bytes == null) { this.bytes = 0; for (const f of fs.readdirSync(this.dir)) if (f.endsWith('.json')) { try { this.bytes += fs.statSync(path.join(this.dir, f)).size; } catch { /* removed meanwhile */ } } }
     return this.bytes;
@@ -182,12 +189,13 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   const inflight = new Set();                                      // session ids (and id:self) with a submit or self-assessment in progress
   const started = Date.now(), hits = new Map(), created = new Map(), replaysBy = new Map();
   const PER = { replays: LIMITS.replaysPerAddress, sessionsHour: LIMITS.sessionsPerAddressHour, ...perAddress };   // tests lower them
+  const storeBudget = PER.storeBytes ?? LIMITS.storeBytes, savedBy = new Map();   // savedBy: bytes of logs saved per address in the current hour
   /** Counts one event for an address in the current hour; returns the count. */
   const perHour = (m, ip) => { const now = Date.now(), w = m.get(ip); if (!w || now - w.start > 3600_000) { m.set(ip, { start: now, n: 1 }); return 1; } return ++w.n; };
-  setInterval(() => { const now = Date.now(); for (const [k, v] of created) if (now - v.start > 3600_000) created.delete(k); }, 600_000).unref();
+  setInterval(() => { const now = Date.now(); for (const m of [created, savedBy]) for (const [k, v] of m) if (now - v.start > 3600_000) m.delete(k); }, 600_000).unref();
   // sessions created and never submitted carry no result: after staleOpenHours they are deleted, so abandoned or junk
   // sessions cannot pile up in DATA_DIR and slow the instructor list down
-  const pruneStale = () => { try { const n = store.pruneOpen(LIMITS.staleOpenHours * 3600_000); if (n) info('info', 'stale open sessions deleted', { n }); } catch (e) { info('error', 'prune failed', { err: String(e.message || e) }); } };
+  const pruneStale = () => { try { const n = store.pruneOpen(LIMITS.staleOpenHours * 3600_000, Date.now(), (PER.retentionDays ?? LIMITS.retentionDays) * 86400_000); if (n) info('info', 'expired sessions deleted', { n }); } catch (e) { info('error', 'prune failed', { err: String(e.message || e) }); } };
   const debug = process.env.LOG_LEVEL === 'debug';
   const info = (level, ...a) => { if (!quiet && (level !== 'debug' || debug)) log(level, ...a); };
   pruneStale(); setInterval(pruneStale, 3600_000).unref();   // after info: a stale session at start must be logged, not crash the start (audit run 3)
@@ -216,7 +224,12 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
       if (over) { if (n > 4 * max) req.destroy(); return; }                                          // keep draining (so the client can read the 413) up to a hard cap
       if (n > max) { over = true; chunks.length = 0; reject(tooBig()); } else chunks.push(c);
     });
-    req.on('end', () => { if (over) return; try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(Object.assign(new Error('invalid JSON'), { status: 400 })); } });
+    req.on('end', () => {
+      if (over) return;
+      let v; try { v = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { return reject(Object.assign(new Error('invalid JSON'), { status: 400 })); }
+      if (v === null || typeof v !== 'object') return reject(Object.assign(new Error('the body must be a JSON object'), { status: 400 }));   // null used to reach b.log as a 500 (audit run 4)
+      resolve(v);
+    });
     req.on('error', reject);
   });
   const authorised = (req) => {
@@ -235,7 +248,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
    *  (docs/DEPLOYMENT.md) by sending one request with a made-up X-Forwarded-For. */
   function proxyShape(req, ip) {
     const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean), cf = req.headers['cf-connecting-ip'];
-    return { trustProxy, hops: trustProxyHops, xffEntries: xff.length, cfConnectingIp: Boolean(cf), cfMatchesLimitKey: cf ? cf === ip : null, limitKeyIsFirstEntry: xff.length ? xff[0] === ip : null };
+    return { trustProxy, hops: trustProxyHops, xffEntries: xff.length, cfConnectingIp: Boolean(cf), cfMatchesLimitKey: cf ? addressKey(String(cf).trim()) === ip : null, limitKeyIsFirstEntry: xff.length ? addressKey(xff[0]) === ip : null };
   }
 
   async function api(req, res, url, ip) {
@@ -260,7 +273,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
         const spec = { ...base, ...v.spec };
         const bmi = spec.weightKg / (spec.heightCm / 100) ** 2;
         if (!(bmi >= LIMITS.bmi[0] && bmi <= LIMITS.bmi[1])) return fail(res, 400, `BMI must be within [${LIMITS.bmi.join(', ')}] (validated envelope), got ${bmi.toFixed(1)}`);
-        if (store.usedBytes() > (PER.storeBytes ?? LIMITS.storeBytes)) { info('error', 'session store full', { bytes: store.usedBytes() }); return fail(res, 507, 'the server has no room for new cases: ask the operator (MAX_STORE_MB, docs/DEPLOYMENT.md)'); }
+        if (store.usedBytes() > storeBudget * LIMITS.storeNewCaseShare && store.recount() > storeBudget * LIMITS.storeNewCaseShare) { info('error', 'session store full', { bytes: store.usedBytes() }); return fail(res, 507, 'the server has no room for new cases: ask the operator (MAX_STORE_MB, docs/DEPLOYMENT.md)'); }
         if (perHour(created, ip) > PER.sessionsHour) return fail(res, 429, 'too many new cases from this address in the last hour');
         const seed = crypto.randomInt(1, 2 ** 31 - 1);                  // the server issues the seed: the client cannot choose a favourable one
         const rec = { id: crypto.randomBytes(16).toString('hex'), scenario: scenarioId, learner, spec, seed, createdAt: new Date().toISOString(), status: 'open' };
@@ -284,6 +297,9 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
         try {
           const b = await readJson(req);
           const lv = validateLog(b.log, b.until); if (!lv.ok) return fail(res, 400, lv.error);
+          const logBytes = Buffer.byteLength(JSON.stringify(lv.log)), sv = savedBy.get(ip);
+          if (sv && Date.now() - sv.start <= 3600_000 && sv.n + logBytes > (PER.storeBytesHour ?? LIMITS.storeBytesPerAddressHour)) return fail(res, 429, 'too much saved from this address this hour: try again later');
+          if (store.usedBytes() + logBytes > storeBudget && store.recount() + logBytes > storeBudget) { info('error', 'session store full', { bytes: store.usedBytes() }); return fail(res, 507, 'the server has no room to save this case: ask the operator (MAX_STORE_MB, docs/DEPLOYMENT.md)'); }   // the case stays open
           const sc = rec.scenario ? SCENARIOS[rec.scenario] : null;
           if (sc && b.until > sc.durationS * 2) return fail(res, 400, 'until exceeds twice the scenario duration');
           let out;
@@ -299,7 +315,8 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
           const result = { verified: clientHash === out.hash && instr.ok, serverHash: out.hash, clientHash, simTimeS: out.t, playedOutS: out.playedOutS, events: lv.log.length, score: out.score, keyTimes: out.keyTimes,
             ...(instr.ok ? {} : { instructorMismatch: instr.error }), arrests: out.arrests, roscCount: out.roscCount, final: { rhythm: out.snapshot.rhythm, map: out.snapshot.map, spo2: out.snapshot.spo2, hr: out.snapshot.hr } };
           const done = { ...cur, status: 'submitted', submittedAt: new Date().toISOString(), result, log: lv.log };
-          store.put(done); live.closeSession(id); info('info', 'session submitted', { id, verified: result.verified, pct: out.score?.pct });
+          store.put(done); live.closeSession(id);
+          { const w = savedBy.get(ip); if (!w || Date.now() - w.start > 3600_000) savedBy.set(ip, { start: Date.now(), n: logBytes }); else w.n += logBytes; } info('info', 'session submitted', { id, verified: result.verified, pct: out.score?.pct });
           return send(res, 200, publicView(done));
         } finally { inflight.delete(id); }
       }
@@ -375,7 +392,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
    *  an IP address is ignored, so a client cannot invent arbitrary keys. */
   function clientIp(req) {
     const sock = req.socket.remoteAddress || '?';
-    if (!trustProxy) return sock;
+    if (!trustProxy) return addressKey(sock);   // directly exposed: an IPv6 client is one /64 here too (audit run 4)
     const xs = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
     const pick = trustProxyHops > 0 ? xs[xs.length - trustProxyHops] : xs[0];
     return addressKey(pick && net.isIP(pick) ? pick : sock);
@@ -391,9 +408,10 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname.startsWith('/api/')) {
         // a page on another site can send a simple POST through a learner's browser (text/plain, no preflight): every API write
-        // must be JSON and must not come from another site, as the app's own requests always are (audit run 3)
+        // must be JSON and must not come from another site, as the app's own requests always are (audit run 3). GETs from another
+        // site are refused too: they could only use up the class's shared per-address limits (audit run 4)
+        if (String(req.headers['sec-fetch-site'] || '') === 'cross-site') { req.resume(); return fail(res, 403, 'cross-site request refused'); }
         if (req.method === 'POST') {
-          if (String(req.headers['sec-fetch-site'] || '') === 'cross-site') { req.resume(); return fail(res, 403, 'cross-site request refused'); }
           if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { req.resume(); return fail(res, 415, 'Content-Type must be application/json'); }
         }
         if (!/^\/api\/live\/[^/]+\/(stream|state)$|^\/api\/live\/join\/[^/]+$/.test(url.pathname) && rateLimited(ip)) return fail(res, 429, 'too many requests');   // only the steady live streams and state posts have their own limits (live.js); open and cmd count here
