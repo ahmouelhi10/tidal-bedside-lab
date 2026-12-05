@@ -52,7 +52,8 @@ export class Circulation {
     this.pms = Math.max(-2, vs / this.Cven);
     // --- baroreflex (Pulse-style sigmoid, nu = 4), with the CNS ischemic response below MAP 45
     this.mapSens = lag(this.mapSens, this.mapArt, dt, this.tau.sens);
-    const eta = 1 / (1 + Math.pow(Math.max(this.mapSens, 1) / this.MAP0, 4));
+    // fx.mapSet moves the baroreflex set point (sleep lowers it, a defence reaction raises it: arousal.js; REF somers1993, size REF design)
+    const eta = 1 / (1 + Math.pow(Math.max(this.mapSens, 1) / (this.MAP0 * (fx.mapSet ?? 1)), 4));
     let d = (2 * eta - 1) * clamp(fx.baro ?? 1, 0, 1.5);
     let eff = 1;
     if (this.mapSens < 45) eff = this.mapSens > 40 ? 1.35 : this.mapSens > 30 ? 0.35 + (this.mapSens - 30) * 0.1 : 0.2;

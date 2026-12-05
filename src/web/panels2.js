@@ -119,7 +119,8 @@ export function scoresTick(ui) {
   const box = ui.dom?.scoreBox, p = ui.sim.patient; if (!box || !box.isConnected || !p) return;
   const s = scores(p), f = (v) => (v == null ? '—' : v);
   const uo = p.flags.urineCath && p.t > (p.urineT0 ?? 0) + 60 ? Math.round((p.vol.urine + p.vol.urineBasal - (p.urine0 ?? 0)) * 1000 / ((p.t - p.urineT0) / 3600) / p.body.weightKg * 10) / 10 : null;
-  const rows = [['GCS', f(s.gcs)], ['NEWS2', f(s.news2)], ['qSOFA', f(s.qsofa)], [t('sc_si'), f(s.shockIndex)], ['PVC / CVP', p.flags.cvc ? Math.round(p.circ.rap) + ' mmHg' : '—'], [t('sc_uo'), uo == null ? '—' : uo + ' mL/kg/h']];
+  const rass = s.rass == null ? (s.arousal === 'asleep' && s.gcs != null ? t('sc_rass_asleep') : '—') : (s.rass > 0 ? '+' + s.rass : String(s.rass));
+  const rows = [['GCS', f(s.gcs)], ['RASS', rass], [t('sc_state'), t('ar_' + s.arousal)], ['NEWS2', f(s.news2)], ['qSOFA', f(s.qsofa)], [t('sc_si'), f(s.shockIndex)], ['PVC / CVP', p.flags.cvc ? Math.round(p.circ.rap) + ' mmHg' : '—'], [t('sc_uo'), uo == null ? '—' : uo + ' mL/kg/h']];
   const ap = p.ponv?.apfel(p.drugs); if (ap) rows.push([t('sc_apfel'), `${ap.score}/4 · ${Math.round(ap.risk * 100)} %`]);
   if (p.neuraxial?.active) rows.push([t('sc_block'), `${p.neuraxial.sensory} · Bromage ${p.neuraxial.bromage}`]);
   const tof = trainOfFour(p); rows.push([t('sc_tof'), tof.count + '/4' + (tof.ratio != null && !tof.depolarising ? ' · ' + Math.round(tof.ratio * 100) + ' %' : '')]);

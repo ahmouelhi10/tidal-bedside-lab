@@ -1,6 +1,7 @@
 // Bedside diagnostics computed from the patient: the 12-lead ECG, cardiac and renal blood tests, and the clinical scores
 // (NEWS2, qSOFA, GCS, shock index). Read-only: nothing here changes the physiology.
 import { clamp } from './util.js';
+import { rass } from './arousal.js';
 import { DRUGS } from './drugs.js';
 
 const LEADS = Object.freeze(['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6']);
@@ -91,7 +92,7 @@ export function scores(p) {
   // qSOFA (REF singer2016): RR >= 22, SBP <= 100, altered mentation
   const qsofa = m.rr == null || m.sbp == null ? null : (m.rr >= 22 ? 1 : 0) + (m.sbp <= 100 ? 1 : 0) + (assessable && gcs < 15 ? 1 : 0);
   const shockIndex = m.hr != null && m.sbp ? +(m.hr / m.sbp).toFixed(2) : null;
-  return { gcs: assessable ? gcs : null, news2, news2Parts: parts, qsofa, shockIndex };
+  return { gcs: assessable ? gcs : null, rass: assessable ? rass(p, eff) : null, arousal: p.arousal?.state ?? 'calm', news2, news2Parts: parts, qsofa, shockIndex };
 }
 
 /** History items a case can carry (scenario.history); they are told to the learner in the case summary. */

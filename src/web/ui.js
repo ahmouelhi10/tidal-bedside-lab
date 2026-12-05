@@ -682,6 +682,8 @@ export class UI {
     sex.addEventListener('change', () => { this.updateBmi(); this.queuePreview(); });
     const tone = el('select', { id: 'selTone', onchange: () => { this.scene.tone = Number(tone.value); this.queuePreview(); } }, ...SKIN_TONES.map((c, i) => el('option', { value: i, text: String(i + 1), selected: i === 2, style: `background:rgb(${c.map(x => Math.round(x * 255)).join(',')})` }))); this.inputs.tone = tone;
     this.dom.bmi = el('div', { class: 'bmi' });
+    this.inputs.arousal = { value: 'calm' };
+    this.dom.arBtns = ['calm', 'agitated', 'asleep'].map(v => el('button', { type: 'button', dataset: { arousal: v }, onclick: () => this.setArousal(v) }, t('ar_' + v)));
     this.dom.info = el('div', { class: 'info' });
     // who is the patient: sex buttons and body-shape presets first, exact values below
     sex.hidden = true;
@@ -693,6 +695,7 @@ export class UI {
     S.append(sel,
       el('div', { class: 'f wide' }, el('span', { text: t('who_patient') }), el('div', { class: 'seg sexseg', role: 'group', 'aria-label': t('sex') }, ...this.dom.sexBtns)),
       el('div', { class: 'f wide' }, el('span', { text: t('body_shape') }), el('div', { class: 'shapes', role: 'group', 'aria-label': t('body_shape') }, ...this.dom.shapeBtns)),
+      el('div', { class: 'f wide', title: t('ar_help') }, el('span', { text: t('who_state') }), el('div', { class: 'seg sexseg', role: 'group', 'aria-label': t('who_state') }, ...this.dom.arBtns)),
       el('div', { class: 'row4' }, sex, num('inAge', t('age'), 18, 100, 1, 45), num('inH', t('height'), 140, 210, 1, 175), num('inW', t('weight'), 35, 250, 1, 80)),
       el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('skin') }), tone), this.dom.bmi),
       el('label', { class: 'f wide' }, el('span', { text: t('learner') }), this.inputs.learner = el('input', { type: 'text', id: 'inLearner', maxlength: 64, autocomplete: 'off', value: this._learner || '', oninput: e => { this._learner = e.target.value; } })),
@@ -702,7 +705,11 @@ export class UI {
   }
   syncSpecInputs() {
     const id = this.inputs.scenario.value, sc = this.scenarios.find(s => s.id === id), sp = sc ? sc.spec : { sex: 'M', age: 45, heightCm: 175, weightKg: 80 };
-    this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.updateBmi(); this.queuePreview();
+    this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.setArousal(sp.arousal); this.updateBmi(); this.queuePreview();
+  }
+  setArousal(v) {
+    this.inputs.arousal.value = ['calm', 'agitated', 'asleep'].includes(v) ? v : 'calm';
+    for (const x of this.dom.arBtns || []) { const on = x.dataset.arousal === this.inputs.arousal.value; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }
   }
   updateBmi() {
     const num = (i) => (i.value.trim() === '' ? NaN : Number(i.value)), h = num(this.inputs.inH), w = num(this.inputs.inW);
@@ -721,7 +728,7 @@ export class UI {
   }
   readSetup() {
     const id = this.inputs.scenario.value || null;
-    return { scenarioId: id, spec: { sex: this.inputs.sex.value, age: Number(this.inputs.inAge.value), heightCm: Number(this.inputs.inH.value), weightKg: Number(this.inputs.inW.value) }, tone: Number(this.inputs.tone.value), learner: this.inputs.learner.value.trim() };
+    return { scenarioId: id, spec: { sex: this.inputs.sex.value, age: Number(this.inputs.inAge.value), heightCm: Number(this.inputs.inH.value), weightKg: Number(this.inputs.inW.value), arousal: this.inputs.arousal.value }, tone: Number(this.inputs.tone.value), learner: this.inputs.learner.value.trim() };
   }
 
   buildRight() {
@@ -810,7 +817,7 @@ export class UI {
   syncSetupFromSession() {
     if (!this.sim.session) return;
     this.buildSetup(); this.inputs.scenario.value = this.sim.scenarioId || ''; this.markCards(); this.showScenarioInfo();
-    const sp = this.sim.session.spec; this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.updateBmi(); this.inputs.tone.value = String(this.liveTone ?? this.scene.tone);
+    const sp = this.sim.session.spec; this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.setArousal(sp.arousal); this.updateBmi(); this.inputs.tone.value = String(this.liveTone ?? this.scene.tone);
     this.dom.resume.hidden = false;
   }
   toggleTab(k) { if (this.panelOpen && this.tab === k) this.closePanel(); else this.openTab(k); }
@@ -1019,6 +1026,7 @@ export class UI {
     const rate = el('input', { type: 'number', id: 'inVr', value: 12, min: 0, max: 40 }), vt = el('input', { type: 'number', id: 'inVt', value: 6, min: 3, max: 12, step: 0.5 }), fio2 = el('input', { type: 'number', id: 'inVf', value: 1.0, min: 0.21, max: 1, step: 0.05 }), peep = el('input', { type: 'number', id: 'inVp', value: 5, min: 0, max: 20 });
     P.append(
       el('h4', { text: t('aw_position') }), el('div', { class: 'row2' }, this.btn(t('aw_headup'), () => this.act({ type: 'position.set', headUp: true }, t('aw_headup')), 'act'), this.btn(t('aw_flat'), () => this.act({ type: 'position.set', headUp: false }, t('aw_flat')), 'act')),
+      el('h4', { text: t('pt_talk') }), el('div', { class: 'row2' }, this.btn(t('pt_wake'), () => this.act({ type: 'patient.talk', how: 'wake' }, t('pt_wake')), 'act'), this.btn(t('pt_reassure'), () => this.act({ type: 'patient.talk', how: 'reassure' }, t('pt_reassure')), 'act')),
       el('h4', { text: t('aw_o2') }), el('div', { class: 'row2' }, o2, this.btn(t('apply'), () => { const o = O2[o2.value]; this.act({ type: 'o2.mask', fio2: o.fio2, seal: o.seal }, t(o.key)); }, 'act')),
       el('div', { class: 'row2' }, this.btn(t('aw_apox'), () => this.act({ type: 'apox.set', on: true, fio2: 1, eff: 0.5 }, t('aw_apox')), 'act')),
       el('h4', { text: t('aw_device') }), el('div', { class: 'stack' }, this.btn(t('aw_chin'), () => this.act({ type: 'airway.set', device: 'chin_lift' }, t('aw_chin')), 'act'), this.btn(t('aw_jaw'), () => this.act({ type: 'airway.set', device: 'jaw_thrust' }, t('aw_jaw')), 'act'), this.btn(t('aw_opa'), () => this.act({ type: 'airway.set', device: 'opa' }, t('aw_opa')), 'act'), this.btn(t('aw_sga'), () => this.act({ type: 'airway.set', device: 'sga' }, t('aw_sga')), 'act'), this.btn(t('aw_intubate'), () => this.act({ type: 'airway.intubate', depthCm: Number(depth.value) }, `${t('aw_intubate')} ${depth.value} cm`), 'act'), this.btn(t('aw_none'), () => this.act({ type: 'airway.set', device: 'none' }, t('aw_none')), 'act')),
@@ -1452,6 +1460,7 @@ export class UI {
       case 'bleed.control': return t('fl_tourniquet');
       case 'bicarb.bolus': return t('fl_bicarb');
       case 'position.set': return ev.headUp ? t('aw_headup') : t('aw_flat');
+      case 'patient.talk': return t(ev.how === 'wake' ? 'pt_wake' : 'pt_reassure');
       case 'apox.set': return t('aw_apox');
       case 'thermal.device': return ev.target == null ? t('od_cool') : `${t('od_ttm')} ${ev.target} °C`;
       case 'thermal.cover': return t('od_cover');

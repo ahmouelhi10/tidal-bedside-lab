@@ -23,11 +23,12 @@ export function wakeDrive(p) {
   const arrested = !!p.arrest?.arrested;
   let eff = {}; try { eff = p.drugs?.effects?.({ inArrest: arrested }) || {}; } catch { eff = {}; }
   const H = eff.hyp ?? 0, motor = arrested ? 0 : clamp(1 - (eff.nmb ?? (eff.paralyzed ? 1 : 0)), 0, 1);
-  const awake = !arrested && !eff.loc ? clamp(1 - H / 0.3, 0, 1) : 0, tube = p.airway?.device === 'ett';
+  const ar = p.arousal?.eff ?? 0, agitation = clamp(ar, 0, 1);                      // engine arousal.js: < 0 asleep, > 0 agitated
+  const awake = !arrested && !eff.loc ? clamp(1 - H / 0.3, 0, 1) * (1 - clamp(-ar, 0, 1)) : 0, tube = p.airway?.device === 'ett';
   const emergence = tube && !arrested ? clamp(1 - Math.abs(H - 0.22) / 0.2, 0, 1) : 0;   // light but not awake, a tube in the throat
   const distress = awake * clamp((0.88 - (p.resp?.sao2 ?? 0.97)) / 0.15, 0, 1);
-  const activity = motor * Math.max(emergence, 0.35 * awake, distress);
-  return { H, motor, awake, emergence, tube, activity, analgesia: eff.analgesia ?? 0, arrested };
+  const activity = motor * Math.max(emergence, 0.35 * awake, distress, 0.95 * agitation * awake);   // agitation: restless, frequent movement
+  return { H, motor, awake, emergence, agitation: agitation * awake, tube, activity, analgesia: eff.analgesia ?? 0, arrested };
 }
 
 /** Same rotations as the vertex shader (renderer.js moveP), for a point in the body mesh's own space. U: the frame and pose
@@ -76,7 +77,7 @@ export class WakeAnim {
     if (!this.cur && this.t >= this.next) {
       this.n++;
       if (d.activity > 0.08) {
-        const r = hash(this.n * 1.37), emerg = d.emergence > 0.3;
+        const r = hash(this.n * 1.37), emerg = d.emergence > 0.3 || d.agitation > 0.4;
         const k = emerg ? (r < 0.45 ? 'reach' : r < 0.75 ? 'turn' : 'knee') : (r < 0.5 ? 'turn' : r < 0.8 ? 'knee' : 'reach');
         this.cur = { k, t0: this.t, amp: clamp(d.activity * 1.4, 0, 1) * (emerg ? 1 : 0.55), side: hash(this.n * 2.9) < 0.5 ? 1 : -1 };
       }

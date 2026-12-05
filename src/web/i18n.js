@@ -884,3 +884,20 @@ Object.assign(CRITERION_FR, {
   inf_outcome: 'Guérison sans rechute ni transfert en réanimation', inf_line: 'Retrait rapide du cathéter central infecté', inf_fubc: 'Hémocultures de contrôle vers 48 h', inf_tte: 'Échocardiographie transthoracique',
   inf_fluids: 'Au moins 30 mL/kg de cristalloïde en 3 h', inf_lactate: 'Lactate mesuré', inf_esbl_agent: 'BLSE dans le sang : carbapénème en traitement définitif',
 });
+// Patient behavioural state: calm, agitated, asleep (src/engine/arousal.js)
+Object.assign(EN, {
+  who_state: 'Patient state', ar_calm: 'Calm', ar_agitated: 'Agitated', ar_asleep: 'Asleep',
+  ar_help: 'Agitated: anxious and restless, fast heart and breathing. Asleep: natural sleep, wakes when spoken to or touched.',
+  pt_talk: 'Talk to the patient', pt_wake: 'Wake (call by name)', pt_reassure: 'Reassure and explain',
+  sc_state: 'State', sc_rass_asleep: 'asleep',
+  lv_state: 'Patient state', lv_agitation: 'Becomes agitated', lv_calm: 'Calms down', lv_sleep: 'Falls asleep',
+  lv_w_agitation: 'becomes agitated', lv_w_calm: 'calms down', lv_w_sleep: 'falls asleep',
+});
+Object.assign(FR, {
+  who_state: 'État du patient', ar_calm: 'Calme', ar_agitated: 'Agité', ar_asleep: 'Endormi',
+  ar_help: 'Agité : anxieux et agité, cœur et respiration rapides. Endormi : sommeil naturel, se réveille quand on lui parle ou le touche.',
+  pt_talk: 'Parler au patient', pt_wake: 'Réveiller (l’appeler par son nom)', pt_reassure: 'Rassurer et expliquer',
+  sc_state: 'État', sc_rass_asleep: 'endormi',
+  lv_state: 'État du patient', lv_agitation: 'S’agite', lv_calm: 'Se calme', lv_sleep: 'S’endort',
+  lv_w_agitation: 's’agite', lv_w_calm: 'se calme', lv_w_sleep: 's’endort',
+});

@@ -1,6 +1,6 @@
 # References
 
-Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 218.
+Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 223.
 
 Every engine constant that is not a pure convention carries a `REF <id>` tag in code, tests or docs; `tests/references.test.js` fails if a cited id is missing from the registry or an entry is never used. Status meanings:
 
@@ -235,7 +235,7 @@ Primary source not read in this project.
 | `fabled2019` | cited in code/tests | Cheng MP et al. Blood culture results before and after antimicrobial administration in patients with severe manifestations of sepsis (FABLED). Ann Intern Med 2019;171:547 (sensitivity of cultures drawn after the first antibiotic dose 52.9 %; post-antibiotic positivity 19.4 %; figures from summaries) |
 | `rybak2020` | cited in code/tests | Rybak MJ et al. Therapeutic monitoring of vancomycin for serious MRSA infections: revised consensus guideline (ASHP/IDSA/PIDS/SIDP). Am J Health Syst Pharm 2020;77:835 (AUC 400-600; loading dose 20-35 mg/kg actual body weight, max 3 g, 20-25 mg/kg in obesity; via a comparison table) |
 
-## Unverified (5)
+## Unverified (10)
 
 Design values. Review required.
 
@@ -243,6 +243,11 @@ Design values. Review required.
 |---|---|---|
 | `design` | cited in code/tests | Simulator design value chosen for plausibility or calibrated to a target in tests; see docs/VALIDATION.md |
 | `textbook` | cited in code/tests | Standard physiology textbook value recalled without a source check in this project |
+| `sessler2002_rass` | cited in code/tests | Sessler CN, Gosnell MS, Grap MJ et al. The Richmond Agitation-Sedation Scale: validity and reliability in adult intensive care unit patients. Am J Respir Crit Care Med 2002;166:1338 (RASS +4 combative to -5 unrousable; 0 alert and calm; scored by observation, then voice, then physical stimulation) |
+| `somers1993` | cited in code/tests | Somers VK, Dyken ME, Mark AL, Abboud FM. Sympathetic-nerve activity during sleep in normal subjects. N Engl J Med 1993;328:303 (sympathetic activity, blood pressure and heart rate fall progressively through non-REM sleep) |
+| `douglas1982` | cited in code/tests | Douglas NJ, White DP, Pickett CK, Weil JV, Zwillich CW. Respiration during sleep in normal man. Thorax 1982;37:840 (minute ventilation falls in non-REM and REM sleep; PaCO2 a few mmHg higher than awake) |
+| `calver2015` | cited in code/tests | Calver L, Drinkwater V, Gupta R, Page CB, Isbister GK. Droperidol v. haloperidol for sedation of aggressive behaviour in acute mental health: randomised controlled trial. Br J Psychiatry 2015;206:223 (droperidol 10 mg IM sedates acutely agitated patients within ~20-30 min) |
+| `nice_ng10` | cited in code/tests | NICE guideline NG10. Violence and aggression: short-term management in mental health, health and community settings, 2015 (verbal de-escalation first; rapid tranquillisation when it fails) |
 | `amsa` | cited in code/tests | VF amplitude/AMSA predicts shock success (Povoas/Weaver-type findings) - qualitative use only |
 | `stiell2014` | background | Stiell IG et al. 2014 depth/rate registry data (recalled, not retrieved in this project) |
 | `cockcroft1976` | cited in code/tests | Cockcroft DW, Gault MH. Prediction of creatinine clearance from serum creatinine. Nephron 1976;16:31 (formula recalled: (140 - age) x weight / (72 x creatinine mg/dL), x 0.85 for women) |

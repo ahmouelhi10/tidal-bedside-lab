@@ -25,20 +25,21 @@ import { CA_FULL_SHIELD_MMOL } from './electrolytes.js';
 import { Neuraxial } from './neuraxial.js';
 import { Ponv } from './ponv.js';
 import { FLUID_NA } from './fluids.js';
+import { Arousal, AROUSAL_STATES } from './arousal.js';
 import { LAB_KINDS, TURNAROUND_S, sampleValues, flags as labFlags } from './labs.js';
 
 export const DT = 0.1;
 const AIRWAYS = { none: 1.0, chin_lift: 0.8, jaw_thrust: 0.9, opa: 0.9, sga: 0.95, ett: 1.0 };
 
 /** Every intervention accepted by Patient.dispatch(); the server validates replay logs against this list. */
-export const EVENT_TYPES = Object.freeze(['drug.bolus', 'bicarb.bolus', 'drug.infusion', 'drug.stop', 'fluid.bolus', 'blood.transfuse', 'bleed.set', 'bleed.control', 'order', 'airway.set', 'position.set', 'airway.intubate', 'vent.set', 'o2.mask', 'apox.set', 'monitor.attach', 'iv.access', 'nibp.cycle', 'cpr.start', 'cpr.stop', 'cpr.compress', 'cpr.switch', 'cpr.surface', 'defib.pads', 'defib.setEnergy', 'defib.mode', 'defib.charge', 'defib.shock', 'procedure.needle_decompression', 'procedure.chest_tube', 'procedure.cricothyroidotomy', 'exam.chest', 'exam.pocus', 'exam.neck', 'procedure.pericardiocentesis', 'procedure.pci', 'procedure.thrombolysis', 'procedure.treat_hyperkalemia', 'airway.tube_adjust', 'bronch.insert', 'bronch.suction', 'bronch.remove', 'thermal.device', 'thermal.cover', 'thermal.ambient', 'echo.view', 'echo.measure', 'echo.report', 'ward.advance', 'ward.sample', 'ward.rx.start', 'ward.rx.stop', 'ward.order', 'lab.order', 'instructor.inject', 'team.order', 'team.confirm', 'team.correct', 'io.access', 'pacing.set', 'procedure.arterial_line', 'procedure.central_line', 'procedure.ng_tube', 'procedure.urinary_catheter', 'exam.ecg12', 'vaporizer.set', 'n2o.set', 'niv.set', 'procedure.vagal', 'procedure.endoscopy', 'neuraxial.spinal', 'neuraxial.epidural', 'neuraxial.assess', 'equipment.remove', 'note']);
+export const EVENT_TYPES = Object.freeze(['drug.bolus', 'bicarb.bolus', 'drug.infusion', 'drug.stop', 'fluid.bolus', 'blood.transfuse', 'bleed.set', 'bleed.control', 'order', 'airway.set', 'position.set', 'airway.intubate', 'vent.set', 'o2.mask', 'apox.set', 'monitor.attach', 'iv.access', 'nibp.cycle', 'cpr.start', 'cpr.stop', 'cpr.compress', 'cpr.switch', 'cpr.surface', 'defib.pads', 'defib.setEnergy', 'defib.mode', 'defib.charge', 'defib.shock', 'procedure.needle_decompression', 'procedure.chest_tube', 'procedure.cricothyroidotomy', 'exam.chest', 'exam.pocus', 'exam.neck', 'procedure.pericardiocentesis', 'procedure.pci', 'procedure.thrombolysis', 'procedure.treat_hyperkalemia', 'airway.tube_adjust', 'bronch.insert', 'bronch.suction', 'bronch.remove', 'thermal.device', 'thermal.cover', 'thermal.ambient', 'echo.view', 'echo.measure', 'echo.report', 'ward.advance', 'ward.sample', 'ward.rx.start', 'ward.rx.stop', 'ward.order', 'lab.order', 'instructor.inject', 'team.order', 'team.confirm', 'team.correct', 'io.access', 'pacing.set', 'procedure.arterial_line', 'procedure.central_line', 'procedure.ng_tube', 'procedure.urinary_catheter', 'exam.ecg12', 'vaporizer.set', 'n2o.set', 'niv.set', 'procedure.vagal', 'procedure.endoscopy', 'neuraxial.spinal', 'neuraxial.epidural', 'neuraxial.assess', 'equipment.remove', 'patient.talk', 'note']);
 /** What a live instructor can change during a case (event 'instructor.inject'). Each goes through the replay log like any
  *  other event, so a session run with an instructor still replays to the same hash. Clinical course after the change is the
  *  engine's own physiology; the changes themselves are scenario-design choices (REF design). */
 /** calcium gluconate carries a third of the calcium of the same mass of calcium chloride (2.2 vs 6.8 mmol/g, REF textbook) */
 /** HCO3- lowered by the chloride of 0.9 % saline: ~0.11 mmol/L per mL/kg (60 mL/kg over 2 h -> base excess ~ -6.5, REF scheingraber1999) */
 const SALINE_HCO3_PER_MLKG = 0.11;
-export const INJECTS = Object.freeze(['vf', 'pea', 'asystole', 'svt', 'af', 'brady', 'avblock3', 'bleed', 'bleed_stop', 'tension_ptx', 'hyperkalaemia', 'airway_obstruction', 'anaphylaxis', 'bronchospasm', 'mh', 'hypoglycaemia', 'torsades', 'flutter', 'avblock1', 'avblock2', 'wenckebach', 'lbbb', 'rbbb', 'bbb_off', 'seizure', 'ecg_wpw', 'ecg_lvh', 'ecg_lahb', 'ecg_nstemi', 'ecg_pericarditis', 'ecg_wellens', 'ecg_bigeminy', 'ecg_clear', 'ponv', 'high_spinal', 'marker']);
+export const INJECTS = Object.freeze(['vf', 'pea', 'asystole', 'svt', 'af', 'brady', 'avblock3', 'bleed', 'bleed_stop', 'tension_ptx', 'hyperkalaemia', 'airway_obstruction', 'anaphylaxis', 'bronchospasm', 'mh', 'hypoglycaemia', 'torsades', 'flutter', 'avblock1', 'avblock2', 'wenckebach', 'lbbb', 'rbbb', 'bbb_off', 'seizure', 'ecg_wpw', 'ecg_lvh', 'ecg_lahb', 'ecg_nstemi', 'ecg_pericarditis', 'ecg_wellens', 'ecg_bigeminy', 'ecg_clear', 'ponv', 'high_spinal', 'agitation', 'calm', 'sleep', 'marker']);
 
 const NUMERIC_EVENT_PARAMS = ['amount', 'rate', 'volumeL', 'minutes', 'mlPerMin', 'c', 'factor', 'energy', 'mEq', 'target', 'maxWatts', 'fio2', 'seal', 'eff', 'depth', 'needleMm', 'fr', 'depthCm', 'cm', 'quality', 'value', 'hours', 'percent', 'volumeMl'];
 
@@ -166,6 +167,7 @@ function validateEventShape(ev) {
     case 'pacing.set': return typeof ev.on === 'boolean' && (ev.rate == null || (isNum(ev.rate) && ev.rate >= 30 && ev.rate <= 180)) && (ev.mA == null || (isNum(ev.mA) && ev.mA >= 0 && ev.mA <= 200)) ? null : 'pacing: on boolean, rate 30-180, mA 0-200';
     case 'procedure.central_line': return ['ijv', 'scv', 'fem'].includes(ev.site) && (ev.us == null || typeof ev.us === 'boolean') ? null : 'site ijv|scv|fem, us boolean';
     case 'procedure.arterial_line': return ev.us == null || typeof ev.us === 'boolean' ? null : 'us must be boolean';
+    case 'patient.talk': return ['wake', 'reassure'].includes(ev.how) ? null : 'how must be wake or reassure';
     case 'instructor.inject': {
       if (!INJECTS.includes(ev.what)) return 'unknown instructor change';
       if (ev.what === 'bleed' && !(isNum(ev.mlPerMin) && ev.mlPerMin >= 20 && ev.mlPerMin <= 1000)) return 'mlPerMin must be in [20, 1000]';
@@ -244,6 +246,7 @@ export class Patient {
     this.bicarbMmol = 0; this.painIndex = 0; this.hrSmooth = 72; this.myoHypox = 0;   // progressive hypoxic myocardial depression 0..1 (design)
     this.keto = new Ketosis(this.spec, this.body);   // ketosis and insulin infusion (metabolic.js)
     this.neuraxial = new Neuraxial(this.body, this.spec);   // spinal / epidural block (neuraxial.js)
+    this.arousal = new Arousal(AROUSAL_STATES.includes(this.spec.arousal) ? this.spec.arousal : 'calm');   // calm, agitated or asleep (arousal.js)
     this.ponv = new Ponv(this.spec); this.aspShunt = 0;     // nausea and vomiting (ponv.js); shunt after an aspiration
     if (this.spec.dehydrationL) { const L = clamp(this.spec.dehydrationL, 0, 8); this.vol.vp -= 0.2 * L; this.vol.vi -= 0.6 * L; }   // water and salt deficit: plasma and interstitial share of an extracellular loss (REF design)
     this.lytes = new Electrolytes(this.spec, this.body);   // K+, Na+, ionised Ca2+, glucose (reported; no feedback on the physiology yet)
@@ -264,6 +267,7 @@ export class Patient {
     if (ev.type === 'o2.mask') rec.spo2Before = +this.resp.spo2.toFixed(1);
     this.log.push(rec);
     const r = this._apply(ev);
+    if (!(r && r.ok === false)) this.arousal.rouseBy(ev.type);   // touched, needled or moved: a sleeping patient wakes
     // How the engine took it, kept on the record but not enumerable, so the serialised replay log is unchanged:
     // ok (it took effect) and refused (rejected with no effect at all). Scoring counts only actions that were not refused;
     // a failed attempt that still happened (intubating a patient who is not relaxed) is not refused.
@@ -369,6 +373,7 @@ export class Patient {
       case 'procedure.pci': this.arrest.fixCause('coronary_thrombosis'); this.notes.push({ t, text: 'reperfusion' }); return { ok: true };
       case 'procedure.thrombolysis': this.arrest.fixCause('pulmonary_embolism'); this.arrest.fixCause('coronary_thrombosis'); return { ok: true };
       case 'instructor.inject': return this._inject(ev, t);
+      case 'patient.talk': this.arousal.talk(ev.how); return { ok: true };
       case 'io.access': this.flags.ioAccess = true; this.flags.ivAccess = true; this.notes.push({ t, text: 'intraosseous access' }); return { ok: true };   // drugs given IO reach the circulation like IV (REF erc2025)
       case 'pacing.set': {
         if (ev.on && !this.flags.padsOn) return { ok: false, error: 'pads first' };
@@ -594,6 +599,9 @@ export class Patient {
       case 'torsades': this.crises.qtDrug = Math.max(this.crises.qtDrug, 140); this.arrest.arrest('TORSADES', t); break;   // long-QT substrate so it can recur
       case 'ponv': this.ponv.extra = 0.9; break;
       case 'high_spinal': this.neuraxial._start('spinal', 1, 1.5, t); break;   // total spinal
+      case 'agitation': this.arousal.set('agitated'); break;
+      case 'calm': this.arousal.set('calm'); break;
+      case 'sleep': this.arousal.set('asleep'); break;
       case 'marker': break;
     }
     this.notes.push({ t, text: 'instructor: ' + (ev.what === 'marker' ? ev.text : ev.what) });
@@ -620,6 +628,9 @@ export class Patient {
     const shiv = this.therm.shivering;                 // shivering: sympathetic activation (REF sessler2016; size REF design)
     eff.fx = { ...eff.fx, svr: eff.fx.svr * nx.svr, ven: eff.fx.ven + nx.ven, baro: (eff.fx.baro ?? 1) * nx.baro, baroHr: (eff.fx.baroHr ?? 1) * nx.baroHr, chrono: (eff.fx.chrono ?? 1) * nx.chrono, hrAdd: eff.fx.hrAdd + nx.hrAdd + 12 * shiv };
     const anesth = eff.loc || cx.loc || nx.loc;
+    this.arousal.step(dt, { hyp: eff.hyp ?? 0, loc: anesth, arrested, droperidol: this.drugs.ce('droperidol') });
+    const ar = this.arousal.effects();   // agitation: sympathetic drive; natural sleep: lower drive (arousal.js)
+    if (ar.hrAdd !== 0) eff.fx = { ...eff.fx, hrAdd: eff.fx.hrAdd + ar.hrAdd, svr: eff.fx.svr * ar.svr, mapSet: (eff.fx.mapSet ?? 1) * ar.mapSet };
     if (cx.leakLpm > 0) { const l = Math.min(cx.leakLpm * dt / 60, this.vol.vp * 0.01); this.vol.vp -= l; this.vol.vi += l; }   // capillary leak into the tissues
     if (cx.fibLossPerMin > 0) this.vol.fibAmt *= 1 - cx.fibLossPerMin * dt / 60;
     this.vol.hepFn = this.crises.heparinEffect(this.drugs).fnMult;
@@ -710,8 +721,8 @@ export class Patient {
     const rctx = {
       co: this.circ.co, hb: this.vol.hb, tempC: this.therm.tc, anesthetized: anesth || paralyzed, paralyzed: paralyzed || arrested,
       shuntExtra: this.chest.shuntExtra + this.tube.shuntExtra + cx.shunt + this.aspShunt + 0.38 * this.oedema * (1 - clamp(0.045 * (vent.peep ?? 0), 0, 0.55)),   // flooded alveoli; CPAP / PEEP re-opens up to half (REF rochwerg2017_niv; REF design)
- vaMult: nivVa(this.chest.vaMult * this.tube.vaMult * cx.vaMult * (vent.mode === 'ctrl' ? 1 : nx.vaMult), nivCtx), vo2Scale: cx.vo2 * (1 + 1.0 * shiv) /* shivering up to doubles the oxygen consumption (REF sessler2016) */, niv: nivCtx, vdWash, br: this.crises.br, dyspnoea: this.oedema,
-      dep: eff.dep, vent, airwayPatency: sedPatency * (1 - 0.8 * this.volatile.irritation) * cx.patency, o2: this.o2 ? { ...this.o2, fio2: n2oCap(this.o2.fio2) } : this.o2, o2Dilution: this.volatile.dilution, apOx: this.apOx, bicarbMmol: this.bicarbMmol - SALINE_HCO3_PER_MLKG * this.vol.salineLoad - this.keto.hco3Loss, bloodVolume: this.vol.bloodVolume,
+ vaMult: nivVa(this.chest.vaMult * this.tube.vaMult * cx.vaMult * (vent.mode === 'ctrl' ? 1 : nx.vaMult), nivCtx), vo2Scale: cx.vo2 * (1 + 1.0 * shiv) * ar.vo2 /* shivering up to doubles the oxygen consumption (REF sessler2016) */, niv: nivCtx, vdWash, br: this.crises.br, dyspnoea: this.oedema,
+      dep: ar.co2Shift !== 0 ? { ...eff.dep, shift: eff.dep.shift + ar.co2Shift } : eff.dep, vent, airwayPatency: sedPatency * (1 - 0.8 * this.volatile.irritation) * cx.patency, o2: this.o2 ? { ...this.o2, fio2: n2oCap(this.o2.fio2) } : this.o2, o2Dilution: this.volatile.dilution, apOx: this.apOx, bicarbMmol: this.bicarbMmol - SALINE_HCO3_PER_MLKG * this.vol.salineLoad - this.keto.hco3Loss, bloodVolume: this.vol.bloodVolume,
     };
     if (vent.mode === 'none' && arrested) rctx.vent = { mode: 'none' };
     if (this.airway.intubating) rctx.vent = { mode: 'none' };
@@ -831,7 +842,7 @@ export class Patient {
     const A = this.airway, V = this.vent, cp = this.cpr, df = this.defib;
     vec.push(A.patency, A.intubated ? 1 : 0, V.rate, V.vt, V.fio2, V.peep, V.seal, V.efficiency, this.o2 ? this.o2.fio2 : -1, this.o2 ? this.o2.seal : -1,
       this.apOx ? this.apOx.fio2 : -1, this.apOx ? this.apOx.eff : -1, this.headUp ? 1 : 0, this.antiarr, this.bicarbMmol, this.lv, this.postRoscTone, this.arrestTone,
-      this.hrSmooth, this.pcwp, this.painIndex, this.stimulus, this.tdpCount ?? 0, this.bleedControlledAt ?? -1, ...Object.values(this.timers),
+      this.hrSmooth, this.pcwp, this.painIndex, this.stimulus, this.arousal.level, this.arousal.eff, AROUSAL_STATES.indexOf(this.arousal.state), this.arousal.reassured ? 1 : 0, this.tdpCount ?? 0, this.bleedControlledAt ?? -1, ...Object.values(this.timers),
       cp.flow, cp.amp, cp.totalCompressions, cp.pendingBreaths, df.energy, df.charged ? 1 : 0, df.padsOn ? 1 : 0,
       ...Object.values(this.flags).map(Number), this.pendingEvents.length, ...this.pendingEvents.map(e => e.at));
     let h = 0x811c9dc5;

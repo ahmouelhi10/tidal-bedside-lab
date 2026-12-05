@@ -15,6 +15,7 @@ export const GAP_S = 8, REPEAT_S = 45, FIRST_S = 3;
 const L = (en, fr) => ({ en, fr });
 export const LINES = Object.freeze({
   confused: [L('Mmh... where am I?', 'Mmh... où je suis ?'), L('What... what is happening?', 'Quoi... qu\'est-ce qui se passe ?'), L('Ohh...', 'Ohh...')],
+  agitated: [L('Let me go! I want to go home!', 'Lâchez-moi ! Je veux rentrer chez moi !'), L("Don't touch me! What are you doing to me?", "Ne me touchez pas ! Qu'est-ce que vous me faites ?"), L("I can't stay here... let me get up!", 'Je ne peux pas rester là... laissez-moi me lever !')],
   breathless: [L('I... can\'t... breathe...', 'J\'arrive... pas... à respirer...'), L('Help me... no air...', 'Aidez-moi... pas d\'air...')],
   better: [L('That is a bit better... thank you.', 'Ça va un peu mieux... merci.'), L('I can breathe more easily now.', 'J\'arrive mieux à respirer maintenant.')],
   // the complaint of each case, while the patient is awake and still unwell
@@ -67,9 +68,11 @@ export function patientLine(p, scenarioId, n = 0, sc = null) {
   const gcs = sc.gcs; if (gcs == null || gcs <= 8) return null;           // paralysed (not assessable) or unconscious
   const rr = p.resp?.rr ?? 14, sat = (p.resp?.sao2 ?? 1) * 100;
   if (rr < 6) return null;
+  if ((p.arousal?.eff ?? 0) < -0.5) return null;                           // asleep (engine arousal.js): silent until woken
   const pick = (key) => { const l = LINES[key]; if (!l?.length) return null; const i = n % l.length; return { key, i, text: l[i] }; };
   if (gcs <= 12) return pick('confused');
   if (sat < 85 || rr >= 30) return pick('breathless');
+  if (sc.rass != null && sc.rass >= 2) return pick('agitated');
   const m = p.monitor || {}, ok = (sc.news2 != null ? sc.news2 <= 2 : sat >= 94 && rr <= 20) && (m.sbp == null || m.sbp >= 100) && (m.hr == null || (m.hr >= 50 && m.hr <= 110));
   if (ok && !CALM.has(scenarioId)) return scenarioId && LINES[scenarioId] && n > 0 ? pick('better') : null;   // back to normal: relief, once something has been said
   return LINES[scenarioId] ? pick(scenarioId) : null;

@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { SCENARIOS, scenarioList } from '../engine/scenarios.js';
+import { AROUSAL_STATES } from '../engine/arousal.js';
 import { EVENT_TYPES } from '../engine/patient.js';
 import { BODY_LIMITS } from '../engine/anthropometrics.js';
 import { createLive, checkInjects } from './live.js';
@@ -61,6 +62,7 @@ export function validateBodySpec(spec, { allowFull = false } = {}) {
   if (typeof spec !== 'object' || Array.isArray(spec)) return { ok: false, error: 'spec must be an object' };
   const out = {};
   if ('sex' in spec) { if (spec.sex !== 'M' && spec.sex !== 'F') return { ok: false, error: 'sex must be "M" or "F"' }; out.sex = spec.sex; }
+  if ('arousal' in spec) { if (!AROUSAL_STATES.includes(spec.arousal)) return { ok: false, error: `arousal must be one of ${AROUSAL_STATES.join(', ')}` }; out.arousal = spec.arousal; }
   for (const k of ['age', 'heightCm', 'weightKg']) if (k in spec) { if (!inRange(spec[k], LIMITS.body[k])) return { ok: false, error: `${k} must be a number in [${LIMITS.body[k].join(', ')}]` }; out[k] = spec[k]; }
   if (allowFull) for (const k of Object.keys(spec)) if (!(k in out) && ['lvFunction', 'rhythm', 'causes', 'vo2Scale', 'pseudocholinesterase', 'propofolModel', 'remiModel', 'map0', 'hr0'].includes(k)) out[k] = spec[k];
   return { ok: true, spec: out };

@@ -88,6 +88,7 @@ export class LiveConsole {
       el('div', { class: 'lv-row' }, B(t('lv_bleed'), () => ({ what: 'bleed', mlPerMin: Number(ml.value) })), ml, el('span', { class: 'muted small', text: 'mL/min' }), B(t('lv_bleed_stop'), () => ({ what: 'bleed_stop' }))),
       el('div', { class: 'lv-row' }, B(t('lv_ptx'), () => ({ what: 'tension_ptx', side: side.value })), side),
       el('div', { class: 'lv-grid' }, B(t('lv_hyperk'), () => ({ what: 'hyperkalaemia' })), B(t('lv_seizure'), () => ({ what: 'seizure' }), 'bad'), B(t('lv_airway'), () => ({ what: 'airway_obstruction' })), B(t('lv_ana'), () => ({ what: 'anaphylaxis' }), 'bad'), B(t('lv_bronch'), () => ({ what: 'bronchospasm' })), B(t('lv_mh'), () => ({ what: 'mh' }), 'bad'), B(t('lv_hypo'), () => ({ what: 'hypoglycaemia' })), B(t('lv_ponv'), () => ({ what: 'ponv' })), B(t('lv_high_spinal'), () => ({ what: 'high_spinal' }), 'bad')),
+      el('h4', { text: t('lv_state') }), el('div', { class: 'lv-grid' }, B(t('lv_agitation'), () => ({ what: 'agitation' })), B(t('lv_calm'), () => ({ what: 'calm' })), B(t('lv_sleep'), () => ({ what: 'sleep' }))),
       el('h4', { text: t('lv_marker') }), el('p', { class: 'muted small', text: t('lv_marker_t') }),
       el('div', { class: 'lv-row' }, note, el('button', { class: 'primary', type: 'button', onclick: sendNote, text: t('lv_send') })),
       el('h4', { text: t('lv_sent') }), d.sent);

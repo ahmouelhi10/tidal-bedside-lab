@@ -58,7 +58,7 @@ export function dockOf(id) {
 export const TAB_OF_EVENT = Object.freeze({
   'drug.bolus': D, 'drug.infusion': D, 'drug.stop': D,
   'fluid.bolus': F, 'blood.transfuse': F, 'bicarb.bolus': F, 'bleed.control': F,
-  'o2.mask': A, 'apox.set': A, 'vent.set': A, 'airway.set': A, 'airway.intubate': A, 'airway.tube_adjust': A, 'position.set': A, 'niv.set': A,
+  'o2.mask': A, 'apox.set': A, 'vent.set': A, 'airway.set': A, 'airway.intubate': A, 'airway.tube_adjust': A, 'position.set': A, 'patient.talk': A, 'niv.set': A,
   'vaporizer.set': A, 'bronch.insert': A, 'bronch.suction': A, 'bronch.remove': A,
   'cpr.start': C, 'cpr.stop': C, 'cpr.switch': C, 'cpr.compress': C, 'defib.pads': C, 'defib.charge': C, 'defib.shock': C, 'defib.setEnergy': C, 'pacing.set': C,
   'exam.chest': P, 'exam.pocus': P, 'exam.neck': P, 'procedure.needle_decompression': P, 'procedure.chest_tube': P, 'procedure.cricothyroidotomy': P,

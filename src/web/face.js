@@ -17,16 +17,18 @@ const approach = (v, goal, dt, tau) => v + (goal - v) * (1 - Math.exp(-dt / tau)
 export function faceTargets(p, { painful = false, side = 0 } = {}) {
   let eff = {}; try { eff = p.drugs?.effects?.({ inArrest: !!p.arrest?.arrested }) || {}; } catch { eff = {}; }
   const H = eff.hyp ?? 0, loc = !!eff.loc, para = !!eff.paralyzed, analg = eff.analgesia ?? 0, arrested = !!p.arrest?.arrested;
-  const awake = !arrested && !loc ? clamp(1 - H / 0.3, 0, 1) : 0;                  // 1 = fully awake, 0 = unconscious
+  const ar = p.arousal?.eff ?? 0, sleep = clamp(-ar, 0, 1), agit = clamp(ar, 0, 1);   // natural sleep / agitation (engine arousal.js)
+  const awake = !arrested && !loc ? clamp(1 - H / 0.3, 0, 1) * (1 - sleep) : 0;     // 1 = fully awake, 0 = unconscious or asleep
   const sao2 = p.resp?.sao2 ?? 0.97, rr = p.resp?.rr ?? 14, dev = p.airway?.device;
   const dyspnoea = awake > 0.3 && !para ? clamp((0.9 - sao2) / 0.12, 0, 1) * 0.7 + clamp((rr - 24) / 14, 0, 1) * 0.5 : 0;
   // eyelids: 0 = open, 1 = closed
   let lid = arrested ? 0.55 : loc || para ? 0.97 : 0.04 + 0.5 * (1 - awake);
+  if (!arrested && !loc && !para) lid = Math.max(lid, 0.97 * sleep);               // asleep: eyes closed
   // jaw: slack when unconscious, held open by a tube or a supraglottic airway, mouth breathing when breathless
-  let jaw = arrested ? 0.7 : loc ? 0.45 : 0.05 + 0.4 * (1 - awake);
+  let jaw = arrested ? 0.7 : loc ? 0.45 : 0.05 + 0.4 * (1 - awake) - 0.25 * sleep;  // a sleeper's mouth is mostly closed
   if (dev === 'ett' || dev === 'sga') jaw = Math.max(jaw, 0.4);
   jaw = Math.max(jaw, 0.6 * clamp(dyspnoea, 0, 1));
-  const pain = para || arrested ? 0 : clamp((painful ? awake * (1 - analg) : 0) + 0.35 * clamp(dyspnoea, 0, 1), 0, 1);
+  const pain = para || arrested ? 0 : clamp((painful ? awake * (1 - analg) : 0) + 0.35 * clamp(dyspnoea, 0, 1) + 0.45 * agit * awake, 0, 1);   // agitation: a tense, frowning face
   return { lid, jaw, pain, awake: para ? 0 : awake, blinks: !para && !arrested && awake > 0.15, side: clamp(side, -1, 1) };
 }
 
