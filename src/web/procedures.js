@@ -18,6 +18,16 @@ const tipText = (p) => {
   return { en: `Carina ${d} cm below the tip (tube at ${p.tube.depth} cm)${d > 6 ? ': too high' : d < 2 ? ': too close' : ''}`, fr: `Carène ${d} cm sous le bout (sonde à ${p.tube.depth} cm)${d > 6 ? ' : trop haut' : d < 2 ? ' : trop près' : ''}` };
 };
 const NOT_RELAXED =({ p }) => { if (p.arrest.arrested) return null; const n = p.drugs.effects({ inArrest: false }).nmb; return n > 0.9 ? null : { en: `Not fully paralysed yet (block ${Math.round(n * 100)} %)`, fr: `Curarisation incomplète (bloc ${Math.round(n * 100)} %)` }; };
+/** Seconds until an engine procedure started at the last accepted `type` event finishes (durS(rec) as in patient.js), or null if none is under way. */
+const leftS = (p, type, durS) => { for (let i = p.log.length - 1; i >= 0; i--) { const r = p.log[i]; if (r.type === type && r.ok !== false) { const s = r.t + durS(r) - p.t; return s > 0 ? s : null; } } return null; };
+const mmss = (s) => { s = Math.ceil(s); return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`; };
+/** "not in yet" with a live countdown while the engine is still placing it */
+const NOT_IN = (flag, type, durS, what, about) => ({ p }) => {
+  if (p.flags[flag]) return null;
+  const s = leftS(p, type, durS);
+  return s != null ? { en: `${what.en} not in yet: ${mmss(s)} left (speed up the clock)`, fr: `${what.fr} pas encore en place : encore ${mmss(s)} (accélérez le temps)` }
+    : { en: `${what.en} not in yet (about ${about.en}: speed up the clock)`, fr: `${what.fr} pas encore en place (environ ${about.fr} : accélérez le temps)` };
+};
 const TUBE_GOING = ({ p }) => (p.airway.intubating ? { en: 'The tube is still going in: wait for the end of the attempt', fr: 'La sonde est en cours de passage : attendez la fin de la tentative' } : null);   // confirming during the attempt would read as a failed one
 
 export const PROCEDURES = [
@@ -273,7 +283,7 @@ export const PROCEDURES = [
         run: () => [{ type: 'procedure.arterial_line', us: true }] },
       { id: 'zero', cam: 'arm', en: 'Connect, flush, level at the right atrium and zero the transducer', fr: "Raccorder, purger, mettre à niveau de l'oreillette droite et faire le zéro",
         why: { en: 'Transducer at the phlebostatic axis (4th intercostal space, mid-axillary line), open to air, press zero.', fr: "Capteur à l'axe phlébostatique (4e espace intercostal, ligne axillaire moyenne), ouvert à l'air, faire le zéro." },
-        ready: ({ p }) => (p.flags.aline ? null : { en: 'The cannula is not in yet (about 2 min: speed up the clock)', fr: "Le cathéter n'est pas encore en place (environ 2 min : accélérez le temps)" }) },
+        ready: NOT_IN('aline', 'procedure.arterial_line', r => (r.us ? 120 : 180), { en: 'The cannula is', fr: "Le cathéter n'est" }, { en: '2 min', fr: '2 min' }) },   // durations as in patient.js
       { id: 'confirm', cam: 'default', en: 'Compare with the cuff pressure, secure and label', fr: 'Comparer avec la pression au brassard, fixer et étiqueter',
         why: { en: 'A damped trace reads the systolic too low: check for bubbles, kinks and a clot.', fr: 'Une courbe amortie sous-estime la systolique : chercher bulles, coudures et caillot.' },
         run: () => [{ type: 'nibp.cycle' }] },
@@ -298,7 +308,7 @@ export const PROCEDURES = [
         run: () => [{ type: 'procedure.central_line', site: 'ijv', us: true }] },
       { id: 'confirm', cam: 'chest', en: 'Aspirate and flush every lumen, chest X-ray', fr: 'Aspirer et rincer chaque voie, radiographie de thorax',
         why: { en: 'Tip at the cavo-atrial junction, no pneumothorax. Then suture and dressing.', fr: 'Extrémité à la jonction cave-oreillette, pas de pneumothorax. Puis suture et pansement.' },
-        ready: ({ p }) => (p.flags.cvc ? null : { en: 'The line is not in yet (about 10 min: speed up the clock)', fr: "La voie n'est pas encore en place (environ 10 min : accélérez le temps)" }),
+        ready: NOT_IN('cvc', 'procedure.central_line', () => 600, { en: 'The line is', fr: "La voie n'est" }, { en: '10 min', fr: '10 min' }),
         run: () => [{ type: 'exam.chest' }] },
     ],
   },
