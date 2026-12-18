@@ -1,0 +1,174 @@
+// Phone layout check (iPhone Safari sizes), with no dependency: starts the server on a free port with a throw-away data
+// directory, opens the app in headless Chrome emulating an iPhone (Safari user agent, touch, the visible area left by
+// Safari's bars) and walks every screen in English and in French: the start screen and each of its sections, a case with
+// every dock section, the log, the settings, a guided procedure, the self-assessment and the debrief, skills training,
+// the infectiology ward and the echo lab. On each screen it checks:
+//  - fails: the page scrolls sideways; a control is off-screen and cannot be scrolled to; a control is covered by another
+//    layer (a dialog over everything and the echo window over the dock are by design); button text is cut; a field under
+//    16 px (Safari zooms the whole page into it); a raw translation key or "null" on screen; any console error;
+//  - warns: a control under 32 px; text under 10.5 px.
+// Sizes: se 375x553, i15 393x659, max 430x739 (portrait), i15L 852x342, seL 667x325 (landscape); each size runs in its
+// own Chrome, in parallel. Screenshots of every screen go to dist/phone-check/ (look at them: a check cannot see taste).
+// Usage: npm run phone   (PHONE_ONLY=se,i15L limits the sizes; CHROME_PATH=... chooses the browser; Node >= 22)
+// It does not replace a real iPhone: WebKit, the moving Safari toolbar, the notch and touch gestures are only emulated.
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { findChrome, cdp, withTimeout } from './cdp.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..'), OUT = path.join(ROOT, 'dist', 'phone-check');
+const ONLY = process.env.PHONE_CHILD || process.env.PHONE_ONLY || '';
+const VPS = [
+  { id: 'se', w: 375, h: 553 },            // iPhone SE 2/3, portrait
+  { id: 'i15', w: 393, h: 659 },           // iPhone 13/14/15, portrait
+  { id: 'max', w: 430, h: 739 },           // Pro Max / Plus, portrait
+  { id: 'i15L', w: 852, h: 342 },          // iPhone 15, landscape
+  { id: 'seL', w: 667, h: 325 },           // iPhone SE, landscape
+].filter(v => !ONLY || ONLY.split(',').includes(v.id));
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const AUDIT = `(() => {
+  const W = innerWidth, H = innerHeight, out = [], small = [], tiny = new Set(), zoom = [];
+  const de = document.documentElement; if (de.scrollWidth > W + 1) out.push('page scrolls sideways (' + de.scrollWidth + ' px)');
+  if (document.body.scrollWidth > W + 1) out.push('body scrolls sideways (' + document.body.scrollWidth + ' px)');
+  const shown = (e) => { for (let a = e; a; a = a.parentElement) { if (a.hidden) return false; if (a.tagName === 'DETAILS' && !a.open && a !== e && !(e.tagName === 'SUMMARY' && e.parentElement === a)) return false; const s = getComputedStyle(a); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false; } const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const nm = (e) => (e.id ? '#' + e.id : e.tagName.toLowerCase()) + (e.classList.length ? '.' + [...e.classList].slice(0, 2).join('.') : '') + ' "' + (e.innerText || e.getAttribute('aria-label') || e.title || e.value || '').trim().replace(/\\s+/g, ' ').slice(0, 28) + '"';
+  const scrolls = (a) => { const s = getComputedStyle(a); return (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1) || (/(auto|scroll)/.test(s.overflowX) && a.scrollWidth > a.clientWidth + 1); };
+  const clips = (a) => /(auto|scroll|hidden|clip)/.test(getComputedStyle(a).overflowY + ' ' + getComputedStyle(a).overflowX);
+  for (const e of document.querySelectorAll('button, select, input:not([type=hidden]), summary, a[href], [role=button], textarea')) {
+    if (!shown(e)) continue;
+    const r = e.getBoundingClientRect(); let vl = r.left, vt = r.top, vr = r.right, vb = r.bottom, outer = null;
+    for (let a = e.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      if (!clips(a)) continue; const ar = a.getBoundingClientRect();
+      vl = Math.max(vl, ar.left); vt = Math.max(vt, ar.top); vr = Math.min(vr, ar.right); vb = Math.min(vb, ar.bottom);
+      if (scrolls(a)) outer = a;
+    }
+    if (vr - vl < 2 || vb - vt < 2) continue;                    // clipped away inside a box: scrolled out of view
+    if (outer) { const o = outer.getBoundingClientRect(); if (o.right > W + 1 || o.bottom > H + 1 || o.left < -1 || o.top < -1) out.push('scroll area runs off-screen: ' + nm(outer) + ' [' + [o.left, o.top, o.right, o.bottom].map(Math.round) + ']'); }
+    else if (r.right > W + 1 || r.left < -1 || r.bottom > H + 1 || r.top < -1) { out.push('off-screen control: ' + nm(e) + ' [' + [r.left, r.top, r.right, r.bottom].map(Math.round) + ']'); continue; }
+    vl = Math.max(vl, 0); vt = Math.max(vt, 0); vr = Math.min(vr, W); vb = Math.min(vb, H); if (vr - vl < 2 || vb - vt < 2) continue;
+    const top = document.elementFromPoint((vl + vr) / 2, (vt + vb) / 2);
+    const layer = top && top.closest('.modal, .echo'); if (layer && !layer.contains(e) && (layer.classList.contains('modal') || e.closest('.hud-dock'))) continue;   // a dialog, or the echo window over the dock: by design
+    if (top && top !== e && !e.contains(top) && !top.contains(e) && !(e.labels && [...e.labels].some(l => l.contains(top)))) out.push('covered: ' + nm(e) + ' under ' + nm(top));
+    if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).textOverflow !== 'ellipsis') out.push('button text cut: ' + nm(e) + ' (' + e.scrollWidth + ' > ' + e.clientWidth + ')');
+    if ((r.width < 32 || r.height < 32) && e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'range') small.push(nm(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && parseFloat(getComputedStyle(e).fontSize) < 16 && !['checkbox', 'range', 'radio'].includes(e.type)) zoom.push(nm(e));
+  }
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const s = n.nodeValue.trim(); if (!s || !n.parentElement) continue; const p = n.parentElement; if (!shown(p)) continue; const fs = parseFloat(getComputedStyle(p).fontSize); if (fs < 10.5) tiny.add(Math.round(fs * 10) / 10 + 'px "' + s.slice(0, 24) + '"'); }
+  const KEY = /^[a-z]{1,6}_[a-z0-9_]{2,}$/, w2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), raw = [];
+  while ((n = w2.nextNode())) { const s = n.nodeValue.trim(); if ((KEY.test(s) || s === 'null' || s === 'undefined') && n.parentElement && shown(n.parentElement)) raw.push(s); }
+  if (raw.length) out.push('raw text: ' + raw.join(', '));
+  return { problems: [...new Set(out)], small: [...new Set(small)], tiny: [...tiny], zoom: [...new Set(zoom)] };
+})()`;
+
+// ---- parent: one child process (own server, own Chrome) per size, then one summary
+if (!process.env.PHONE_CHILD) {
+  if (!findChrome()) { console.log('phone: skipped: no Chrome found (set CHROME_PATH)'); process.exit(0); }
+  fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+  const ids = VPS.map(v => v.id), t0 = Date.now();
+  console.log(`phone: checking ${ids.join(', ')} in EN and FR (screenshots in ${path.relative(ROOT, OUT)})`);
+  await Promise.all(ids.map(id => new Promise(res => {
+    const c = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, PHONE_CHILD: id }, stdio: ['ignore', 'inherit', 'inherit'] });
+    c.on('exit', res);
+  })));
+  let fails = 0; const warnSmall = new Set(), warnTiny = new Set();
+  for (const id of ids) {
+    let r; try { r = JSON.parse(fs.readFileSync(path.join(OUT, `report-${id}.json`), 'utf8')); } catch { console.log(`FAIL ${id}: no report (the run crashed)`); fails++; continue; }
+    if (r.harness) { console.log(`FAIL ${id}: ${r.harness}`); fails++; }
+    for (const e of r.errors) { console.log(`FAIL ${id}: ${e}`); fails++; }
+    for (const [key, screens] of Object.entries(r.report)) for (const [name, a] of Object.entries(screens)) {
+      for (const p of a.problems) { console.log(`FAIL ${key} ${name}: ${p}`); fails++; }
+      for (const z of a.zoom) { console.log(`FAIL ${key} ${name}: field under 16 px (Safari zooms in): ${z}`); fails++; }
+      a.small.forEach(x => warnSmall.add(x.replace(/ \d+x\d+$/, ''))); a.tiny.forEach(x => warnTiny.add(x));
+    }
+  }
+  if (warnSmall.size) console.log(`warn: ${warnSmall.size} controls under 32 px, e.g. ${[...warnSmall].slice(0, 6).join(', ')}`);
+  if (warnTiny.size) console.log(`warn: text under 10.5 px: ${[...warnTiny].slice(0, 6).join(' | ')}`);
+  console.log(`phone: ${fails ? 'FAIL, ' + fails + ' problem(s)' : 'OK'} in ${Math.round((Date.now() - t0) / 1000)} s`);
+  process.exit(fails ? 1 : 0);
+}
+
+// ---- child: one size, both languages
+const { createServer } = await import('../src/server/server.js');
+const out = OUT;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-phone-')), profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-phone-chrome-'));
+const srv = createServer({ port: 0, host: '127.0.0.1', dataDir, quiet: true }), base = `http://127.0.0.1:${(await srv.listen()).port}`;
+const proc = spawn(findChrome(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=900,900', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+let harness = null;
+const report = {}, errors = []; let browser;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+try {
+  const ws = await withTimeout(new Promise(r => { let b = ''; proc.stderr.on('data', d => { b += d; const m = b.match(/DevTools listening on (ws:\/\/\S+)/); if (m) r(m[1]); }); }), 30000, 'chrome');
+  browser = cdp(ws); await browser.ready;
+  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' }); const { sessionId: s } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
+  const send = (m, p) => browser.send(m, p, s);
+  browser.on('Runtime.exceptionThrown', p => errors.push('uncaught ' + (p.exceptionDetails?.exception?.description || p.exceptionDetails?.text)));
+  browser.on('Runtime.consoleAPICalled', p => { if (p.type === 'error') errors.push('console.error ' + p.args.map(a => a.value ?? a.description).join(' ')); });
+  browser.on('Page.javascriptDialogOpening', () => { send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
+  await Promise.all([send('Runtime.enable'), send('Page.enable'), send('Network.enable')]);
+  await send('Network.setUserAgentOverride', { userAgent: UA, platform: 'iPhone' });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const ev = async (e, ms = 60000) => { const r = await withTimeout(send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }), ms, 'eval'); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  for (const vp of VPS) for (const lang of ['en', 'fr']) {
+    await send('Emulation.setDeviceMetricsOverride', { width: vp.w, height: vp.h, deviceScaleFactor: 2, mobile: true, screenOrientation: vp.w > vp.h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+    await send('Page.navigate', { url: base + '/' });
+    for (let i = 0; i < 120 && !(await ev('Boolean(window.__tbl && window.__tbl.ui.dom && window.__tbl.ui.dom.menu)').catch(() => false)); i++) await sleep(250);
+    await ev(`(async () => { const i18n = await import('/i18n.js'); if (i18n.getLang() !== '${lang}') { const sel = document.getElementById('selLang'); sel.value = '${lang}'; sel.dispatchEvent(new Event('change')); } window.__tbl.sim.online = false; })()`);
+    await sleep(500);
+    const key = `${vp.id}-${lang}`; report[key] = {};
+    const snap = async (name) => {
+      await sleep(450);
+      const a = await ev(AUDIT); report[key][name] = a;
+      let data; for (let i = 0; i < 4 && !data; i++) { try { ({ data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 70 })); } catch { await sleep(800); } } if (!data) { return; } fs.writeFileSync(path.join(out, `${key}-${name}.jpg`), Buffer.from(data, 'base64'));
+    };
+    const closeModals = () => ev(`document.querySelectorAll('.modal').forEach(m => (m._close ? m._close() : m.remove()))`);
+    const U = 'window.__tbl.ui', S = 'window.__tbl.sim';
+    await snap('menu-home');
+    await ev(`${U}.dom.menu.scrollTop = 1e5; document.querySelectorAll('.menu, .menuL, .menuBody').forEach(e => e.scrollTop = 1e5)`); await snap('menu-home-bottom');
+    for (const v of ['lab', 'skills', 'resus', 'chal', 'infect', 'echo', 'progress', 'instructor']) {
+      await ev(`document.querySelectorAll('.menu, .menuL, .menuBody').forEach(e => e.scrollTop = 0); ${U}.menuView('${v}')`);
+      if (v === 'resus') await snap('menu-resus-level');
+      if (['resus', 'chal', 'infect', 'echo', 'skills'].includes(v)) await ev(`${U}._step === 'level' && ${U}.menuView('${v}', 'list')`);
+      await snap('menu-' + v);
+      if (['skills', 'resus', 'lab'].includes(v)) { await ev(`document.querySelectorAll('.menu, .menuL, .menuBody').forEach(e => e.scrollTop = 1e5)`); await snap('menu-' + v + '-bottom'); }
+    }
+    // a resuscitation case: pre-brief, the case, every dock tab, the log, settings, the guided central line
+    await ev(`${U}.menuView('resus', 'list')`);
+    await ev(`${U}.onStart({ scenarioId: 'stemi_vf', spec: {}, tone: 3, learner: '' })`); await sleep(800);
+    if (await ev(`!!document.querySelector('.modal')`)) await snap('case-prebrief');
+    await closeModals(); await snap('case');
+    await ev(`${S}.patient.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } })`);
+    for (const k of ['tab_guide', 'tab_drugs', 'tab_fluids', 'tab_airway', 'tab_circ', 'tab_proc', 'tab_orders']) {
+      await ev(`${U}.panelOpen && ${U}.tab === '${k}' || ${U}.toggleTab('${k}')`); await snap(k);
+      await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } return false; })()`) && await snap(k + '-bottom');
+      await ev(`${U}.closePanel ? ${U}.closePanel() : ${U}.toggleTab('${k}')`);
+    }
+    await ev(`${U}.toggleLog(true)`); await snap('log'); await ev(`${U}.toggleLog(false)`);
+    await ev(`document.querySelector('.opts').open = true`); await snap('settings'); await ev(`document.querySelector('.opts').open = false`);
+    await ev(`(async () => { const { PROCEDURES } = await import('/procedures.js'); ${U}.startGuide(PROCEDURES.find(x => x.id === 'cvc')); ${U}.panelOpen && ${U}.tab === 'tab_guide' || ${U}.toggleTab('tab_guide'); })()`); await snap('guided-cvc');
+    // finish: the self-assessment, then the debrief
+    await ev(`${U}.onFinish(); true`); await sleep(1200);
+    if (await ev(`!!document.querySelector('.modal')`)) await snap('self-assess');
+    await ev(`(() => { const m = document.querySelector('.modal'); if (!m) return; const b = [...m.querySelectorAll('button')]; (b.find(x => /primary/.test(x.className)) || b[b.length - 1])?.click(); })()`); await sleep(3000);
+    await snap('debrief');
+    await ev(`(() => { const sc = [...document.querySelectorAll('.modal *, .modal')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) sc.scrollTop = 1e5; })()`); await snap('debrief-bottom');
+    await closeModals(); await ev(`${U}.openMenu ? ${U}.openMenu() : 0`);
+    // skills training: the instrument workspace
+    await ev(`(() => { ${U}.menuView('skills', 'list'); const b = document.querySelector('.scard.skill[data-id=rsi]'); b && b.click(); })()`); await sleep(300);
+    await snap('skills-picked');
+    await ev(`document.getElementById('btnStart')?.click()`); await sleep(1500); await closeModals(); await snap('skill-workspace');
+    await ev(`${U}.openMenu()`);
+    // the infectiology ward and the echo lab
+    for (const [v, name] of [['infect', 'ward'], ['echo', 'echo']]) {
+      await ev(`(() => { ${U}.menuView('${v}', 'list'); const b = document.querySelector('.menuBody .scard'); b && b.click(); })()`); await sleep(300);
+      await ev(`document.getElementById('btnStart')?.click()`); await sleep(1800); await closeModals(); await snap(name);
+      await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *, .echo *, .echo')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } })()`) && await snap(name + '-bottom');
+      await ev(`${U}.openMenu()`);
+    }
+    await ev(`${S}.finished = true; try { ${S}.forgetSaved?.(); } catch {}`);
+    console.log(`phone: ${key} done`);
+  }
+} catch (e) { harness = e.message; }
+finally {
+  fs.writeFileSync(path.join(out, `report-${ONLY}.json`), JSON.stringify({ report, errors: [...new Set(errors)], harness }, null, 1));
+  try { browser?.close(); } catch {} proc.kill(); await srv.close(); for (const d of [dataDir, profile]) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }); } catch {}
+}

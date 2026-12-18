@@ -103,7 +103,7 @@ export class Monitor {
   update(realDt, p) {
     this.resize(); const ctx = this.ctx, W = this.cv.width, H = this.cv.height, d = this.dpr;
     const m = p.monitor, f = p.flags, arrested = p.arrest.arrested, key = f.ecgLeads ? p.arrest.key : null;
-    const numW = Math.floor(W * 0.3), trW = W - numW - Math.round(2 * d), rowH = H / 4, gridStep = 20 * d;
+    const compact = H / d < 150, numW = Math.floor(W * (compact ? 0.36 : 0.3)), trW = W - numW - Math.round(2 * d), rowH = H / 4, gridStep = 20 * d;
     const dt = clamp(realDt, 0, 0.1), step = 1 / 240; let rem = dt;
     const cprHz = p.cpr.stats && p.cpr.stats.lastAge < 1.5 && p.cpr.stats.rate > 0 && arrested ? p.cpr.stats.rate / 60 : 0;
     const perf = p.arrest.info.perfusing && p.circ.sbp > 40;
@@ -175,16 +175,18 @@ export class Monitor {
     for (let i = 0; i < 4; i++) {
       const row = rows[i], y = i * rowH;
       // label chip: lead / channel name in its colour, scale in grey; status message when the sensor is off
-      ctx.fillStyle = COL.bg; ctx.fillRect(0, y + 2 * d, 112 * d, 34 * d);
-      ctx.font = `700 ${11 * d}px ${UI}`; ctx.textBaseline = 'top'; ctx.fillStyle = row.on || row.probe ? row.color : COL.text2;
-      ctx.fillText(row.label, 8 * d, y + 6 * d);
+      const short = rowH < 38 * d;                                            // a phone-sized monitor: the channel name only, no status line
+      ctx.fillStyle = COL.bg; ctx.fillRect(0, y + 2 * d, (short ? 60 : 112) * d, short ? Math.min(14 * d, rowH - 3 * d) : 34 * d);
+      ctx.font = `700 ${(short ? 9 : 11) * d}px ${UI}`; ctx.textBaseline = 'top'; ctx.fillStyle = row.on || row.probe ? row.color : COL.text2;
+      ctx.fillText(row.label, (short ? 5 : 8) * d, y + (short ? 3 : 6) * d);
       const lw = ctx.measureText(row.label).width;
-      if (row.scale) { ctx.font = `500 ${10 * d}px ${UI}`; ctx.fillStyle = COL.text2; ctx.fillText(row.scale, 8 * d + lw + 7 * d, y + 7 * d); }
+      if (row.scale && !short) { ctx.font = `500 ${10 * d}px ${UI}`; ctx.fillStyle = COL.text2; ctx.fillText(row.scale, 8 * d + lw + 7 * d, y + 7 * d); }
+      if (i < 3) { ctx.fillStyle = COL.line; ctx.fillRect(0, y + rowH - 1, trW, 1); }
+      if (short) continue;
       ctx.font = `600 ${10.5 * d}px ${UI}`;
       if (!row.probe) { ctx.fillStyle = COL.text2; ctx.fillText(tr('mon_off'), 8 * d, y + 21 * d); }
       else if (i === 0 && key) { const lab = m.rhythm || key; ctx.fillStyle = lab === 'NSR' ? '#c9d6e2' : '#ff8b95'; ctx.fillText(lab.replace(/_/g, ' '), 8 * d, y + 21 * d); }   // sinus rhythm named by its rate (rhythmLabelKey)
       else if (i === 3 && capRR === 0) { ctx.fillStyle = '#ffb35c'; ctx.fillText('APNEA', 8 * d, y + 21 * d); }
-      if (i < 3) { ctx.fillStyle = COL.line; ctx.fillRect(0, y + rowH - 1, trW, 1); }
     }
     ctx.fillStyle = COL.line; ctx.fillRect(trW, 0, 1, H);
     this._numerics(ctx, trW, numW, H, d, m, p, rows);
@@ -206,6 +208,13 @@ export class Monitor {
       ctx.fillRect(x0 + gap, y + gap, w - 2 * gap, hgt);
       if (isAlarm) { ctx.fillStyle = '#ff5d6c'; ctx.fillRect(x0 + gap, y + gap, 3 * d, hgt); }
       ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+      if (hgt < 34 * d) {                                                      // phone-sized monitor: label and number side by side, nothing else
+        ctx.font = `700 ${8.5 * d}px ${UI}`; ctx.fillStyle = dim ? COL.text2 : color; ctx.fillText(label, x0 + 5 * d, y + gap + 2 * d);
+        const lw = ctx.measureText(label).width; let fs = Math.max(9 * d, Math.min(hgt * 0.9, 26 * d)); const maxW = w - 10 * d - lw - 7 * d;
+        ctx.font = `600 ${fs}px ${UI}`; while (ctx.measureText(big).width > maxW && fs > 8 * d) { fs -= 1 * d; ctx.font = `600 ${fs}px ${UI}`; }
+        ctx.fillStyle = dim ? '#3c4752' : color; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(big, x0 + w - 5 * d, y + gap + hgt / 2 + 1 * d);
+        ctx.textAlign = 'left'; y += hgt + gap; return;
+      }
       ctx.font = `700 ${10.5 * d}px ${UI}`; ctx.fillStyle = dim ? COL.text2 : color; ctx.fillText(label, x0 + pad, y + gap + 6 * d);
       const roomy = w > 118 * d;                                               // small monitor: no unit / limits, the number keeps its room
       if (unit && roomy) { ctx.font = `500 ${10 * d}px ${UI}`; ctx.fillStyle = COL.text2; ctx.textAlign = 'right'; ctx.fillText(unit, x0 + w - pad, y + gap + 6 * d); ctx.textAlign = 'left'; }

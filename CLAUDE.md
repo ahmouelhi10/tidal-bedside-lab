@@ -14,6 +14,7 @@ node --test --test-name-pattern="catalogue" tests/scenarios.test.js   # one test
 npm run check                  # node --check on every .js under src/, scripts/, tests/
 npm run verify                 # check + test (what CI runs on Node 20 and 22)
 npm run smoke                  # headless Chrome over the DevTools protocol: every case in EN and FR, the hands-on procedures with the real mouse, console errors, raw i18n keys, WCAG AA contrast, one server-verified case (~8 min; Node >= 22, Chrome; SMOKE_ONLY=cases|handson runs one part, as the two CI jobs do)
+npm run phone                  # iPhone layout: headless Chrome at five iPhone Safari sizes (portrait and landscape), every screen in EN and FR; fails on sideways scroll, unreachable or covered controls, cut button text, fields under 16 px (Safari zoom); screenshots in dist/phone-check/ (~25 min, five Chromes in parallel; PHONE_ONLY=i15 runs one size; Node >= 22, Chrome)
 npm run build                  # syntax check, then copy src/docs into dist/ + dist/BUILD.json (engine sha256)
 npm run docs                   # regenerate docs/REFERENCES.md from src/engine/references.js
 ```

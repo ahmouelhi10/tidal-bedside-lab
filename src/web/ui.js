@@ -833,7 +833,8 @@ export class UI {
     if (this.dom.hint) this.dom.hint.hidden = !this.dom.panelWrap.hidden || !this.sim.patient || this.menuOpen;   // the shortcut hint would sit under the open panel
     if (this.dom.panelWrap.hidden) return;
     this.dom.panelTitle.textContent = t(this.tab);
-    const P = this.dom.panel; P.replaceChildren(); P.className = 'panel';   // a workspace (the infectiology ward) may have restyled the panel: start clean for every tab
+    const P = this.dom.panel; P.replaceChildren(); P.className = 'panel';
+    if (this._builtTab !== this.tab) { P.scrollTop = 0; this._builtTab = this.tab; }   // another section opens at its top, not where the last one was scrolled   // a workspace (the infectiology ward) may have restyled the panel: start clean for every tab
     const b = this.sim.patient.body;
     queueMicrotask(() => { this._pageify(P, this.tab); stepify(P); });
     ({ tab_guide: () => this.panelGuide(P), tab_drugs: () => this.panelDrugs(P, b), tab_fluids: () => { this.panelFluids(P); fluidsExtra(this, P); }, tab_airway: () => this.panelAirway(P, b), tab_circ: () => { this.panelCirc(P); pacingExtra(this, P); }, tab_proc: () => { this.panelProc(P); procExtra(this, P); }, tab_orders: () => { this.panelOrders(P); ordersExtra(this, P); }, tab_ward: () => (this.wardView ??= new WardView(this)).render(P) })[this.tab]();

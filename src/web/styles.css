@@ -802,6 +802,7 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .pc-status.good { color: var(--good); } .pc-status.warn { color: var(--warn); }
 
 /* clinical sign over the scene (seizure) */
+.signs:empty { display: none; }
 .signs { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 8px 14px; border-radius: var(--r-sm); background: rgba(160, 30, 40, 0.88); color: #fff; font: 600 14px var(--font); box-shadow: 0 4px 16px rgba(0,0,0,.35); pointer-events: none; }
 .signs[hidden] { display: none; }
 
@@ -1003,3 +1004,60 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .inj b { font-weight: 650; } .inj span { color: var(--accent); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .inj { top: calc(var(--toph, 56px) + 4px); font-size: 11.5px; } }
 .say:has(~ .inj:not([hidden])) { top: 138px; }   /* the patient's words under the injection label */
+
+/* ================================================================ iPhone (Safari): no zoom on a field, finger-sized controls, the notch and the home bar */
+/* Safari zooms the whole page into any field under 16 px: touch screens get 16 px fields (the layout is sized for it below) */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px; }
+  .panel .gd-prm select { font-size: 16px; min-height: 32px; padding: 2px 22px 2px 6px; background-position: calc(100% - 12px) 55%, calc(100% - 7px) 55%; }
+  .hud-top .seg button { min-width: 36px; }
+  .panel .dtog, .panel .dhead .dgive { min-height: 34px; }
+}
+/* the notch (landscape) and the home bar: the page uses the whole screen (viewport-fit=cover) and the controls keep clear of both */
+.hud-top { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); padding-top: calc(10px + env(safe-area-inset-top)); }
+.hud-dock { margin-bottom: env(safe-area-inset-bottom); }
+.foot { padding-bottom: calc(7px + env(safe-area-inset-bottom)); }
+.hud-right { margin-right: env(safe-area-inset-right); }
+.hud-left { margin-left: env(safe-area-inset-left); }
+.menu { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+@media (max-width: 600px) {
+  .hud-top { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); padding-top: calc(8px + env(safe-area-inset-top)); }
+  .hud-left { margin-right: env(safe-area-inset-right); }
+  /* the case card (briefing) is the bottom sheet: the coach and the other right-hand cards step aside, the small monitor stays */
+  body:has(.hud-left > .scen:not([hidden])) .hud-right > :not(.monWrap) { display: none; }
+  /* with nothing open at the bottom, the right column stops above the dock instead of running under it */
+  .hud-right { max-height: calc(100% - var(--toph, 56px) - 132px); }
+  /* the start screen scrolls under the disclaimer: give it a solid strip so the two never mix */
+  body:has(.menu:not([hidden])) .foot { background: rgba(5, 8, 11, .95); }
+  .menu { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .shapes { grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* "Underweight" does not fit a fifth of a phone */
+}
+/* the echo window starts under the top bar (its buttons stay usable) */
+@media (max-width: 900px) { .echo { top: calc(var(--toph, 56px) + 4px); bottom: calc(8px + env(safe-area-inset-bottom)); } }
+/* the start screen covers the whole phone: the settings button (language) stays above it and usable */
+body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
+@media (max-width: 600px), (max-height: 520px) {
+  /* settings and log open under the top bar, across the screen, and never run off it */
+  .optsbox { position: fixed; top: var(--toph, 56px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; max-width: 420px; margin-left: auto; max-height: calc(100% - var(--toph, 56px) - 12px); overflow-y: auto; }
+  .optsbox .chk { white-space: normal; }
+  .logpop { top: var(--toph, 56px); right: max(8px, env(safe-area-inset-right)); max-height: calc(100% - var(--toph, 56px) - 16px); }
+}
+@media (max-width: 860px) { .shapes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* phones in landscape: the dock column and the panel start under the (possibly two-row) top bar; the monitor stays on the right */
+@media (max-width: 860px) and (max-height: 520px) {
+  .hud-right { display: flex; top: var(--toph, 56px); right: 8px; bottom: auto; width: min(30vw, 250px); max-height: calc(100% - var(--toph, 56px) - 30px); }
+  .hud-right > :not(.monWrap) { display: none; }
+}
+@media (max-height: 560px) and (min-width: 601px) {
+  .hud-dock { top: var(--toph, 64px); max-height: calc(100% - var(--toph, 64px) - 28px); margin-left: env(safe-area-inset-left); }
+  .hud-left { top: var(--toph, 64px); left: calc(66px + env(safe-area-inset-left)); margin-left: 0; }
+}
+/* finger-sized controls on touch screens (Apple asks for 44 pt; 34-36 px keeps the panels short enough) */
+@media (pointer: coarse) {
+  .pg-chip, .panel button.pg-chip { min-height: 32px; }
+  .panel button.act, .panel button.primary { min-height: 36px; }
+  .hud-top > button, .hud-top .seg button { min-height: 34px; }
+  .hud-top .opts summary, .opts summary { width: 34px; height: 34px; }
+  .x { min-width: 34px; min-height: 34px; }
+  .reflect textarea { font-size: 16px; }
+}

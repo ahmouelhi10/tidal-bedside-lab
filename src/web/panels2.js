@@ -76,7 +76,7 @@ export function nivExtra(ui, P) {
 export function signsTick(ui) {
   const p = ui.sim.patient; if (!p) return;
   let b = document.getElementById('signsBanner');
-  if (!b) { b = el('div', { id: 'signsBanner', class: 'signs', role: 'status', 'aria-live': 'polite' }); document.body.append(b); }
+  if (!b) { b = el('div', { id: 'signsBanner', class: 'signs', role: 'status', 'aria-live': 'polite', hidden: true }); document.body.append(b); }   // hidden while empty
   const fx = p.drugs.effects({ inArrest: p.arrest.arrested }), seizing = p.crises?.seizure && !fx.paralyzed, out = [];
   if (seizing) out.push(t('sg_seizure'));
   if (!p.arrest.arrested && !fx.paralyzed) {
