@@ -1063,3 +1063,49 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
 }
 /* ?fps: frame rate and picture quality step, top left above everything */
 .fpsbox { position: fixed; left: calc(4px + env(safe-area-inset-left)); top: calc(4px + env(safe-area-inset-top)); z-index: 99; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,.7); color: #7fffb0; font: 12px/1.3 ui-monospace, monospace; pointer-events: none; }
+/* touch screens: no frosted glass. Safari re-blurs every glass panel each time the 3D view below it moves, which costs most of a phone's frame. Surfaces get more opaque instead. */
+@media (pointer: coarse) {
+  :root { --blur: none; --surface: rgba(14, 19, 26, .93); --surface-2: rgba(22, 29, 38, .96); }
+  *, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+/* instructor code: the words go on small screens, the code stays (its tooltip still explains it) */
+@media (max-width: 600px), (max-height: 520px) { .lv-w { display: none; } }
+/* phones on their side (Safari leaves them 260-360 px of height): one top-bar row, a two-column dock with full-size buttons,
+   the patient's words between the panel and the monitor, and the monitor kept clear of Safari's side toolbar */
+@media (max-height: 360px) and (min-width: 601px) {
+  .hud-top { gap: 4px; row-gap: 4px; padding-top: calc(5px + env(safe-area-inset-top)); padding-bottom: 6px; }   /* one row where it fits (a 760 px wide iPhone), two on the narrowest */
+  .hud-top .clock { font-size: 12px; padding: 3px 8px; }
+  .hud-top .clk-l, .hud-top .clk-p, .hud-top > .spacer { display: none; }
+  .hud-top > button, .hud-top .seg button { min-height: 30px; padding: 2px 8px; font-size: 12px; }
+  .hud-top .opts summary { width: 30px; height: 30px; font-size: 15px; }
+  .hud-dock { top: var(--toph, 44px); display: grid; grid-template-columns: repeat(2, 40px); gap: 3px; max-height: calc(100% - var(--toph, 44px) - 26px); }
+  .hud-dock .dockbtn { width: 40px; height: 38px; padding: 4px; }
+  .hud-left { left: calc(104px + env(safe-area-inset-left)); top: var(--toph, 44px); bottom: 26px; max-height: none; max-width: calc(100vw - 104px - min(28vw, 230px) - 44px - env(safe-area-inset-left) - env(safe-area-inset-right)); }   /* stops short of the monitor */
+  .say { top: auto; bottom: 28px; left: auto; right: calc(18px + env(safe-area-inset-right)); transform: none; max-width: min(28vw, 230px); padding: 5px 9px; font-size: 11.5px; }   /* under the monitor */
+  .hud-right { right: calc(18px + env(safe-area-inset-right)); width: min(28vw, 230px); }
+}
+/* portrait phones: the patient's words start under the top bar, not over its settings button */
+@media (max-width: 600px) { .say { top: calc(var(--toph, 56px) + 4px); } }
+/* portrait phones: two top-bar rows, not three. The clock (without the case length), the speeds, the settings and the instructor code go first;
+   the four case buttons make the second row */
+@media (max-width: 600px) {
+  .hud-top .clk-d { display: none; }
+  .hud-top > * { order: 2; }
+  .hud-top > .clock, .hud-top > .seg, .hud-top > .opts, .hud-top > .live-chip { order: 1; }
+  .hud-top > .live-chip { padding: 3px 7px; }
+}
+/* echo window on a phone on its side: the image and the tabs side by side (stacked, the image pushed the tabs out of reach) */
+@media (max-height: 360px) and (min-width: 601px) {
+  .ec-body { grid-template-columns: minmax(0, 1.2fr) minmax(220px, 1fr); grid-auto-rows: auto; overflow: hidden; }
+  .ec-main { overflow: hidden; } .ec-view { min-height: 0; }
+}
+@media (max-height: 360px) and (min-width: 601px) {
+  .echo { top: calc(var(--toph, 44px) + 2px); bottom: calc(4px + env(safe-area-inset-bottom)); }
+  .echo .br-head { flex-wrap: nowrap; padding-top: 6px; padding-bottom: 6px; } .echo .br-v { font-size: 12px; padding: 2px 6px; }
+  .echo .br-foot { display: none; }   /* keyboard keys; a phone drags on the chest */
+  .ec-body { padding: 8px; gap: 8px; }
+}
+@media (max-height: 360px) and (min-width: 601px) {
+  .ec-main { overflow-y: auto; overscroll-behavior: contain; }
+  .ec-view { flex: none; height: 100%; min-height: 120px; }   /* the image fills the column; its buttons are a scroll below */
+}

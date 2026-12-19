@@ -23,6 +23,8 @@ const VPS = [
   { id: 'max', w: 430, h: 739 },           // Pro Max / Plus, portrait
   { id: 'i15L', w: 852, h: 342 },          // iPhone 15, landscape
   { id: 'seL', w: 667, h: 325 },           // iPhone SE, landscape
+  { id: 'i16', w: 393, h: 688 },           // iPhone 15/16 Pro on iOS 26 Safari (measured from a user's screenshot), portrait
+  { id: 'i16L', w: 760, h: 269 },          // the same phone on its side: Safari's toolbars leave 269 px of height
 ].filter(v => !ONLY || ONLY.split(',').includes(v.id));
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const AUDIT = `(() => {
@@ -116,6 +118,7 @@ try {
     await sleep(500);
     const key = `${vp.id}-${lang}`; report[key] = {};
     const snap = async (name) => {
+      for (let i = 0; i < 16 && await ev(`[...document.querySelectorAll('.toast')].some(e => !e.hidden)`); i++) await sleep(250);   // a notice is meant to cover things for a moment, then go
       await sleep(450);
       const a = await ev(AUDIT); report[key][name] = a;
       let data; for (let i = 0; i < 4 && !data; i++) { try { ({ data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 70 })); } catch { await sleep(800); } } if (!data) { return; } fs.writeFileSync(path.join(out, `${key}-${name}.jpg`), Buffer.from(data, 'base64'));

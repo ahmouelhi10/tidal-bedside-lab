@@ -407,9 +407,10 @@ function program(gl, vs, fs) {
 const uniforms = (gl, p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
 
 // picture quality steps, best first: pixel density cap, the HDR pipeline (4x MSAA, bloom, tone mapping), how often the shadow map is redrawn
+const T4 = new Float32Array(4);
 const QUALITY = [
   { dpr: 2, post: true, shadowEvery: 1 }, { dpr: 1.5, post: true, shadowEvery: 1 }, { dpr: 1.25, post: true, shadowEvery: 2 },
-  { dpr: 1, post: true, shadowEvery: 2 }, { dpr: 1, post: false, shadowEvery: 3 }, { dpr: 0.75, post: false, shadowEvery: 4 }, { dpr: 0.5, post: false, shadowEvery: 4 },
+  { dpr: 1, post: true, shadowEvery: 2 }, { dpr: 1, post: false, shadowEvery: 3 }, { dpr: 1, post: false, shadowEvery: 6 },   // never under one pixel per CSS pixel: a blocky picture is worse than a slower one
 ];
 export const PHONE_TIER = 2;   // where touch screens start: phones have 2-3x pixel density and a smaller GPU
 
@@ -429,8 +430,20 @@ export class Renderer {
     this.lightPos = [0, 2.6, 0]; this.lightTarget = [0, 0.8, 0.1]; this.lightK = 1.6;
     this.quad = this._quad(); this.mode = 'main'; this.frame = 0;
     this._initShadow(); this._initPost();
+    this._uc = new Map(); this._cur = null;
     this.tier = 0; this.setTier(0); this._pace = { ema: 16, slow: 0, fast: 0, block: -1, blockUntil: 0 };
   }
+  // iPhone Safari pays dearly for each WebGL call; most uniforms are the same from one draw to the next, so a value already set is not sent again
+  _use(p) { if (this._cur !== p) { this.gl.useProgram(p); this._cur = p; } }
+  _f(l, v) { const c = this._uc; if (c.get(l) !== v) { c.set(l, v); this.gl.uniform1f(l, v); } }
+  _i(l, v) { const c = this._uc; if (c.get(l) !== v) { c.set(l, v); this.gl.uniform1i(l, v); } }
+  _v(l, a, n) {   // n floats from array a (3, 4 or 9 for a mat3)
+    const c = this._uc; let k = c.get(l), same = !!k;
+    if (k) { for (let i = 0; i < n; i++) if (k[i] !== a[i]) { same = false; k[i] = a[i]; } } else { k = new Float32Array(n); for (let i = 0; i < n; i++) k[i] = a[i]; c.set(l, k); }
+    if (same) return; const gl = this.gl; if (n === 3) gl.uniform3fv(l, k); else if (n === 4) gl.uniform4fv(l, k); else gl.uniformMatrix3fv(l, false, k);
+  }
+  _v3(l, a) { this._v(l, a, 3); } _v4(l, a) { this._v(l, a, 4); } _m3(l, a) { this._v(l, a, 9); }
+  _4(l, a, b, c2, d) { T4[0] = a; T4[1] = b; T4[2] = c2; T4[3] = d; this._v(l, T4, 4); }
   /** Picture quality, lowered while frames come too slowly (phones) and raised again when there is room. */
   setTier(i) {
     this.tier = Math.max(0, Math.min(QUALITY.length - 1, i)); this.q = QUALITY[this.tier]; this._shN = 0;
@@ -559,7 +572,7 @@ export class Renderer {
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.0, 4.0);
     const proj = mat4.perspective(1.25, 1, 0.6, 9), view = mat4.lookAt(this.lightPos, this.lightTarget, [0, 0, 1]);
     this.lightVP = mat4.multiply(proj, view);
-    gl.useProgram(this.progShadow); gl.uniformMatrix4fv(this.us.uVP, false, this.lightVP);
+    this._use(this.progShadow); gl.uniformMatrix4fv(this.us.uVP, false, this.lightVP);
   }
   endShadow() {
     const gl = this.gl;
@@ -578,7 +591,7 @@ export class Renderer {
     if (this.shiftX || this.shiftY) proj = mat4.multiply(mat4.translation(this.shiftX || 0, this.shiftY || 0, 0), proj);   // lens shift: centre the picture in the space left free by the side panels
     const view = mat4.lookAt(camera.eye, camera.target, [0, 1, 0]);
     this.vp = mat4.multiply(proj, view); this.invVP = mat4.invert(this.vp); this.eye = camera.eye;
-    gl.useProgram(this.prog);
+    this._use(this.prog);
     gl.uniformMatrix4fv(this.u.uVP, false, this.vp);
     gl.uniform3fv(this.u.uEye, this.eye); gl.uniform3fv(this.u.uLightPos, this.lightPos); gl.uniform1f(this.u.uLightK, this.lightK);
     const ld = vec3.norm(vec3.sub(this.lightTarget, this.lightPos)); gl.uniform3fv(this.u.uLightDir, ld);
@@ -591,7 +604,7 @@ export class Renderer {
     const gl = this.gl, P = this.post; if (!this.postActive) return;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.msFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.scene.f);
     gl.blitFramebuffer(0, 0, P.w, P.h, 0, 0, P.w, P.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.emptyVao);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.emptyVao); this._cur = null;
     const pass = (prog, dst, bind) => { gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); gl.viewport(0, 0, dst ? dst.w : P.w, dst ? dst.h : P.h); gl.useProgram(prog); bind(); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     const tex = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
     pass(this.pBright, P.a1, () => { tex(0, P.scene.t); gl.uniform1i(this.ub.uTex, 0); });
@@ -610,13 +623,13 @@ export class Renderer {
   /** breathing uniforms: o.breath = [left chest, right chest, abdomen] in metres (or one number for all), o.bFrame = breathFrame() */
   _breath(u, o) {
     const gl = this.gl, b = o.breath || 0, f = o.bFrame || BFRAME0;
-    gl.uniform4f(u.uBreath, Array.isArray(b) ? b[0] : b, Array.isArray(b) ? b[1] : b, Array.isArray(b) ? b[2] : b, 0);
-    gl.uniformMatrix3fv(u.uBAxes, false, f.axes); gl.uniform3fv(u.uBRef, f.ref); gl.uniform1f(u.uCloth, o.cloth ? 1 : 0); const fw = o.face || FACE0; gl.uniform4f(u.uFace, fw[0], fw[1], fw[2], fw[3]);
-    const cp = o.cpr || CPR0; gl.uniform4f(u.uCpr, cp[0], cp[1], cp[2], cp[3]); gl.uniform4fv(u.uCprRef, f.cprRef || CPRREF0); gl.uniform3fv(u.uCompPt, f.compPt || COMPPT0); const tr = o.tremor || CPR0; gl.uniform4f(u.uTremor, tr[0], tr[1], tr[2], tr[3]); gl.uniform1f(u.uTime, o.time || 0);
-    const mv = o.move; gl.uniform4fv(u.uMove, mv?.move || CPR0); gl.uniform4fv(u.uMove2, mv?.move2 || CPR0); gl.uniform4fv(u.uArm, f.arm || CPR0); gl.uniform4fv(u.uArmD, f.armD || CPR0); gl.uniform4fv(u.uLeg, f.leg || CPR0);   // waking movements
-    gl.uniform4fv(u.uBend, (o.bend !== false && this.bend) || CPR0);
-    gl.uniform4fv(u.uFlex, o.flex?.a || CPR0); gl.uniform4fv(u.uFlex2, o.flex?.b || CPR0); gl.uniform4fv(u.uFlex3, o.flex?.c || CPR0);   // a rescuer bending at the hips and neck   // head of the bed raised (the scene sets this.bend around the bed and the patient)
-    const ka = o.skinA || CPR0, kb = o.skinB || CPR0; gl.uniform4f(u.uSkinA, ka[0], ka[1], ka[2], ka[3]); gl.uniform4f(u.uSkinB, kb[0], kb[1], kb[2], kb[3]); gl.uniform3fv(u.uMouth, f.mouth || COMPPT0);
+    this._4(u.uBreath, Array.isArray(b) ? b[0] : b, Array.isArray(b) ? b[1] : b, Array.isArray(b) ? b[2] : b, 0);
+    this._m3(u.uBAxes, f.axes); this._v3(u.uBRef, f.ref); this._f(u.uCloth, o.cloth ? 1 : 0); const fw = o.face || FACE0; this._4(u.uFace, fw[0], fw[1], fw[2], fw[3]);
+    const cp = o.cpr || CPR0; this._4(u.uCpr, cp[0], cp[1], cp[2], cp[3]); this._v4(u.uCprRef, f.cprRef || CPRREF0); this._v3(u.uCompPt, f.compPt || COMPPT0); const tr = o.tremor || CPR0; this._4(u.uTremor, tr[0], tr[1], tr[2], tr[3]); this._f(u.uTime, o.time || 0);
+    const mv = o.move; this._v4(u.uMove, mv?.move || CPR0); this._v4(u.uMove2, mv?.move2 || CPR0); this._v4(u.uArm, f.arm || CPR0); this._v4(u.uArmD, f.armD || CPR0); this._v4(u.uLeg, f.leg || CPR0);   // waking movements
+    this._v4(u.uBend, (o.bend !== false && this.bend) || CPR0);
+    this._v4(u.uFlex, o.flex?.a || CPR0); this._v4(u.uFlex2, o.flex?.b || CPR0); this._v4(u.uFlex3, o.flex?.c || CPR0);   // a rescuer bending at the hips and neck   // head of the bed raised (the scene sets this.bend around the bed and the patient)
+    const ka = o.skinA || CPR0, kb = o.skinB || CPR0; this._4(u.uSkinA, ka[0], ka[1], ka[2], ka[3]); this._4(u.uSkinB, kb[0], kb[1], kb[2], kb[3]); this._v3(u.uMouth, f.mouth || COMPPT0);
   }
 
   /** opts: color, emissive, spec, alpha, pattern, breath, bFrame, compress, noShadow */
@@ -625,25 +638,25 @@ export class Renderer {
     if (this.mode === 'skip') return;
     if (this.mode === 'shadow') {
       if ((o.alpha ?? 1) < 0.9 || o.noShadow || (o.pattern || 0) === 1 || (o.pattern || 0) === 2) return;
-      gl.uniformMatrix4fv(this.us.uModel, false, model); this._breath(this.us, o); gl.uniform1f(this.us.uCompress, o.compress || 0); gl.uniform1f(this.us.uInflate, o.inflate || 0); gl.uniform3fv(this.us.uCompDir, o.compDir || [0, 0, 1]);
+      gl.uniformMatrix4fv(this.us.uModel, false, model); this._breath(this.us, o); this._f(this.us.uCompress, o.compress || 0); this._f(this.us.uInflate, o.inflate || 0); this._v3(this.us.uCompDir, o.compDir || [0, 0, 1]);
       gl.bindVertexArray(gm.vao); gl.drawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, 0); return;
     }
-    gl.useProgram(this.prog);
+    this._use(this.prog);
     gl.uniformMatrix4fv(this.u.uModel, false, model);
-    gl.uniform3fv(this.u.uColor, o.color || [0.7, 0.7, 0.7]);
-    gl.uniform3fv(this.u.uEmissive, o.emissive || [0, 0, 0]);
-    gl.uniform1f(this.u.uSpec, o.spec ?? 0.15);
-    gl.uniform1f(this.u.uAlpha, o.alpha ?? 1);
-    gl.uniform1i(this.u.uPattern, o.pattern || 0); gl.uniform1f(this.u.uPupil, o.pupil ?? 4);
-    { const b = o.blood; gl.uniform4fv(this.u.uBloodA, b?.a || NOBLOOD); gl.uniform4fv(this.u.uBloodB, b?.b || NOBLOOD); gl.uniform1f(this.u.uBloodDry, b?.dry || 0); }
+    this._v3(this.u.uColor, o.color || [0.7, 0.7, 0.7]);
+    this._v3(this.u.uEmissive, o.emissive || [0, 0, 0]);
+    this._f(this.u.uSpec, o.spec ?? 0.15);
+    this._f(this.u.uAlpha, o.alpha ?? 1);
+    this._i(this.u.uPattern, o.pattern || 0); this._f(this.u.uPupil, o.pupil ?? 4);
+    { const b = o.blood; this._v4(this.u.uBloodA, b?.a || NOBLOOD); this._v4(this.u.uBloodB, b?.b || NOBLOOD); this._f(this.u.uBloodDry, b?.dry || 0); }
     this._breath(this.u, o);
-    gl.uniform1f(this.u.uCompress, o.compress || 0);
-    gl.uniform1f(this.u.uInflate, o.inflate || 0); gl.uniform3fv(this.u.uCompDir, o.compDir || [0, 0, 1]);
+    this._f(this.u.uCompress, o.compress || 0);
+    this._f(this.u.uInflate, o.inflate || 0); this._v3(this.u.uCompDir, o.compDir || [0, 0, 1]);
     const tm = o.albedo ? (o.normalMap ? 2 : 1) : 0;
-    gl.uniform1i(this.u.uTexMode, tm); gl.uniform1f(this.u.uAlphaCut, o.alphaCut ?? 0);
+    this._i(this.u.uTexMode, tm); this._f(this.u.uAlphaCut, o.alphaCut ?? 0);
     if (tm) {
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.albedo); gl.uniform1i(this.u.uAlbedo, 2);
-      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.normalMap || o.albedo); gl.uniform1i(this.u.uNormalMap, 3);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.albedo); this._i(this.u.uAlbedo, 2);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.normalMap || o.albedo); this._i(this.u.uNormalMap, 3);
       gl.activeTexture(gl.TEXTURE0);
     }
     if (o.cull === false) gl.disable(gl.CULL_FACE);
@@ -660,7 +673,7 @@ export class Renderer {
   clearStencil() {}
   drawQuad(tex, model, glow = 1) {
     const gl = this.gl; if (this.mode !== 'main') return;
-    gl.useProgram(this.progTex);
+    this._use(this.progTex);
     gl.uniformMatrix4fv(this.ut.uModel, false, model); gl.uniformMatrix4fv(this.ut.uVP, false, this.vp);
     gl.uniform1f(this.ut.uGlow, glow); gl.uniform1i(this.ut.uDirect, this.postActive ? 0 : 1);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(this.ut.uTex, 0);

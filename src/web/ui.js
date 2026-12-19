@@ -446,10 +446,15 @@ export class UI {
     const R = tip.parentNode.getBoundingClientRect(), r = a.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
     const box = a.classList.contains('dockbtn') ? null : this.dom.panel?.getBoundingClientRect();
     if (box && (r.bottom < box.top || r.top > box.bottom)) { tip.style.visibility = 'hidden'; return; }   // scrolled out of the section
+    if ((innerWidth <= 600 || innerHeight <= 520) && this.panelOpen) { tip.style.visibility = 'hidden'; return; }   // phones: an open section fills the space the bubble would need; the pulsing control and the step card say it
     tip.style.visibility = '';
-    if (box && box.right - R.left + 12 + w <= R.width - 8) {            // a control in a section: beside the section, so it hides none of its fields
+    if (box && innerHeight > 520 && box.right - R.left + 12 + w <= R.width - 8) {            // a control in a section: beside the section, so it hides none of its fields
       const y = Math.max(8, Math.min(r.top + r.height / 2 - R.top - h / 2, R.height - h - 8));
       tip.style.transform = `translate(${Math.round(box.right - R.left + 12)}px, ${Math.round(y)}px)`; return;
+    }
+    if (a.classList.contains('dockbtn') && getComputedStyle(this.dom.dock).flexDirection === 'column') {   // a side dock (phone on its side): beside the button
+      const y = Math.max(8, Math.min(r.top + r.height / 2 - R.top - h / 2, R.height - h - 8));
+      tip.style.transform = `translate(${Math.round(r.right - R.left + 10)}px, ${Math.round(y)}px)`; return;
     }
     const x = Math.max(16, Math.min(r.left + r.width / 2 - R.left - w / 2, R.width - w - 16)), y = Math.max(8, r.top - R.top - h - 10);
     tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
@@ -1494,8 +1499,8 @@ export class UI {
     if (this.dom.monAttach) this.dom.monAttach.hidden = !!(p.flags.ecgLeads || p.flags.spo2Probe || p.flags.capnography);
     if (this.panelOpen && this.tab === 'tab_drugs') { for (const r of this.dom.panel.querySelectorAll('.drug[data-drug]')) { r.classList.toggle('running', (p.drugs?.pk?.[r.dataset.drug]?.rate ?? 0) > 0); const v = r.querySelector('.ddet .dline input')?.value, g = r.querySelector('.dgv'); if (g && v != null && g.dataset.v !== v) { g.dataset.v = v; g.textContent = v + ' ' + g.dataset.unit; } } this._drugCountdowns(p); }   // running infusions stand out
     const sc = p.scenario, T = p.t;
-    const clk = `${mmss(T)}${sc ? ' / ' + mmss(sc.durationS) : ''}`, pz = this.sim.speed === 0 ? ' · ' + t('paused') : '';
-    if (this.dom.clock.dataset.v !== clk + pz) { this.dom.clock.dataset.v = clk + pz; this.dom.clock.replaceChildren(el('span', { class: 'clk-l', text: t('time') + ' ' }), clk, el('span', { class: 'clk-p', text: pz })); }   // the label and 'paused' drop out on a phone
+    const lim = sc ? ' / ' + mmss(sc.durationS) : '', clk = mmss(T) + lim, pz = this.sim.speed === 0 ? ' · ' + t('paused') : '';
+    if (this.dom.clock.dataset.v !== clk + pz) { this.dom.clock.dataset.v = clk + pz; this.dom.clock.replaceChildren(el('span', { class: 'clk-l', text: t('time') + ' ' }), mmss(T), el('span', { class: 'clk-d', text: lim }), el('span', { class: 'clk-p', text: pz })); }   // the label, the case length and 'paused' drop out on a phone
     this.dom.speedBtns.forEach(b => b.classList.toggle('on', Number(b.dataset.speed) === this.sim.speed));
     // alarm state: red pulse on cardiac arrest, amber on low saturation (when the probe is on)
     const mode = p.arrest.arrested ? 'arrest' : (p.flags.spo2Probe && p.monitor.spo2 !== null && p.monitor.spo2 < 88 ? 'hypox' : ''), sig = mode + (mode === 'arrest' ? p.arrest.key : '');
