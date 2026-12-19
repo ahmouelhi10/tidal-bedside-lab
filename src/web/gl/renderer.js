@@ -406,9 +406,16 @@ function program(gl, vs, fs) {
 }
 const uniforms = (gl, p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
 
+// picture quality steps, best first: pixel density cap, the HDR pipeline (4x MSAA, bloom, tone mapping), how often the shadow map is redrawn
+const QUALITY = [
+  { dpr: 2, post: true, shadowEvery: 1 }, { dpr: 1.5, post: true, shadowEvery: 1 }, { dpr: 1.25, post: true, shadowEvery: 2 },
+  { dpr: 1, post: true, shadowEvery: 2 }, { dpr: 1, post: false, shadowEvery: 3 }, { dpr: 0.75, post: false, shadowEvery: 4 }, { dpr: 0.5, post: false, shadowEvery: 4 },
+];
+export const PHONE_TIER = 2;   // where touch screens start: phones have 2-3x pixel density and a smaller GPU
+
 export class Renderer {
   constructor(canvas) {
-    const gl = canvas.getContext('webgl2', { antialias: false, stencil: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    const gl = canvas.getContext('webgl2', { antialias: false, stencil: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available in this browser.');
     this.gl = gl; this.canvas = canvas;
     this.prog = program(gl, VS, FS); this.progShadow = program(gl, VS_SHADOW, FS_SHADOW); this.progTex = program(gl, VS_TEX, FS_TEX);
@@ -422,6 +429,20 @@ export class Renderer {
     this.lightPos = [0, 2.6, 0]; this.lightTarget = [0, 0.8, 0.1]; this.lightK = 1.6;
     this.quad = this._quad(); this.mode = 'main'; this.frame = 0;
     this._initShadow(); this._initPost();
+    this.tier = 0; this.setTier(0); this._pace = { ema: 16, slow: 0, fast: 0, block: -1, blockUntil: 0 };
+  }
+  /** Picture quality, lowered while frames come too slowly (phones) and raised again when there is room. */
+  setTier(i) {
+    this.tier = Math.max(0, Math.min(QUALITY.length - 1, i)); this.q = QUALITY[this.tier]; this._shN = 0;
+  }
+  /** Called once per frame with the time since the last one (ms). Under ~26 frames/s for over a second: one step down.
+   *  Over ~45 frames/s for 5 s: one step up, but not back to a step that was too slow in the last minute. */
+  pace(ms, now) {
+    const P = this._pace; P.ema += (Math.min(ms, 250) - P.ema) * 0.1;
+    if (P.ema > 38) { P.slow += ms; P.fast = 0; } else if (P.ema < 22) { P.fast += ms; P.slow = 0; } else { P.slow = 0; P.fast = 0; }
+    if (P.slow > 1200 && this.tier < QUALITY.length - 1) { P.block = this.tier; P.blockUntil = now + 60000; this.setTier(this.tier + 1); P.slow = 0; P.ema = 30; return true; }
+    if (P.fast > 5000 && this.tier > 0 && (this.tier - 1 !== P.block || now > P.blockUntil)) { this.setTier(this.tier - 1); P.fast = 0; return true; }
+    return false;
   }
   _initShadow() {
     const gl = this.gl, S = 2048;
@@ -523,7 +544,7 @@ export class Renderer {
   }
   updateTexture(t, canvas2d) { if (this.mode === 'shadow') return; const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d); }
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2), c = this.canvas;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.q.dpr), c = this.canvas;
     const w = Math.max(2, Math.floor(c.clientWidth * dpr)), h = Math.max(2, Math.floor(c.clientHeight * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     this.w = w; this.h = h; this.aspect = w / h;
@@ -531,7 +552,7 @@ export class Renderer {
 
   // ---- shadow pass: scene.draw() is run once in 'shadow' mode (casters only), then again for the picture
   beginShadow() {
-    if (!this.shOk) { this.mode = 'skip'; return; }
+    if (!this.shOk || (this._shN++ % this.q.shadowEvery !== 0)) { this.mode = 'skip'; return; }   // lower steps redraw the shadow map every 2nd-4th frame (the light never moves)
     const gl = this.gl; this.mode = 'shadow';
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFbo); gl.viewport(0, 0, this.shSize, this.shSize);
     gl.colorMask(false, false, false, false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
@@ -549,7 +570,7 @@ export class Renderer {
   begin(camera) {
     const gl = this.gl; this.resize(); this.mode = 'main';
     const P = this.post; let target = null;
-    if (P) { this._sizePost(this.w, this.h); if (P.ok) { target = P.msFbo; this.postActive = true; } else this.postActive = false; } else this.postActive = false;
+    if (P && this.q.post) { this._sizePost(this.w, this.h); if (P.ok) { target = P.msFbo; this.postActive = true; } else this.postActive = false; } else this.postActive = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, this.w, this.h);
     gl.clearColor(...this.clear.map(v => Math.pow(v, 2.2)), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

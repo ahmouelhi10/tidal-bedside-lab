@@ -5,6 +5,7 @@ import { SCENARIOS } from '/engine/scenarios.js';
 const SCEN_KIND = Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [k, v.kind]));
 import { Monitor, MonitorSound } from './monitor.js';
 import { Scene } from './scene.js';
+import { PHONE_TIER } from './gl/renderer.js';
 import { UI } from './ui.js';
 import { initLang, t, errText } from './i18n.js';
 import { Bronchoscope } from './bronchoscope.js';
@@ -36,6 +37,10 @@ ui.liveLink = new LiveLink({ sim, ui });
 scene.loadPatientAsset?.(); scene.loadInstruments?.();
 if (!noGl) ui.handsOn = new HandsOn({ scene, ui });
 scene.onAsset = () => { if (ui.panelOpen && ui.tab === 'tab_guide') ui.buildTabs(); };                          // realistic patient (assets/patient.glb); the procedural body stays until it is ready
+if (!noGl && matchMedia('(pointer: coarse)').matches) scene.r.setTier(PHONE_TIER);       // touch screens start at a lighter picture; pace() below finds the right step
+// ?fps in the address shows the frame rate and the picture quality step (checking a phone without its developer tools)
+const fpsBox = new URLSearchParams(location.search).has('fps') ? document.body.appendChild(Object.assign(document.createElement('div'), { className: 'fpsbox' })) : null;
+let fpsN = 0, fpsT = performance.now();
 window.__tbl = { sim, scene, monitor, ui };         // debugging / automated UI tests
 
 monitor.onBeat = (spo2) => sound.beep(spo2);
@@ -105,7 +110,9 @@ window.addEventListener('keydown', (e) => {
 
 let last = performance.now(), uiAcc = 0, alarmCheck = 0, insetAcc = 0;
 function loop(now) {
-  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  const ms = now - last, dt = Math.min(0.25, ms / 1000); last = now;
+  if (!noGl && !document.hidden) scene.r.pace(ms, now);
+  if (fpsBox && ++fpsN && now - fpsT > 500) { fpsBox.textContent = `${Math.round(fpsN * 1000 / (now - fpsT))} fps · q${scene.r?.tier} · ${scene.r?.w}×${scene.r?.h}`; fpsN = 0; fpsT = now; }
   const live = sim.patient;
   insetAcc += dt; if (insetAcc > 0.2) { insetAcc = 0; ui.updateInsets?.(); }
   try {

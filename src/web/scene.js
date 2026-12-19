@@ -768,7 +768,7 @@ export class Scene {
     const [standX, standZ] = STAND;
     r.draw(fr.cyl, mat4.multiply(mat4.translation(standX, 0.7, standZ), mat4.scaling(0.025, 1.4, 0.025)), { color: [0.3, 0.3, 0.32] });
     r.draw(fr.monitorBody, mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), { color: [0.12, 0.13, 0.15], spec: 0.2 });
-    r.updateTexture(this.monTex, this.monitorCanvas);
+    if (r.mode === 'main') { const now = performance.now(); if (now - (this._monAt || 0) > 30) { this._monAt = now; r.updateTexture(this.monTex, this.monitorCanvas); } }   // the bedside screen copies the HUD monitor at most ~30 times a second (a canvas upload is slow on iPhone Safari)
     r.drawQuad(this.monTex, mat4.multiply(mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), mat4.multiply(mat4.translation(0, 0, 0.05), mat4.scaling(0.94, 0.5, 1))), 1.15);   // screen decal 1 cm in front of the bezel
 
     // ---------------- patient
