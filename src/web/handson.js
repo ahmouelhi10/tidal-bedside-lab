@@ -34,9 +34,11 @@ export class HandsOn {
     this.end();
     this.active = { step, hand: step.hand, prm: { ...prm }, onDone, phase: 'drag', tool, hit: null, t0: 0 };
     this._chip(); this._move(e);
+    document.body.classList.add('ho-on');                                           // a phone hides the panel meanwhile, so the patient can be seen
   }
   end() {
     this.active = null; this.scene.ghost = null; this.scene.canvas.style.cursor = '';
+    document.body.classList.remove('ho-on');
     this.chip?.remove(); this.chip = null;
   }
 

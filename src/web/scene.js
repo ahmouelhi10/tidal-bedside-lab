@@ -717,7 +717,7 @@ export class Scene {
     const hh = handheld(this.t, this.hh), tgt = this.target.map((v, i) => v + hh.target[i]);
     if (!this.dragging && this.releasedAt != null && this.t - this.releasedAt > 3) { const k = 1 - Math.exp(-realDt * 1.6); this.off.yaw *= 1 - k; this.off.pitch *= 1 - k; }
     const yawV = this.yaw + this.off.yaw + hh.yaw, pitchV = clamp(this.pitch + this.off.pitch + hh.pitch, 0.08, 1.52);
-    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight), D = (this.dist + lift) * (1 + hh.dist) * (asp < 1.25 ? Math.min(2.1, 1.25 / asp) : 1);   // portrait screens: pull back so the whole bay still fits
+    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight), pull = asp < 1.25 ? (Math.min(2.1, 1.25 / asp) - 1) * (0.35 + 0.65 * smooth01(1.4, 2.7, this.dist)) : 0, D = (this.dist + lift) * (1 + hh.dist) * (1 + pull);   // portrait screens: pull back so the whole bay still fits; a close-up only a little, so the arm or face stays large
     const eye = [tgt[0] + D * Math.cos(pitchV) * Math.sin(yawV), tgt[1] + D * Math.sin(pitchV), tgt[2] + D * Math.cos(pitchV) * Math.cos(yawV)];
     { const U = this.bendU; if (U && U[2] && tgt[0] < 1.2) {                     // head of the bed raised: what is framed on the patient rises with it, close-ups turn with it
       const th = U[2] * bendWeight(tgt, U) * (1 - smooth01(0.9, 1.7, D)), tb = bendPoint(tgt, U), off = turnDir([eye[0] - tgt[0], eye[1] - tgt[1], eye[2] - tgt[2]], th);

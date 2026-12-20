@@ -1216,7 +1216,7 @@ export class UI {
     if (need.length) {
       const tools = [...need, ...DISTRACTORS.filter(x => !need.includes(x)).slice(0, Math.max(2, 6 - need.length))].sort((a, b) => L(TOOLS[a]).localeCompare(L(TOOLS[b])));
       const usedUpTo = new Set(steps.slice(0, g.i).filter(s => s.hand).map(s => s.hand.tool)), live = cur?.hand && hands && !g.hold;
-      const table = el('div', { class: 'pw-table' + (live ? ' live' : '') });
+      const table = el('div', { class: 'pw-table' + (live ? ' ready' : '') });
       for (const k of tools) {
         const tile = el('button', { class: 'pw-tool' + (usedUpTo.has(k) ? ' used' : ''), dataset: { tool: k }, title: L(TOOLS[k]), 'aria-label': L(TOOLS[k]), disabled: !live });
         tile.innerHTML = icon(k, 30); tile.append(el('span', { text: L(TOOLS[k]) }));

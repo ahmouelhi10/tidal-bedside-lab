@@ -127,7 +127,7 @@ const GUIDE_STATE = `(async () => {
     if (off < tol && !scene.tw) break; await wait(100);
   }
   if (!(off < tol)) return { i: g.i, id: s.id, error: 'the site is not under its own projection after 40 s (' + (off * 100).toFixed(1) + ' cm off, view ' + scene.view + ')' };
-  const tile = document.querySelector('.pw-table.live .pw-tool[data-tool="' + h.tool + '"]'); if (!tile) return { i: g.i, id: s.id, error: 'no live instrument tile for ' + h.tool };
+  const tile = document.querySelector('.pw-table.ready .pw-tool[data-tool="' + h.tool + '"]'); if (!tile) return { i: g.i, id: s.id, error: 'no live instrument tile for ' + h.tool };
   const r = tile.getBoundingClientRect(), c = scene.canvas.getBoundingClientRect();
   return { i: g.i, id: s.id, gesture: h.gesture, tool: h.tool, tile: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
     at: cur.a && { x: c.left + cur.a.x, y: c.top + cur.a.y, visible: cur.a.visible }, to: cur.b && { x: c.left + cur.b.x, y: c.top + cur.b.y },

@@ -412,7 +412,7 @@ const QUALITY = [
   { dpr: 2, post: true, shadowEvery: 1 }, { dpr: 1.5, post: true, shadowEvery: 1 }, { dpr: 1.25, post: true, shadowEvery: 2 },
   { dpr: 1, post: true, shadowEvery: 2 }, { dpr: 1, post: false, shadowEvery: 3 }, { dpr: 1, post: false, shadowEvery: 6 },   // never under one pixel per CSS pixel: a blocky picture is worse than a slower one
 ];
-export const PHONE_TIER = 2;   // where touch screens start: phones have 2-3x pixel density and a smaller GPU
+export const PHONE_TIER = 1;   // where touch screens start: phones have 2-3x pixel density and a smaller GPU; pace() steps down if that is too much
 
 export class Renderer {
   constructor(canvas) {
@@ -448,10 +448,12 @@ export class Renderer {
   setTier(i) {
     this.tier = Math.max(0, Math.min(QUALITY.length - 1, i)); this.q = QUALITY[this.tier]; this._shN = 0;
   }
-  /** Called once per frame with the time since the last one (ms). Under ~26 frames/s for over a second: one step down.
+  /** Called once per frame with the time since the last one (ms). Under ~26 frames/s for over a second (pauses over 120 ms ignored): one step down.
    *  Over ~45 frames/s for 5 s: one step up, but not back to a step that was too slow in the last minute. */
   pace(ms, now) {
-    const P = this._pace; P.ema += (Math.min(ms, 250) - P.ema) * 0.1;
+    const P = this._pace;
+    P.long = ms > 120 ? (P.long || 0) + 1 : 0; if (P.long && P.long <= 4) return false;   // a few long frames in a row are a pause (loading the patient, compiling, the tab coming back), not the picture's cost
+    P.ema += (Math.min(ms, 250) - P.ema) * 0.1;
     if (P.ema > 38) { P.slow += ms; P.fast = 0; } else if (P.ema < 22) { P.fast += ms; P.slow = 0; } else { P.slow = 0; P.fast = 0; }
     if (P.slow > 1200 && this.tier < QUALITY.length - 1) { P.block = this.tier; P.blockUntil = now + 60000; this.setTier(this.tier + 1); P.slow = 0; P.ema = 30; return true; }
     if (P.fast > 5000 && this.tier > 0 && (this.tier - 1 !== P.block || now > P.blockUntil)) { this.setTier(this.tier - 1); P.fast = 0; return true; }

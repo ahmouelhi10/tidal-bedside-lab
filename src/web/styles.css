@@ -470,8 +470,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .pw-table { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; border-radius: var(--r-lg); background: radial-gradient(120% 100% at 50% 0%, rgba(45, 212, 191, .07), rgba(0, 0, 0, .25)); border: 1px solid var(--line); }
 .pw-tool { display: grid; justify-items: center; gap: 6px; min-height: 84px; padding: 10px 4px 8px; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); color: #c9f4ec; font-size: 11.5px; font-weight: 650; touch-action: none; user-select: none; }
 .pw-tool svg { color: var(--pw); filter: drop-shadow(0 0 6px rgba(45, 212, 191, .35)); }
-.pw-table.live .pw-tool { cursor: grab; }
-.pw-table.live .pw-tool:hover { border-color: color-mix(in srgb, var(--pw) 60%, transparent); background: var(--pw-soft); transform: translateY(-2px); }
+.pw-table.ready .pw-tool { cursor: grab; }
+.pw-table.ready .pw-tool:hover { border-color: color-mix(in srgb, var(--pw) 60%, transparent); background: var(--pw-soft); transform: translateY(-2px); }
 .pw-tool:disabled { opacity: .55; cursor: default; }
 .pw-tool.used { color: var(--text-2); } .pw-tool.used svg { color: var(--muted); filter: none; }
 .pw-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -1108,4 +1108,11 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
 @media (max-height: 360px) and (min-width: 601px) {
   .ec-main { overflow-y: auto; overscroll-behavior: contain; }
   .ec-view { flex: none; height: 100%; min-height: 120px; }   /* the image fills the column; its buttons are a scroll below */
+}
+/* holding an instrument on a phone: the panel steps aside so the patient can be seen, and the hint fits on one line under the top bar */
+.ho-chip { width: max-content; max-width: calc(100vw - 24px); }
+@media (max-width: 600px), (max-height: 520px) {
+  .ho-on .hud-left, .ho-on .hud-panel, .ho-on .say { opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .ho-chip { top: calc(var(--toph, 56px) + 6px); gap: 8px; padding: 4px 4px 4px 12px; font-size: 13px; }
+  .hud-right .effects:has(.eff-list:empty) { display: none; }   /* on a phone the effects card appears with its first effect, not as a placeholder over the patient */
 }
