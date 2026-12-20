@@ -52,3 +52,20 @@ export function achievementsOf(list, { skillIds = [], challengeIds = [] } = {}) 
 }
 const bodyKey = (s) => `${s.sex}-${bmiBand(s.weightKg / (s.heightCm / 100) ** 2)}`;
 const bmiBand = (b) => (b < 18.5 ? 'u' : b < 25 ? 'n' : b < 30 ? 'o' : b < 40 ? 'b' : 'm');
+
+/** Spaced review: the cases and procedures to practise again, from this browser's history. Distributed practice and
+ *  repetition help skills (Cook et al., Med Teach 2013: effect sizes about 0.66-0.68), and resuscitation guidance favours
+ *  short, spaced refreshers (AHA 2020, ERC 2025). Rule: the latest attempt of each case counts. Under 80 %: again from the
+ *  next day ('again'). 80 % or more: a refresher after 30 days ('refresh'). Free play is never due. Weakest first, at most n. */
+export const REVIEW = { pass: 80, againAfterDays: 1, refreshAfterDays: 30 };
+export function dueOf(list, now = Date.now(), n = 3) {
+  const last = new Map();
+  for (const r of list) if (r && r.area !== 'lab' && r.id && Number.isFinite(r.pct)) last.set(r.area + ':' + r.id, r);   // the list is in time order
+  const day = 86400_000, out = [];
+  for (const r of last.values()) {
+    const age = (now - Date.parse(r.at)) / day; if (!Number.isFinite(age)) continue;
+    if (r.pct < REVIEW.pass && age >= REVIEW.againAfterDays) out.push({ ...r, why: 'again', age });
+    else if (r.pct >= REVIEW.pass && age >= REVIEW.refreshAfterDays) out.push({ ...r, why: 'refresh', age });
+  }
+  return out.sort((a, b) => (a.why === b.why ? (a.why === 'again' ? a.pct - b.pct : b.age - a.age) : a.why === 'again' ? -1 : 1)).slice(0, n);
+}

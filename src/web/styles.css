@@ -1116,3 +1116,12 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .ho-chip { top: calc(var(--toph, 56px) + 6px); gap: 8px; padding: 4px 4px 4px 12px; font-size: 13px; }
   .hud-right .effects:has(.eff-list:empty) { display: none; }   /* on a phone the effects card appears with its first effect, not as a placeholder over the patient */
 }
+.inst-srv > summary { padding: 7px 0; min-height: 32px; box-sizing: border-box; }   /* a finger-sized row, not a 20 px line of text */
+/* iOS 26 Safari tints its floating toolbars from a fixed element touching the screen edges, no longer from theme-color:
+   the app root carries the app's own dark background so the bars and the landscape side bands match it */
+.app { background-color: var(--bg); }
+/* opened from the Home Screen (full screen, status bar over the page): some iOS releases report a top inset of 0, so the
+   top bar keeps clear of the status bar in portrait whatever the inset says */
+@media (display-mode: standalone) and (orientation: portrait) {
+  .hud-top { padding-top: max(calc(8px + env(safe-area-inset-top)), 50px); }
+}

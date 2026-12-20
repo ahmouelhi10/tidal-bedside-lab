@@ -18,6 +18,7 @@ export const TOOLS = {
 };
 const GESTURE_HELP = {
   place: { en: 'Drag it onto the right spot and let go', fr: 'Glissez-le au bon endroit et relâchez' },
+  tap: { en: 'Now tap the right spot on the patient', fr: 'Touchez maintenant le bon endroit sur le patient' },
   hold: { en: 'Press on it and keep pressing', fr: 'Appuyez dessus et maintenez' },
   stroke: { en: 'Press and draw the incision on the skin', fr: "Appuyez et tracez l'incision sur la peau" },
   push: { en: 'Press and drag down to advance it', fr: 'Appuyez et glissez vers le bas pour avancer' },
@@ -32,7 +33,7 @@ export class HandsOn {
   /** Grab an instrument from the instrument table for the current step. onDone(result) gets { res, prm, note }, or null. */
   grab(tool, e, step, prm, onDone) {
     this.end();
-    this.active = { step, hand: step.hand, prm: { ...prm }, onDone, phase: 'drag', tool, hit: null, t0: 0 };
+    this.active = { step, hand: step.hand, prm: { ...prm }, onDone, phase: 'drag', tool, hit: null, t0: 0, gx: e?.clientX ?? 0, gy: e?.clientY ?? 0 };
     this._chip(); this._move(e);
     document.body.classList.add('ho-on');                                           // a phone hides the panel meanwhile, so the patient can be seen
   }
@@ -52,11 +53,11 @@ export class HandsOn {
   _chip(extra = '') {
     const a = this.active; if (!a) return;
     if (!this.chip) {
-      this.chip = document.createElement('div'); this.chip.className = 'ho-chip';
+      this.chip = document.createElement('div'); this.chip.className = 'ho-chip'; this.chip.setAttribute('role', 'status');   // read out by a screen reader: what to do with the instrument in hand
       this.chip.append(this.chipTxt = document.createElement('span'), Object.assign(document.createElement('button'), { className: 'ghost', textContent: t('ho_cancel'), onclick: () => { const d = this.active?.onDone; this.end(); d?.(null); } }));
       document.body.append(this.chip);
     }
-    const what = a.phase === 'drag' ? L(GESTURE_HELP.place) : L(GESTURE_HELP[a.hand.gesture]);
+    const what = a.phase === 'drag' ? L(GESTURE_HELP.place) : a.phase === 'armed' ? L(GESTURE_HELP.tap) : L(GESTURE_HELP[a.hand.gesture]);
     this.chipTxt.textContent = what + (extra ? ' · ' + extra : '');
   }
 
@@ -67,12 +68,15 @@ export class HandsOn {
     // click on the patient (which would fire that body zone's own action and pull the learner out of the procedure)
     window.addEventListener('pointerup', (e) => { if (this.active) { if (this.active.phase !== 'drag' || e.target === c) e.stopImmediatePropagation(); this._up(e); } }, true);
     // while a gesture is running, the canvas belongs to the instrument (no camera drag, no hotspot clicks)
-    c.addEventListener('pointerdown', (e) => { if (this.active && this.active.phase === 'placed') { e.stopImmediatePropagation(); e.preventDefault(); this._down(e); } }, true);
+    c.addEventListener('pointerdown', (e) => {
+      if (this.active?.phase === 'placed') { e.stopImmediatePropagation(); e.preventDefault(); this._down(e); }
+      else if (this.active?.phase === 'armed') { e.stopImmediatePropagation(); e.preventDefault(); const h = this._hit(e); if (h) { this.active.hit = h; this._drop(); } }   // tap-tap: the instrument goes where the patient is tapped
+    }, true);
   }
   _hit(e) { return this.scene.pickBody(e.clientX, e.clientY); }
   _move(e) {
     const a = this.active; if (!a) return;
-    if (a.phase === 'drag') {
+    if (a.phase === 'drag' || a.phase === 'armed') {
       const h = this._hit(e); a.hit = h;
       this.scene.ghost = h ? { tool: a.tool, p: h.p, n: h.n, depth: 0, angle: 0, lift: 0.04 } : null;
       this.scene.canvas.style.cursor = h ? 'copy' : 'not-allowed';
@@ -92,15 +96,25 @@ export class HandsOn {
     const a = this.active;
     if (a.phase === 'drag') {
       this.scene.canvas.style.cursor = '';
-      if (!a.hit) { this.end(); return; }                                          // dropped off the patient: back on the table
-      if (a.tool !== a.hand.tool) { const d = a.onDone, tool = a.tool; this.end(); d?.({ wrongTool: tool, name: L(TOOLS[tool]) }); return; }   // the guide stays on the step and says so
-      this.scene.ghost.lift = 0;
-      if (a.hand.gesture === 'place') return this._finish();
-      a.phase = 'placed'; this._chip(); return;
+      if (!a.hit) {
+        // released where it was picked up (a tap on the tile): the instrument stays in hand until the patient is tapped, an
+        // alternative to dragging (WCAG 2.5.7) that is also easier on a phone; dropped anywhere else off the patient: back on the table
+        if (Math.hypot(e.clientX - a.gx, e.clientY - a.gy) < 12) { a.phase = 'armed'; this.scene.ghost = null; this._chip(); } else this.end();
+        return;
+      }
+      this._drop(); return;
     }
     if (a.phase === 'acting') this._finish();
   }
 
+  /** The instrument reaches the patient at a.hit (dropped there, or the patient tapped while it was in hand). */
+  _drop() {
+    const a = this.active;
+    if (a.tool !== a.hand.tool) { const d = a.onDone, tool = a.tool; this.end(); d?.({ wrongTool: tool, name: L(TOOLS[tool]) }); return; }   // the guide stays on the step and says so
+    this.scene.ghost = { tool: a.tool, p: a.hit.p, n: a.hit.n, depth: 0, angle: 0, lift: 0 };
+    if (a.hand.gesture === 'place') return this._finish();
+    a.phase = 'placed'; this._chip();
+  }
   _finish() {
     const a = this.active, h = a.hand, p = a.hit.p, prm = { ...a.prm };
     // where the engine takes a location, the drop point decides it

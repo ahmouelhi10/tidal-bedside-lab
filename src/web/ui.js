@@ -29,7 +29,7 @@ import { LiveConsole } from './live.js';
 import { procExtra, pacingExtra, ordersExtra, scoresTick, fluidsExtra, showEcg12, vaporizerExtra, volTick, nivExtra, signsTick } from './panels2.js';
 import { TEAM_ACTS } from '/engine/team.js';
 import { SBAR } from '/engine/debrief.js';
-import { AREAS, loadProgress, recordProgress, clearProgress, levelOf, profileOf, achievementsOf } from './progress.js';
+import { AREAS, loadProgress, recordProgress, clearProgress, levelOf, profileOf, achievementsOf, dueOf } from './progress.js';
 import { pupilFinding, pupilTargets } from './pupils.js';
 import { cprBar, CQ, SCALE } from './cpr-bar.js';
 import { Speaker, auscultation } from './voice.js';
@@ -500,7 +500,7 @@ export class UI {
         sec('chal', 'clipboard', '#3ee08f', t('sec_chal'), t('sec_chal_sub')),
         sec('infect', 'microbe', '#ffc23d', t('sec_inf'), t('sec_inf_sub')),
         sec('echo', 'probe', '#2fd3c4', t('sec_echo'), t('sec_echo_sub')),
-        sec('progress', 'chart', '#b07cff', t('sec_prog'), t('sec_prog_sub')),
+        sec('progress', 'chart', '#b07cff', t('sec_prog'), (n => (n ? t('rev_due', { n }) : t('sec_prog_sub')))(dueOf(loadProgress()).length)),
         sec('instructor', 'board', '#3d9bff', t('sec_inst'), t('sec_inst_sub'))));
       return;
     }
@@ -594,6 +594,10 @@ export class UI {
     const box = el('div', { class: 'prog' });
     box.append(el('div', { class: 'card prog-level' }, el('div', { class: 'prog-lv', text: t('prog_level', { n: lv.level }) }),
       el('div', { class: 'pw-bar' }, el('i', { style: `width:${(100 * lv.into / lv.need).toFixed(0)}%` })), el('span', { class: 'small muted', text: t('prog_xp', { xp: lv.xp, next: lv.need - lv.into }) })));
+    const due = dueOf(list);                                                       // spaced review: what to practise again (progress.js)
+    if (due.length) box.append(el('h4', { text: t('rev_title') }), el('div', { class: 'card prog-due' }, due.map(r => el('div', { class: 'crit' },
+      el('span', { class: 'cl' }, el('b', { text: this._progTitle(r) }), el('span', { class: 'small muted', text: ' · ' + (r.why === 'again' ? t('rev_again', { p: pct(r.pct) }) : t('rev_refresh', { p: pct(r.pct), d: Math.floor(r.age) })) })),
+      el('button', { class: 'ghost', onclick: () => this._openCase(r.area, r.id), text: t('rev_go') })))));
     box.append(el('h4', { text: t('prog_profile') }), el('div', { class: 'card prog-prof' }, AREAS.map(a => el('div', { class: 'crit' },
       el('span', { class: 'cl', text: t('area_' + a) }), el('span', { class: 'cp', text: t('prog_cases', { n: prof[a].n }) }),
       el('span', { class: 'bar' }, el('i', { class: (prof[a].mean ?? 0) >= 80 ? '' : (prof[a].mean ?? 0) >= 60 ? 'mid' : 'low', style: `width:${(prof[a].mean ?? 0).toFixed(0)}%` })),
@@ -625,6 +629,16 @@ export class UI {
         el('button', { class: 'primary', type: 'button', onclick: () => { const c = this.sim.act({ type: 'team.confirm', id }); done(); if (c?.ok) this.actNow(c.act, label); }, text: t('tm_confirm') })));
     this.dom.teamBox.append(card);
     return { ok: true, pending: true };
+  }
+  /** Open a case or procedure from its progress entry: its section's list with that card chosen, as if tapped there. */
+  _openCase(area, id) {
+    const first = { inf: 'infect' }[area] || area;
+    for (const view of [first, ...['resus', 'chal', 'skills', 'echo', 'infect'].filter(v => v !== first)]) {   // its own section first; any other if a case has moved
+      this.menuView(view, 'list');
+      const card = [...this.dom.menu.querySelectorAll('.scard')].find(c => c.dataset.id === id);
+      if (card) { card.scrollIntoView({ block: 'center' }); card.click(); return; }
+    }
+    this.menuView('progress');
   }
   /** A progress entry's title in the current language (the stored title is the one shown when it was recorded). */
   _progTitle(r) {
@@ -1382,7 +1396,7 @@ export class UI {
   }
 
   // ---------------------------------------------------------------- feedback
-  toast(msg, bad = false) { const e = this.dom.toast; e.textContent = msg; e.hidden = false; e.classList.toggle('bad', bad); clearTimeout(this._tt); this._tt = setTimeout(() => { e.hidden = true; }, 3200); }
+  toast(msg, bad = false) { const e = this.dom.toast; e.textContent = msg; e.hidden = false; e.classList.toggle('bad', bad); clearTimeout(this._tt); this._tt = setTimeout(() => { e.hidden = true; }, Math.max(3200, Math.min(9000, String(msg).length * 65))); }   // long messages stay long enough to be read
   /** One line of measured effect: "+1 min · Propofol 150 mg: apnoea (RR 12 → 0), EtCO₂ 38 → 0 ↓". */
   effectReport(r) {
     const when = r.at < 60 ? `+${r.at} s` : `+${r.at / 60} min`;

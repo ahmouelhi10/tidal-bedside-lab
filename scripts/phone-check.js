@@ -108,6 +108,7 @@ try {
   browser.on('Page.javascriptDialogOpening', () => { send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
   await Promise.all([send('Runtime.enable'), send('Page.enable'), send('Network.enable')]);
   await send('Network.setUserAgentOverride', { userAgent: UA, platform: 'iPhone' });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('tbl.a2hs', '1') } catch {}" });   // the one-time Home Screen hint: seen, so it covers nothing being checked
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const ev = async (e, ms = 60000) => { const r = await withTimeout(send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }), ms, 'eval'); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   for (const vp of VPS) for (const lang of ['en', 'fr']) {

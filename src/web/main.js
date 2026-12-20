@@ -38,6 +38,14 @@ scene.loadPatientAsset?.(); scene.loadInstruments?.();
 if (!noGl) ui.handsOn = new HandsOn({ scene, ui });
 scene.onAsset = () => { if (ui.panelOpen && ui.tab === 'tab_guide') ui.buildTabs(); };                          // realistic patient (assets/patient.glb); the procedural body stays until it is ready
 if (!noGl && matchMedia('(pointer: coarse)').matches) scene.r.setTier(PHONE_TIER);       // touch screens start at a lighter picture; pace() below finds the right step
+// iPhone Safari can take the 3D context back while the tab is in the background: the case is saved, and once the context is
+// returned the page reloads and offers to resume it (resume.js rebuilds it by replay) instead of leaving a black picture
+glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); sim.setSpeed(0); sim.save(); });
+glCanvas.addEventListener('webglcontextrestored', () => { sim.save(); location.reload(); });
+// an iPhone on its side in a Safari tab keeps Safari's bars: once per device, say that the Home Screen app is full screen
+{ const ios = /iPhone|iPod/.test(navigator.userAgent), app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, side = matchMedia('(orientation: landscape)');
+  const once = () => { if (!side.matches) return; try { if (localStorage.getItem('tbl.a2hs')) return; localStorage.setItem('tbl.a2hs', '1'); } catch { return; } ui.toast(t('a2hs_hint')); };
+  if (ios && !app) { side.addEventListener?.('change', once); setTimeout(once, 4000); } }
 // ?fps in the address shows the frame rate and the picture quality step (checking a phone without its developer tools)
 const fpsBox = new URLSearchParams(location.search).has('fps') ? document.body.appendChild(Object.assign(document.createElement('div'), { className: 'fpsbox' })) : null;
 let fpsN = 0, fpsT = performance.now();
