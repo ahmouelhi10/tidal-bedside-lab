@@ -397,8 +397,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .br-guide button { flex: none; } .br-guide[hidden] { display: none; }
 .br-foot { padding: 8px 14px 12px; text-align: center; color: var(--muted); border-top: 1px solid var(--line); }
 @media (max-width: 760px) { .br-head { flex-wrap: wrap; } .br-vit { order: 3; width: 100%; } .br-body { grid-template-columns: 1fr; } .br-pad { order: 2; } .br-side { order: 3; } }
-.db-actions { display: flex; justify-content: flex-end; margin-top: var(--s4); }
-.db-actions button { min-width: 140px; }
+.db-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: var(--s4); }   /* four actions do not fit a phone on one line */
+.db-actions button { min-width: 140px; flex: 0 1 auto; }
 
 /* ---------------------------------------------------------------- hands-on instrument tray */
 .tray { position: fixed; z-index: 25; left: 50%; bottom: 116px; transform: translateX(-50%); display: flex; gap: 6px; padding: 8px; border-radius: var(--r-xl); background: var(--surface); backdrop-filter: var(--blur); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); animation: rise .2s var(--ease); touch-action: none; }

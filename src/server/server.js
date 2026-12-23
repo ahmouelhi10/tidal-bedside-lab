@@ -15,6 +15,7 @@ import { EVENT_TYPES } from '../engine/patient.js';
 import { BODY_LIMITS } from '../engine/anthropometrics.js';
 import { createLive, checkInjects } from './live.js';
 import { researchRows, validateSelf } from './research.js';
+import { recordOf, validateRecord, compareRecord, replayInput } from './record.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -187,7 +188,7 @@ export class ReplayPool {
 }
 
 // ----------------------------------------------------------------------------- server factory
-export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'src', 'web'), engineDir = path.join(ROOT, 'src', 'engine'), apiToken = process.env.API_TOKEN || '', quiet = false, trustProxy = process.env.TRUST_PROXY === '1', trustProxyHops = Number(process.env.TRUST_PROXY_HOPS) || 0, perAddress = {}, allowedHosts = String(process.env.ALLOWED_HOSTS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean) } = {}) {
+export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'src', 'web'), engineDir = path.join(ROOT, 'src', 'engine'), apiToken = process.env.API_TOKEN || '', quiet = false, trustProxy = process.env.TRUST_PROXY === '1', trustProxyHops = Number(process.env.TRUST_PROXY_HOPS) || 0, perAddress = {}, certSecret = process.env.CERT_SECRET || null, allowedHosts = String(process.env.ALLOWED_HOSTS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean) } = {}) {
   const store = new SessionStore(dataDir);
   const pool = new ReplayPool({ concurrency: LIMITS.replayConcurrency, maxQueue: LIMITS.replayQueue, timeoutMs: LIMITS.replayTimeoutMs });
   const inflight = new Set();                                      // session ids (and id:self) with a submit or self-assessment in progress
@@ -266,6 +267,24 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
       const { rows, csv } = researchRows(store.list(), salt);
       return url.searchParams.get('format') === 'json' ? send(res, 200, rows) : send(res, 200, csv, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="tidal-research.csv"' });
     }
+    // Anyone can check a record a learner shows them: it is replayed here and the result is compared with what the
+    // record claims. No session is created and nothing is stored. It costs a replay, so it shares the submit budget.
+    if (parts[1] === 'verify' && parts.length === 2 && m === 'POST') {
+      const b = await readJson(req);
+      const rv = validateRecord(b); if (!rv.ok) return fail(res, 400, rv.error);
+      const scenario = b.session?.scenario ?? null;
+      if (scenario !== null && !Object.hasOwn(SCENARIOS, scenario)) return fail(res, 400, 'unknown scenario');
+      const sv = validateBodySpec(b.spec, { allowFull: true }); if (!sv.ok) return fail(res, 400, sv.error);
+      const input = replayInput({ ...b, spec: sv.spec });   // the body rebuilt from the scenario: a record cannot smuggle in one the server would not have issued
+      const lv = validateLog(b.log, b.until); if (!lv.ok) return fail(res, 400, lv.error);
+      if ((replaysBy.get(ip) || 0) >= PER.replays) return fail(res, 503, 'too many cases from this address are being verified: try again');
+      replaysBy.set(ip, (replaysBy.get(ip) || 0) + 1);
+      let out;
+      try { out = await pool.run({ ...input, log: lv.log, until: b.until }, ip); }
+      catch (e) { return fail(res, e.status || 500, e.message); }
+      finally { const n = (replaysBy.get(ip) || 1) - 1; if (n > 0) replaysBy.set(ip, n); else replaysBy.delete(ip); }
+      return send(res, 200, compareRecord(b, out, certSecret));
+    }
     if (parts[1] === 'sessions') {
       if (parts.length === 2 && m === 'POST') {
         const b = await readJson(req);
@@ -318,11 +337,16 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
           const instr = checkInjects(cur.instructor || [], lv.log);
           const result = { verified: clientHash === out.hash && instr.ok, serverHash: out.hash, clientHash, simTimeS: out.t, playedOutS: out.playedOutS, events: lv.log.length, score: out.score, keyTimes: out.keyTimes,
             ...(instr.ok ? {} : { instructorMismatch: instr.error }), arrests: out.arrests, roscCount: out.roscCount, final: { rhythm: out.snapshot.rhythm, map: out.snapshot.map, spo2: out.snapshot.spo2, hr: out.snapshot.hr } };
-          const done = { ...cur, status: 'submitted', submittedAt: new Date().toISOString(), result, log: lv.log };
+          const done = { ...cur, status: 'submitted', submittedAt: new Date().toISOString(), result, log: lv.log, until: b.until };   // `until` is part of the record: without it a replay cannot land on the same state
           store.put(done); live.closeSession(id);
           { const w = savedBy.get(ip); if (!w || Date.now() - w.start > 3600_000) savedBy.set(ip, { start: Date.now(), n: logBytes }); else w.n += logBytes; } info('info', 'session submitted', { id, verified: result.verified, pct: out.score?.pct });
           return send(res, 200, publicView(done));
         } finally { inflight.delete(id); }
+      }
+      if (parts.length === 4 && parts[3] === 'record' && m === 'GET') {
+        if (rec.status !== 'submitted') return fail(res, 409, 'submit the session first');
+        const name = `tidal-${rec.scenario || 'case'}-${rec.id.slice(0, 8)}.json`;
+        return send(res, 200, recordOf(rec, { version: VERSION, commit: DEPLOYED_COMMIT, secret: certSecret }), { 'content-disposition': `attachment; filename="${name}"` });
       }
       if (parts.length === 4 && parts[3] === 'self' && m === 'POST') {   // the learner's self-assessment, once, after the case
         if (rec.status !== 'submitted') return fail(res, 409, 'submit the session first');

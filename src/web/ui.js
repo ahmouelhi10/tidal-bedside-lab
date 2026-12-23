@@ -1634,6 +1634,7 @@ export class UI {
       el('div', { class: 'db-actions' },
         el('button', { class: 'ghost', onclick: () => this.printRecord(rec), text: '🖨 ' + t('rec_print') }),
         el('button', { class: 'ghost', onclick: () => this.exportRecord(rec), text: t('rec_export') }),
+        this.sim.session?.id && rec.out.server ? el('button', { class: 'ghost', title: t('rec_proof_t'), onclick: () => this.saveProof(), text: t('rec_proof') }) : null,
         el('button', { class: 'primary', onclick: () => ov.remove(), text: t('close') })));
     const P = pearls({ reactions, description, analysis, summary });
     box.append(P.root);
@@ -1693,6 +1694,13 @@ export class UI {
       verified: !!rec.out.server?.verified, sessionRef: ss?.id ? ss.id.slice(0, 8) : null,   // a reference only: the full id is the session's write key, never printed or exported
       criteria: sc ? sc.items.map(i => ({ label: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label, points: +i.points.toFixed(1), weight: i.weight, detail: i.detail })) : [],
       keyActionsS: k, selfAssessment: rec.self || null, reflection: rec.notes || {} };
+  }
+  /** The verifiable record of this case, as the server issues it (the body, the seed, every event and the server's
+   *  verdict, signed when the server has a key). It is what proves the score if this server later loses the session. */
+  saveProof() {
+    const id = this.sim.session?.id; if (!id) return;
+    const a = el('a', { href: `/api/sessions/${id}/record`, download: '' });   // the server names the file (content-disposition)
+    document.body.append(a); a.click(); a.remove();
   }
   exportRecord(rec) {
     const d = this._recordData(rec), a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })), download: `tidal-record-${(d.learner || 'learner').replace(/[^\w-]+/g, '_')}-${d.date.slice(0, 10)}.json` });
