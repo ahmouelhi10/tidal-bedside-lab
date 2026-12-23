@@ -1696,7 +1696,7 @@ export class UI {
       keyActionsS: k, selfAssessment: rec.self || null, reflection: rec.notes || {} };
   }
   /** The verifiable record of this case, as the server issues it (the body, the seed, every event and the server's
-   *  verdict, signed when the server has a key). It is what proves the score if this server later loses the session. */
+   *  verdict, signed when the server has a key). It keeps the score checkable if this server later loses the session. */
   saveProof() {
     const id = this.sim.session?.id; if (!id) return;
     const a = el('a', { href: `/api/sessions/${id}/record`, download: '' });   // the server names the file (content-disposition)

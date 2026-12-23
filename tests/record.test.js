@@ -1,4 +1,4 @@
-// The learner's portable record: a finished case in one file, and the check that says whether it is genuine.
+// The learner's portable record: a finished case in one file, and the check that says what it proves.
 // What matters here is that a record cannot be edited into a better score, and that it still proves the case after the
 // server has lost the session (the free hosting plan has no persistent disk, docs/DEPLOYMENT.md).
 import test from 'node:test';
@@ -121,7 +121,37 @@ test('a record still proves the case after the server has lost every session', a
   await withServer({}, async (base) => {
     const v = await post(`${base}/api/verify`, rec).then(r => r.json());
     assert.equal(v.signature, 'unchecked');
-    assert.equal(v.genuine, true);
+    assert.equal(v.verdict, 'origin-unproven'); assert.equal(v.genuine, false);
+    assert.equal(v.scoreReplays, true);
+  });
+});
+
+test('a record composed at home replays, but is never called genuine without the server signature', async () => {
+  const seed = 4242, p = scen('stemi_vf', seed);
+  runScript(p, [[10, { type: 'order', what: 'ecg12' }]], 60);
+  const base = { id: 'homemade0', scenario: 'stemi_vf', learner: 'Someone Else', spec: {}, seed, until: p.t, log: p.log };
+  const out = runReplay(replayInput(recordOf(base)));
+  const forged = recordOf({ ...base, result: { verified: true, serverHash: out.hash, score: out.score } });
+  await withServer({ certSecret: 'school-key' }, async (url) => {
+    const v = await post(`${url}/api/verify`, forged).then(r => r.json());
+    assert.equal(v.scoreReplays, true, 'the replay cannot tell: the engine is public');
+    assert.equal(v.verdict, 'origin-unproven'); assert.equal(v.genuine, false); assert.match(v.reason, /not signed/);
+    const guessed = { ...forged, signature: { alg: 'HMAC-SHA256', value: signRecord(forged, 'a-guess') } };
+    assert.equal((await post(`${url}/api/verify`, guessed).then(r => r.json())).verdict, 'rejected');
+  });
+});
+
+test('an issued record: another name, a dropped signature, a changed grade or criterion are all caught', async () => {
+  await withServer({ certSecret: 'school-key' }, async (base) => {
+    const { id } = await playAndSubmit(base);
+    const rec = await fetch(`${base}/api/sessions/${id}/record`).then(r => r.json());
+    const verdict = async (x) => (await post(`${base}/api/verify`, x).then(r => r.json())).verdict;
+    const { signature, ...bare } = rec; assert.ok(signature);
+    assert.equal(await verdict({ ...rec, session: { ...rec.session, learner: 'Someone Else' } }), 'rejected');
+    assert.equal(await verdict({ ...bare, session: { ...rec.session, learner: 'Someone Else' } }), 'origin-unproven');
+    assert.equal(await verdict({ ...bare, result: { ...rec.result, score: { ...rec.result.score, grade: 'Z' } } }), 'rejected');
+    const items = rec.result.score.items.map((x, i) => (i ? x : { ...x, points: x.points + 1 }));
+    assert.equal(await verdict({ ...bare, result: { ...rec.result, score: { ...rec.result.score, items } } }), 'rejected');
   });
 });
 
@@ -149,10 +179,12 @@ test('the same check runs offline, with no server: scripts/verify-record.js', as
   };
   const a = run(good, { CERT_SECRET: 'school-key' });
   assert.equal(a.code, 0, a.out);
-  assert.match(a.out, /GENUINE/); assert.match(a.out, /signature valid/);
+  assert.match(a.out, /^GENUINE/m); assert.match(a.out, /signature valid/);
   const b = run(bad);
   assert.equal(b.code, 1);
-  assert.match(b.out, /NOT GENUINE/);
+  assert.match(b.out, /REJECTED/);
+  const u = run(good, { CERT_SECRET: '' });
+  assert.equal(u.code, 2, u.out); assert.match(u.out, /ORIGIN NOT PROVEN/); assert.doesNotMatch(u.out, /GENUINE/);
   const c = run(path.join(dir, 'missing.json'));
   assert.equal(c.code, 1); assert.match(c.out, /cannot read/);
 });
@@ -163,7 +195,7 @@ test('compareRecord: a case the server itself could not verify is never genuine'
   const r = compareRecord(base, out);
   assert.equal(r.matches.hash, true); assert.equal(r.matches.score, true);
   assert.equal(r.genuine, false); assert.match(r.reason, /not verified/);
-  assert.equal(compareRecord({ ...base, result: { ...base.result, verified: true } }, out).genuine, true);
+  assert.equal(compareRecord({ ...base, result: { ...base.result, verified: true } }, out).verdict, 'origin-unproven');
 });
 
 test('the record replays the same in the engine as it does on the server', async () => {
@@ -174,5 +206,5 @@ test('the record replays the same in the engine as it does on the server', async
   const out = runReplay(replayInput(rec));
   assert.equal(out.hash, rec.result.serverHash);
   assert.equal(Math.round(out.score.pct * 10) / 10, Math.round(rec.result.score.pct * 10) / 10);
-  assert.equal(compareRecord(rec, out).genuine, true);
+  assert.equal(compareRecord(rec, out).scoreReplays, true);
 });

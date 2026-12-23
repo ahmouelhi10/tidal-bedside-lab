@@ -17,7 +17,7 @@ PORT=8080 DATA_DIR=/var/lib/tbl API_TOKEN=<long random string> node src/server/s
 | `TRUST_PROXY` | unset | Set to `1` behind a reverse proxy you control: the first `X-Forwarded-For` entry becomes the client address for rate limiting (right for a proxy that replaces the header, as the nginx example below does). Leave unset when the server is directly exposed (the header is client-controlled). A value that is not an IP address is ignored |
 | `TRUST_PROXY_HOPS` | unset | With `TRUST_PROXY=1`, behind a proxy that *appends* to the header the client sent: the number of trusted proxies, so the entry that many places from the right is used (`1`: the last entry). Otherwise a client can choose its own rate-limit key by sending `X-Forwarded-For` itself. To find out which applies, send one request with a made-up `X-Forwarded-For: 192.0.2.77` to `GET /api/health` and read its `proxy` field, which shows no address: `xffEntries: 2` with `limitKeyIsFirstEntry: true` means the proxy appends one entry and the rate limits currently key on the invented value (set `TRUST_PROXY_HOPS=1`). Each further entry the proxy adds raises the count by one. `cfMatchesLimitKey` says whether a Cloudflare `CF-Connecting-IP` header agrees with the chosen address |
 | `ALLOWED_HOSTS` | unset | Comma-separated host names the server answers to. Unset and directly exposed (no `TRUST_PROXY`), it answers only to an IP address or `localhost`, which stops a page on another site from reaching a LAN or loopback server through DNS rebinding; any other name gets `421`. Set it when learners reach the server by a name (for example `sim.hospital.lan`). Behind a trusted proxy it applies only when set, so set it there too (for example `ALLOWED_HOSTS=sim.hospital.org`) unless the proxy itself answers only for your site's name, as Render does |
-| `CERT_SECRET` | unset | A long random string: the server signs each learner record with it, so a record can be traced back to this server (see "The learner's record"). Unset = records are still replayable, just unsigned |
+| `CERT_SECRET` | unset | A long random string: the server signs each learner record with it, which is what shows a record came from this server (see "The learner's record"). Unset = the score can still be replayed, but no record is ever called genuine |
 | `RATE_PER_MINUTE` | 600 | Requests a minute per client address |
 | `MAX_STORE_MB` | 512 | Budget for all session files together (see Operations) |
 | `RETENTION_DAYS` | unset | Delete submitted sessions that many days after submission; unset = keep them |
@@ -68,30 +68,33 @@ Measured with `npm run load-test` (25 November 2026; 20-CPU workstation, Node 24
 - Per client address, sized for a whole class behind one school address (`LIMITS` in `src/server/server.js`): at most 50 cases being verified at once (the 51st gets `503` and the browser retries) and 600 new cases an hour. An IPv6 client is counted by its /64 prefix. The verification queue is shared fairly: the next replay goes to the address with the fewest running, and when the queue is full a newcomer takes the place of the newest job of the address holding the most (that client retries).
 - Live channel limits (`LIVE_LIMITS` in `src/server/live.js`): per client address at most 60 open live cases and 150 open streams; at most 500 open cases, 8 instructors and 4 learner tabs per case; 20 wrong join codes a minute per client address; a stream whose reader stops reading is dropped after 256 KB of unsent data; a case's channel closes when it is submitted; at most 200 instructor changes per case and one every 0.5 s. With API_TOKEN set, sending a change needs the instructor token (entered in the instructor panel); a joined instructor's console carries a watcher token, so the wrong-code limit does not lock it out.
 
-## The learner's record: proof that outlives the server
+## The learner's record: a score that outlives the server
 
-A finished case can be downloaded as one file (the "Proof of this case" button in the debrief, or
+A finished case can be downloaded as one file (the "Save replay file" button in the debrief, or
 `GET /api/sessions/:id/record`): the body, the seed, every event the learner dispatched, `until`, and the server's
-verdict. It is worth keeping because the engine is deterministic and public, so anyone can replay it and see that the
-log really reaches that hash and that score:
+verdict. The engine is deterministic and public, so anyone can replay it and see that the log reaches that score:
 
 ```bash
 curl -s -X POST -H 'content-type: application/json' --data-binary @record.json https://your-host/api/verify
-node scripts/verify-record.js record.json          # the same check, offline, no server and no network
+CERT_SECRET=... node scripts/verify-record.js record.json       # the same check, offline
 ```
 
-A record cannot be edited into a better score: the log would have to earn it. Set `CERT_SECRET` to a long random
-string to have the server sign each record as well; a signature adds the one thing a replay cannot show, that this
-server issued it with that name and date on it. Check it with the same secret:
+**A replay alone does not show where a record came from.** For the same reason that anyone can check one, anyone can
+make one: pick a seed, compose a perfect log at home, write any name on it. Set `CERT_SECRET` so the server signs each
+record; only a valid signature makes the verdict `genuine`.
 
-```bash
-CERT_SECRET=... node scripts/verify-record.js record.json       # signature valid | bad | absent | unchecked
-```
+| Verdict | Exit code | Meaning |
+|---|---|---|
+| `genuine` | 0 | The score replays and this server signed the record, so nothing in it was changed since |
+| `origin-unproven` | 2 | The score replays, but the record is unsigned or there is no `CERT_SECRET` here to check it. Do not grade on it |
+| `rejected` | 1 | The hash, the score or the signature does not match, or the server had not verified the case |
 
-Keep the secret out of the repository and out of the client (it is server-side only). Change it and older records read
-`signature bad`, so rotate it only when you mean to: their replay still proves the score.
+Even a genuine record does not show who was at the keyboard: the name is what the learner typed. For a graded exam,
+supervise the session.
 
-This is what a school on the free plan should rely on, because of the next section.
+Use a long random secret (for example `node -p "crypto.randomBytes(32).toString('hex')"`), and keep it out of the
+repository and the client. Records downloaded before it was set stay unsigned. If you change it, records signed with
+the old one read `signature bad` and are rejected, although `scoreReplays` stays true.
 
 ## Render: persistent disk and backups
 

@@ -1,14 +1,17 @@
-// The learner's portable record of a finished case, and the check that says whether one is genuine.
+// The learner's portable record of a finished case, and the check that says what it does and does not prove.
 //
 // Why it exists: the server stores sessions as JSON files, and a host without a persistent disk (the free Render plan,
 // docs/DEPLOYMENT.md) loses them at the next restart. The score a learner earned would then be gone, with nothing to
 // show for it. A record is the whole case in one file the learner keeps: the body, the seed, every event they
 // dispatched, and the server's verdict.
 //
-// What makes it trustworthy is not a secret: the engine is deterministic and public, so anyone can replay the log and
-// see for themselves that it reaches the stated hash and score (POST /api/verify, or scripts/verify-record.js offline).
-// A record cannot be edited into a better score without a log that really earns it. The optional signature (CERT_SECRET)
-// adds the one thing a replay cannot show: that THIS server issued the record, with that name and date on it.
+// Two separate questions, never to be merged into one answer:
+// - Does the log earn this score? The engine is deterministic and public, so anyone can replay it and see (POST
+//   /api/verify, or scripts/verify-record.js offline).
+// - Did this server issue it? Only the signature (CERT_SECRET) shows that. Because the engine is public, anyone can also
+//   choose a seed, compose a perfect log at home and write any name on it: such a file replays perfectly. Without a
+//   valid signature the origin is not proven, and the record is not called genuine.
+// Neither shows who was at the keyboard: the name is whatever the learner typed.
 import crypto from 'node:crypto';
 import { replay } from '../engine/patient.js';
 import { SCENARIOS, scoreSession, playOut } from '../engine/scenarios.js';
@@ -39,7 +42,7 @@ export function recordOf(s, { version = null, commit = null, secret = null } = {
     log: s.log ?? [],
     result: s.result ?? null,
     self: s.self ?? null,
-    howToCheck: 'Replay it: POST this file to /api/verify, or run `node scripts/verify-record.js <file>`. A record cannot be edited into a better score without a log that earns it.',
+    howToCheck: 'Replay it: POST this file to /api/verify, or run `node scripts/verify-record.js <file>`. The replay shows that the log earns the score. Only a valid signature shows that the server issued the record, and nothing here shows who played: the name is what the learner typed.',
   };
   return secret ? { ...rec, signature: { alg: SIG_ALG, value: signRecord(rec, secret) } } : rec;
 }
@@ -74,16 +77,23 @@ export function compareRecord(rec, out, secret = null) {
   const hashMatches = typeof claimed.serverHash === 'string' && claimed.serverHash === out.hash;
   const pct = (x) => (typeof x?.pct === 'number' ? Math.round(x.pct * 10) / 10 : null);
   const claimedPct = pct(claimed.score), replayedPct = pct(out.score);
-  const scoreMatches = claimedPct !== null && claimedPct === replayedPct;
+  const marks = (x) => canon((Array.isArray(x?.items) ? x.items : []).map(i => [i?.id ?? null, i?.points ?? null]));
+  const scoreMatches = claimedPct !== null && claimedPct === replayedPct
+    && (claimed.score?.grade ?? null) === (out.score?.grade ?? null) && marks(claimed.score) === marks(out.score);   // the grade and each criterion too, not only the total
   const signature = checkSignature(rec, secret);
-  const genuine = hashMatches && scoreMatches && claimed.verified === true && signature !== 'bad';
+  const scoreReplays = hashMatches && scoreMatches;
+  const verdict = !scoreReplays || claimed.verified !== true || signature === 'bad' ? 'rejected' : signature === 'valid' ? 'genuine' : 'origin-unproven';
   return {
-    genuine,
-    reason: genuine ? null
+    verdict,                                          // 'genuine' | 'origin-unproven' | 'rejected'
+    genuine: verdict === 'genuine',                   // the score replays AND this server signed the record
+    scoreReplays,
+    reason: verdict === 'genuine' ? null
       : !hashMatches ? 'the log does not replay to the hash in the record'
         : !scoreMatches ? 'the log does not replay to the score in the record'
           : claimed.verified !== true ? 'the record itself says the case was not verified'
-            : 'the signature does not match this server',
+            : signature === 'bad' ? 'the signature does not match this server'
+              : signature === 'absent' ? 'the score replays, but the record is not signed: nothing shows where it came from, or that the name is right'
+                : 'the score replays, but there is no key here to check the signature with: the origin is not proven',
     replay: { hash: out.hash, pct: replayedPct, grade: out.score?.grade ?? null, simTimeS: out.t ?? null },
     claimed: { hash: claimed.serverHash ?? null, pct: claimedPct, grade: claimed.score?.grade ?? null, verified: claimed.verified === true },
     matches: { hash: hashMatches, score: scoreMatches },
@@ -93,7 +103,7 @@ export function compareRecord(rec, out, secret = null) {
 }
 
 /** The input a replay needs, rebuilt from a record the way the session was created: the scenario's own body, with the
- *  learner's choices over it. A record cannot smuggle in a body the server would never have issued. */
+ *  choices in the record over it. Only the signature shows that the server issued this body and this seed. */
 export function replayInput(rec) {
   const scenario = rec.session?.scenario ?? null;
   return { spec: { ...(scenario ? SCENARIOS[scenario]?.spec : {}), ...rec.spec }, seed: rec.seed, scenario, log: rec.log || [], until: rec.until };

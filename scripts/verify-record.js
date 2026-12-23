@@ -5,7 +5,10 @@
 //   node scripts/verify-record.js tidal-stemi_vf-1a2b3c4d.json
 //   CERT_SECRET=... node scripts/verify-record.js record.json      # also checks the signature of the server that issued it
 //
-// Exit code 0 when the record is genuine, 1 when it is not (or cannot be read), so it can be used in a script.
+// Exit code, so it can be used in a script:
+//   0  genuine: the score replays and the signature is this server's
+//   1  rejected: the replay or the signature does not match, or the file cannot be read
+//   2  the score replays, but the origin is not proven (no signature, or no CERT_SECRET here to check it with)
 import fs from 'node:fs';
 import { SCENARIOS } from '../src/engine/scenarios.js';
 import { validateRecord, compareRecord, replayInput, runReplay } from '../src/server/record.js';
@@ -32,5 +35,6 @@ console.log(`case      ${r.scenario || 'custom patient'}${r.learner ? ` - ${r.le
 console.log(`claimed   ${pct(r.claimed.pct)} ${r.claimed.grade || ''}  hash ${r.claimed.hash || '-'}  ${r.claimed.verified ? 'verified by the server' : 'NOT verified by the server'}`);
 console.log(`replayed  ${pct(r.replay.pct)} ${r.replay.grade || ''}  hash ${r.replay.hash}  ${Math.round(r.replay.simTimeS)} s of case`);
 console.log(`signature ${r.signature}${r.signature === 'unchecked' ? ' (set CERT_SECRET to check it)' : ''}`);
-console.log(r.genuine ? 'GENUINE: the log really earns this score.' : `NOT GENUINE: ${r.reason}.`);
-process.exit(r.genuine ? 0 : 1);
+console.log(r.verdict === 'genuine' ? 'GENUINE: the log earns this score and the server signed the record. The name is what the learner typed.'
+  : r.verdict === 'origin-unproven' ? `ORIGIN NOT PROVEN: ${r.reason}.` : `REJECTED: ${r.reason}.`);
+process.exitCode = { genuine: 0, 'origin-unproven': 2 }[r.verdict] ?? 1;

@@ -275,7 +275,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
       const scenario = b.session?.scenario ?? null;
       if (scenario !== null && !Object.hasOwn(SCENARIOS, scenario)) return fail(res, 400, 'unknown scenario');
       const sv = validateBodySpec(b.spec, { allowFull: true }); if (!sv.ok) return fail(res, 400, sv.error);
-      const input = replayInput({ ...b, spec: sv.spec });   // the body rebuilt from the scenario: a record cannot smuggle in one the server would not have issued
+      const input = replayInput({ ...b, spec: sv.spec });   // the scenario's body with the record's choices over it, already checked against the envelope
       const lv = validateLog(b.log, b.until); if (!lv.ok) return fail(res, 400, lv.error);
       if ((replaysBy.get(ip) || 0) >= PER.replays) return fail(res, 503, 'too many cases from this address are being verified: try again');
       replaysBy.set(ip, (replaysBy.get(ip) || 0) + 1);
