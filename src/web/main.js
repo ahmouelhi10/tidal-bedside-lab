@@ -56,7 +56,7 @@ scene.onHotspot = (h, e) => ui.hotspot(h, e);
 glCanvas.addEventListener('pointermove', (e) => ui.trackMouse(e));
 glCanvas.addEventListener('pointerleave', () => { ui._mouse = null; });
 
-sim.addEventListener('note', (e) => ui.log(e.detail.text));
+sim.addEventListener('note', (e) => ui.log(ui.noteText(e.detail.text)));
 sim.addEventListener('engineEvent', (e) => {
   const x = e.detail;
   if (x.type === 'rhythm') {
@@ -99,9 +99,22 @@ ui.onFinish = async () => {
   let out, self;
   try { [out, self] = await Promise.all([sim.finish(), selfAssess()]); }   // the learner rates themselves before seeing the score
   finally { ui.finishing = false; }
-  done.playedT = sim.playedT;
+  done.playedT = sim.playedT; done.practice = sim.practice;
   if (self && out?.server && sim.session?.id) fetch(`/api/sessions/${sim.session.id}/self`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(self) }).catch(() => {});   // kept for validity studies
   ui.showDebrief(out, self, done);
+};
+// practise one moment of a finished case again: the same patient a little before it, paused, on this device only
+ui.onRetry = (S, from, focus) => {
+  if (ui.finishing) return;
+  ui.bronch.stop(); ui.echoLab.stop(); ui.liveLink.stop(); ui.handsOn?.end();
+  const back = ui.lastDebrief, meta = { tone: ui.liveTone, mode: ui._mode ?? null, team: !!ui.teamMode, practice: { from, ...focus } };
+  try { sim.retry(S, from, meta); } catch (e) { console.warn('practice failed:', e && e.message); ui.toast(t('rt_failed'), true); return; }
+  ui.pendingSkill = null;
+  scene.setPatient(sim.session.spec, ui.liveTone); scene.setCamera('default');
+  ui.onSessionStart(true); sim.setSpeed(0); scene.loadHands();
+  ui.practiceOf = back;                                              // the full case's debrief, offered again at the end
+  ui.toast(t('rt_started', { at: mmss(from) }));
+  glCanvas.focus();
 };
 // a case under way is saved as it runs (sim.save) and offered again after a reload; the browser still asks before leaving (its own wording)
 window.addEventListener('pagehide', () => sim.save());

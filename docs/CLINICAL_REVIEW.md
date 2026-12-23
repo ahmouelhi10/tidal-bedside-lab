@@ -73,6 +73,15 @@ Files are relative to `src/engine/`.
 | 22 | **Content not retrieved.** Bradycardia drug doses, special-circumstance arrests, ECPR, ACS anticoagulation and fibrinolysis, nitroglycerin dosing units (the research flagged a possible unit error in one source). The engine includes atropine, nitroglycerin, adenosine, thrombolysis and PCI with design values. `drugs.js`, `patient.js`, `scenarios.js` | Not retrieved | Review the STEMI scenario's drug list, doses and timing against your local protocol. |
 | 23 | **Arrest and rhythm model.** CPR flow at best 30 % of normal output (x(1 - 0.15 x obesity)); depth, rate and recoil quality shapes; 20 % depth lost on a soft surface without a board; compressor fatigue after 2 min; shock success 150 J about 90 %, 200 J about 93 % (reduced by impedance, readiness and VF amplitude); impedance 70 + 1.5 x (BMI - 25) ohm; charge time 4 + energy/120 s; VF amplitude fades over about 8 min without flow; spontaneous ROSC hazard per minute (PEA 0.03, or 0.07 once the cause is treated; asystole 0.008, or 0.02 once treated), scaled by myocardial readiness; rhythm, pleth and arterial waveforms and alarm defaults are synthetic. `cpr.js`, `rhythm.js`, `web/monitor.js` | Unverified (design) | Do ROSC chances, time to VF coarseness loss and the effect of poor CPR look right? Which alarm defaults would you use? |
 
+### Teaching text
+
+Added 23 December 2026, written with AI assistance and not reviewed by a clinician. The app says so where it shows it.
+
+- `src/web/why.js`: one or two sentences per scoring criterion (English and French) saying why it matters, shown in the debrief under each missed point with the criterion's own reference.
+- `src/web/crisis-cards.js`: 13 crisis checklists (English and French) that a learner can open during a case. Each card names its references, most of them read through a secondary source. These values are standard teaching but are **not** in this project's reading notes of those references, so please check them first: atropine 500 mcg up to 3 mg and isoprenaline or adrenaline infusion (slow heart); adenosine 6, 12, 18 mg (fast rhythm); IV adrenaline 50 mcg under anaesthesia (anaphylaxis); adrenaline under 1 mcg/kg in arrest (local anaesthetic toxicity); stopping after 3 laryngoscopies (cannot intubate); propofol maintenance (malignant hyperthermia); the ventilated-patient card (DOPE), which has no source.
+
+Question for the reviewer: is each sentence and each step correct and acceptable for teaching, in both languages?
+
 ## 4. Sign-off
 
 Record the build to which the review applies: run `npm run build` and copy `engineSha256` from `dist/BUILD.json`.

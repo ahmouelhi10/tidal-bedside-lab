@@ -7,12 +7,12 @@ import { ANTS_CATEGORIES } from '../engine/debrief.js';
 import { SCENARIOS } from '../engine/scenarios.js';
 
 /** What helped the learner, read from the notes the client logs (coach.js, procedures.js): the help level chosen
- *  (beginner: coach; intermediate: senior on request; expert: none), senior hints, guided-panel steps. A study compares
+ *  (beginner: coach; intermediate: senior on request; expert: none), senior hints, guided-panel steps, crisis checklists opened. A study compares
  *  like with like: these are confounders, not scores. */
 function helpUsed(log) {
   const notes = log.filter(e => e.type === 'note' && typeof e.text === 'string').map(e => e.text);
   const lv = notes.filter(s => s.startsWith('level: ')).pop();
-  return { level: lv ? lv.slice(7) : '', senior_hints: notes.filter(s => s.startsWith('senior hint')).length, guided_steps: notes.filter(s => s.startsWith('guide ')).length };
+  return { level: lv ? lv.slice(7) : '', senior_hints: notes.filter(s => s.startsWith('senior hint')).length, guided_steps: notes.filter(s => s.startsWith('guide ')).length, checklists: notes.filter(s => s.startsWith('checklist: ')).length };
 }
 /** The patient played, and whether it is the case's own (the learner can change sex, age and size, which changes the case). */
 function patientOf(r) {

@@ -146,6 +146,9 @@ try {
       await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } return false; })()`) && await snap(k + '-bottom');
       await ev(`${U}.closePanel ? ${U}.closePanel() : ${U}.toggleTab('${k}')`);
     }
+    await ev(`${U}.openTab('tab_guide'); [...document.querySelectorAll('.panel .pg-chip')].pop()?.click()`); await snap('checklists');
+    await ev(`${U}.openCard('arrest')`); await snap('checklist-arrest');
+    await ev(`${U}._card = null; ${U}.closePanel()`);
     await ev(`${U}.toggleLog(true)`); await snap('log'); await ev(`${U}.toggleLog(false)`);
     await ev(`document.querySelector('.opts').open = true`); await snap('settings'); await ev(`document.querySelector('.opts').open = false`);
     await ev(`(async () => { const { PROCEDURES } = await import('/procedures.js'); ${U}.startGuide(PROCEDURES.find(x => x.id === 'cvc')); ${U}.panelOpen && ${U}.tab === 'tab_guide' || ${U}.toggleTab('tab_guide'); })()`); await snap('guided-cvc');
@@ -155,6 +158,12 @@ try {
     await ev(`(() => { const m = document.querySelector('.modal'); if (!m) return; const b = [...m.querySelectorAll('button')]; (b.find(x => /primary/.test(x.className)) || b[b.length - 1])?.click(); })()`); await sleep(3000);
     await snap('debrief');
     await ev(`(() => { const sc = [...document.querySelectorAll('.modal *, .modal')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) sc.scrollTop = 1e5; })()`); await snap('debrief-bottom');
+    await ev(`(() => { [...document.querySelectorAll('.pl-tab')].find(b => b.dataset.k === 'analysis')?.click(); const w = document.querySelector('.why'); w?.scrollIntoView({ block: 'center' }); })()`);
+    if (!(await ev(`document.querySelectorAll('.why .rt-go').length > 0`))) errors.push(`${key}: no missed point offers a practice button`);
+    await snap('debrief-why');
+    await ev(`document.querySelector('.why .rt-go')?.click()`); await sleep(1500);
+    if (!(await ev(`!!${S}.practice && ${S}.session.id === null && !${S}.finished && !document.querySelector('.modal')`))) errors.push(`${key}: practice did not start`);
+    await snap('practice');
     await closeModals(); await ev(`${U}.openMenu ? ${U}.openMenu() : 0`);
     // skills training: the instrument workspace
     await ev(`(() => { ${U}.menuView('skills', 'list'); const b = document.querySelector('.scard.skill[data-id=rsi]'); b && b.click(); })()`); await sleep(300);

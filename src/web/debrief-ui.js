@@ -9,7 +9,7 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 const modal = (label, cls = '') => { const ov = el('div', { class: 'modal ' + cls, role: 'dialog', 'aria-modal': 'true', 'aria-label': label }); return ov; };
 
 /** Pre-brief: fiction contract, safety, orientation, objectives (INACSL). Resolves when the learner is ready. */
-export function prebrief(caseText, team = false) {
+export function prebrief(caseText, team = false, missed = []) {
   return new Promise((resolve) => {
     if (store.get('tbl.skipPrebrief') === '1') { resolve({ team }); return; }
     document.querySelectorAll('.modal.pb').forEach(m => m.remove());   // a pre-brief left open by a case that was closed is not stacked under this one
@@ -22,6 +22,7 @@ export function prebrief(caseText, team = false) {
       caseText ? el('p', { class: 'summary', text: caseText.summary }) : null,
       el('ul', { class: 'pb-list' }, ...items),
       caseText?.learning?.length ? el('div', {}, el('h4', { text: t('pb_h_objectives') }), el('ul', { class: 'muted' }, caseText.learning.map(l => el('li', { text: l })))) : null,
+      missed.length ? el('div', { class: 'pb-missed' }, el('h4', { text: t('rev_missed') }), el('ul', {}, missed.map(l => el('li', { text: l })))) : null,
       el('label', { class: 'chk pb-team' }, tm, el('span', {}, el('b', { text: ' ' + t('tm_mode') }), el('span', { class: 'small muted', text: ' · ' + t('tm_mode_t') }))),
       el('div', { class: 'db-actions' }, el('label', { class: 'small muted pb-skip' }, skip, ' ' + t('pb_skip')), el('button', { class: 'primary', onclick: go, text: t('pb_go') }))));
     document.body.append(ov); ov.querySelector('button.primary')?.focus();
@@ -87,8 +88,9 @@ export function calibrationCard(self, sc) {
   return el('div', { class: 'cal ' + c.verdict }, el('b', { text: t('db_cal_title') }), el('p', { text: t('db_cal_' + c.verdict, { s: self.pct, a: Math.round(sc.pct), d: Math.abs(c.diff) }) }));
 }
 
-/** Moments to discuss, each stated as an observation then an open question (advocacy-inquiry). onGoto(t) highlights the timeline. */
-export function momentsList(tl, keyTimes, describe, onGoto) {
+/** Moments to discuss, each stated as an observation then an open question (advocacy-inquiry). onGoto(t) highlights the timeline;
+ *  retryBtn(t), if given, makes the button that practises that moment again. */
+export function momentsList(tl, keyTimes, describe, onGoto, retryBtn = null) {
   const m = debriefMoments(tl, keyTimes);
   if (!m.length) return el('p', { class: 'muted', text: t('db_none') });
   return el('ol', { class: 'moments' }, ...m.map(x => {
@@ -97,6 +99,6 @@ export function momentsList(tl, keyTimes, describe, onGoto) {
     return el('li', { class: 'mo sev' + x.severity },
       el('div', { class: 'mo-head' }, el('b', { text: t('db_m_' + x.kind, vars) }), x.t > 0 ? el('button', { class: 'ghost mo-go', type: 'button', onclick: () => onGoto(x.t), text: '⟶ ' + mmss(x.t) }) : null),
       act ? el('span', { class: 'small muted', text: act }) : null,
-      el('p', { class: 'mo-q', text: t('db_q_' + x.kind, vars) }));
+      el('p', { class: 'mo-q', text: t('db_q_' + x.kind, vars) }), x.t > 0 && retryBtn ? retryBtn(x.t) : null);
   }));
 }

@@ -42,7 +42,7 @@ Do not push to `main` during the pilot: with option B every push redeploys, and 
 2. **Learner ID** = their pseudonym (field above "Start the case").
 3. **Do not change the patient** (sex, body shape, age, height, weight). The export flags a changed patient (`patient_default = 0`).
 4. **Team mode off**: the "Lead a team" box in Settings and in the pre-brief stays unticked (one variable less for a pilot).
-5. **Do not open the Guided tab** during scored cases; guided steps are counted in the export (`guided_steps`).
+5. **Do not open the Guided tab** during scored cases; guided steps are counted in the export (`guided_steps`), and so are the crisis checklists opened (`checklists`).
 
 **Case order (counterbalanced).** Alternate by pseudonym number:
 
@@ -73,7 +73,7 @@ Each row has: `verified`, `score_pct`, each criterion (`crit_*`), key action tim
 node -e "const c=require('crypto');for(const g of ['N','R','E'])for(let i=1;i<=20;i++){const p=g+String(i).padStart(2,'0');console.log(c.createHash('sha256').update(process.argv[1]+'\u0000'+p).digest('hex').slice(0,12),p)}" "<API_TOKEN>"
 ```
 
-**Keep a row only if:** `verified = 1`, `level = expert`, `patient_default = 1`, `senior_hints = 0`, `guided_steps = 0`, and the scenario is `witnessed_vf` or `obese_rsi` (the familiarisation rows have scenario `free`). Report how many rows were dropped and why.
+**Keep a row only if:** `verified = 1`, `level = expert`, `patient_default = 1`, `senior_hints = 0`, `guided_steps = 0`, `checklists = 0`, and the scenario is `witnessed_vf` or `obese_rsi` (the familiarisation rows have scenario `free`). Report how many rows were dropped and why.
 
 ## 5. What to look at
 

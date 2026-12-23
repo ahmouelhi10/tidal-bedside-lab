@@ -1004,4 +1004,15 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .inj b { font-weight: 650; } .inj span { color: var(--accent); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .inj { top: calc(var(--toph, 56px) + 4px); font-size: 11.5px; } }
 .say:has(~ .inj:not([hidden])) { top: 138px; }   /* the patient's words under the injection label */
-
+/* why a missed point matters, practice button, crisis checklists */
+.why { grid-column: 1 / -1; margin-top: 4px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: var(--r-xs); background: var(--well); display: grid; gap: 4px; }
+.why p { margin: 0; overflow-wrap: anywhere; } .why-act:empty { display: none; }
+.rt-go { justify-self: start; min-height: 32px; margin-top: 4px; white-space: normal; text-align: left; }
+.pb-missed { padding: 8px 10px; border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--well); margin-top: 8px; } .pb-missed h4 { margin: 0 0 4px; } .pb-missed ul { margin: 0; padding-left: 18px; }
+.prog-due .cd b { font-weight: 650; }
+.cc-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .cc-open { white-space: normal; text-align: left; min-height: 40px; padding: 6px 10px; }
+.cc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .cc-head button { flex: none; }
+.cc-list { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.cc-list label { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: var(--r-xs); background: var(--well); cursor: pointer; }
+.cc-list input { flex: none; margin-top: 2px; } .cc-list label:has(input:checked) span { color: var(--text-2); text-decoration: line-through; }
+.cc-src { margin: 4px 0 0; overflow-wrap: anywhere; }

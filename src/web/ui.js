@@ -25,11 +25,14 @@ import { buildTimeline, keyActionTimes } from '/engine/timeline.js';
 import { makeResizable } from './resize.js';
 import { prebrief, pearls, reflect, calibrationCard, momentsList } from './debrief-ui.js';
 import { ANTS_CATEGORIES } from '/engine/debrief.js';
+import { criterionWatcher, missedOf, backTo } from '/engine/practice.js';
+import { whyOf, sourceOf } from './why.js';
+import { CARDS, cardOf, cardText, cardsOpened, NOTE as CARD_NOTE } from './crisis-cards.js';
 import { LiveConsole } from './live.js';
 import { procExtra, pacingExtra, ordersExtra, scoresTick, fluidsExtra, showEcg12, vaporizerExtra, volTick, nivExtra, signsTick } from './panels2.js';
 import { TEAM_ACTS } from '/engine/team.js';
 import { SBAR } from '/engine/debrief.js';
-import { AREAS, loadProgress, recordProgress, clearProgress, levelOf, profileOf, achievementsOf, dueOf } from './progress.js';
+import { AREAS, loadProgress, recordProgress, clearProgress, levelOf, profileOf, achievementsOf, dueOf, missedIn, missedLast } from './progress.js';
 import { pupilFinding, pupilTargets } from './pupils.js';
 import { cprBar, CQ, SCALE } from './cpr-bar.js';
 import { Speaker, auscultation } from './voice.js';
@@ -609,8 +612,9 @@ export class UI {
       el('div', { class: 'pw-bar' }, el('i', { style: `width:${(100 * lv.into / lv.need).toFixed(0)}%` })), el('span', { class: 'small muted', text: t('prog_xp', { xp: lv.xp, next: lv.need - lv.into }) })));
     const due = dueOf(list);                                                       // spaced review: what to practise again (progress.js)
     if (due.length) box.append(el('h4', { text: t('rev_title') }), el('div', { class: 'card prog-due' }, due.map(r => el('div', { class: 'crit' },
-      el('span', { class: 'cl' }, el('b', { text: this._progTitle(r) }), el('span', { class: 'small muted', text: ' · ' + (r.why === 'again' ? t('rev_again', { p: pct(r.pct) }) : t('rev_refresh', { p: pct(r.pct), d: Math.floor(r.age) })) })),
-      el('button', { class: 'ghost', onclick: () => this._openCase(r.area, r.id), text: t('rev_go') })))));
+      el('span', { class: 'cl' }, el('b', { text: this._progTitle(r) }), el('span', { class: 'small muted', text: ' · ' + (r.why === 'again' ? t('rev_again', { p: pct(r.pct) }) : r.why === 'points' ? t('rev_points', { p: pct(r.pct) }) : t('rev_refresh', { p: pct(r.pct), d: Math.floor(r.age) })) })),
+      el('button', { class: 'ghost', onclick: () => this._openCase(r.area, r.id), text: t('rev_go') }),
+      ((m) => (m.length ? el('span', { class: 'cd' }, el('b', { text: t('rev_missed') + ' ' }), m.join(' · ')) : null))(this._missedNames(r.id, missedIn(r)))))));
     box.append(el('h4', { text: t('prog_profile') }), el('div', { class: 'card prog-prof' }, AREAS.map(a => el('div', { class: 'crit' },
       el('span', { class: 'cl', text: t('area_' + a) }), el('span', { class: 'cp', text: t('prog_cases', { n: prof[a].n }) }),
       el('span', { class: 'bar' }, el('i', { class: (prof[a].mean ?? 0) >= 80 ? '' : (prof[a].mean ?? 0) >= 60 ? 'mid' : 'low', style: `width:${(prof[a].mean ?? 0).toFixed(0)}%` })),
@@ -643,6 +647,8 @@ export class UI {
     this.dom.teamBox.append(card);
     return { ok: true, pending: true };
   }
+  /** Up to three points missed last time, by name (ids that no longer exist are dropped). */
+  _missedNames(id, ids) { return ids.map(x => this._critNameById(id, x)).filter(Boolean).slice(0, 3); }
   /** Open a case or procedure from its progress entry: its section's list with that card chosen, as if tapped there. */
   _openCase(area, id) {
     const first = { inf: 'infect' }[area] || area;
@@ -814,7 +820,7 @@ export class UI {
   onSessionStart(resumed = false) {
     this.closeMenu(false); this._speedBefore = 0;
     this.echoLab?.stop(); this.bronch?.stop(); this._busy = null;                 // the last patient's echo or scope window does not stay open, nor its "under way" wait
-    this.logLines = []; this.dom.logList.replaceChildren(); this.guide = null; this._unseen = 0; this._logBadge(); this.toggleLog(false);
+    this.logLines = []; this.dom.logList.replaceChildren(); this.guide = null; this._card = null; this._cardTicks = {}; this.practiceOf = null; this._unseen = 0; this._logBadge(); this.toggleLog(false);
     this.handsOn?.end(); this._cprWarnT = null; this.lastDebrief?.remove(); this.lastDebrief = null;   // no instrument still in hand, no warning timer and no debrief from the last patient
     this.effects.reset(); this.effLines = []; this.dom.effList.replaceChildren(); this.drugClock = {}; this._labsSeen = 0;
     this.speaker?.reset(); this.bodySound?.stop(); this._talkS = null; this._saidAt = 0; if (this.dom.say) this.dom.say.hidden = true;
@@ -837,7 +843,7 @@ export class UI {
     this._teamId = Math.max(0, ...(this.sim.patient?.team?.orders || []).map(o => Number(o.id) || 0));   // after a resume the ids carry on from the log, or the next order is refused as a duplicate
     this.coach?.start(); if (this.coach && this.pendingSkill) this.coach.box.hidden = true;   // skills training: the guided panel is the help
     const sc0 = this.scenarios.find(s => s.id === this.sim.scenarioId);
-    if (sc0 && !this.pendingSkill && !resumed) { const sp = this.sim.speed; this.sim.setSpeed(0); prebrief(scenarioText(sc0), !!this.teamMode).then((r) => { this.setTeam(!!r?.team); if (this.sim.patient && !this.sim.finished && this.sim.speed === 0) this.sim.setSpeed(sp || 1); }); }   // scored case: pre-brief first, the clock waits
+    if (sc0 && !this.pendingSkill && !resumed) { const sp = this.sim.speed; this.sim.setSpeed(0); prebrief(scenarioText(sc0), !!this.teamMode, this._missedNames(sc0.id, missedLast(loadProgress(), sc0.id))).then((r) => { this.setTeam(!!r?.team); if (this.sim.patient && !this.sim.finished && this.sim.speed === 0) this.sim.setSpeed(sp || 1); }); }   // scored case: pre-brief first, the clock waits
     if (this.sim.patient?.ward) { this.wardView = new WardView(this); this.tab = 'tab_ward'; this.panelOpen = true; this.dom.card.hidden = true; this.buildTabs(); }   // infectiology cases open the ward workspace
     if (this.scenarios.find(s => s.id === this.sim.scenarioId)?.kind === 'Echo') setTimeout(() => this.echoLab?.start(), 400);   // focused echo cases open the echo window
     this.dom.pins.classList.add('learn'); clearTimeout(this._learnT); this._learnT = setTimeout(() => this.dom.pins.classList.remove('learn'), 8000);   // names of the markers show for 8 s, then only on hover
@@ -1194,11 +1200,20 @@ export class UI {
   showResult(res) { if (res.findings) this.toast(res.findings); else if (res.note) this.toast(res.note); }
 
   // ---------------------------------------------------------------- guided procedures (step-by-step démarche)
+  /** A crisis checklist opened during the case. The note in the log is all it leaves: the patient is not changed. */
+  openCard(id) { this._card = id; if (!this.sim.finished) this.sim.act({ type: 'note', text: CARD_NOTE + id }); this.buildTabs(); this.dom.panel.scrollTop = 0; }
+  panelCard(P) {
+    const c = cardOf(this._card), x = cardText(c), ticks = (this._cardTicks[c.id] ??= new Set());
+    P.append(el('div', { class: 'cc-head' }, el('b', { text: x.title }), this.btn(t('cc_back'), () => { this._card = null; this.buildTabs(); }, 'ghost small')),
+      el('ol', { class: 'cc-list' }, x.steps.map((s, i) => el('li', {}, el('label', {}, el('input', { type: 'checkbox', checked: ticks.has(i), onchange: (e) => { if (e.target.checked) ticks.add(i); else ticks.delete(i); } }), el('span', { text: s }))))),
+      el('p', { class: 'cc-src muted small', text: t('cc_note') }), ...c.refs.map(r => el('p', { class: 'cc-src muted small', text: this.sourceText(r) })));
+  }
   /** Procedure workspace: progress, the step coach, the instrument table (drag a tool onto the patient) and the step timeline. */
   panelGuide(P) {
     const g = this.guide, p = this.sim.patient;
+    if (!g && this._card) return this.panelCard(P);
     if (!g) {
-      P.append(el('p', { class: 'muted small', text: t('gd_intro') }),
+      P.append(el('h4', { text: t('gd_list') }), el('p', { class: 'muted small', text: t('gd_intro') }),
         el('div', { class: 'pw-pick' }, PROCEDURES.map(pr => {
           const tools = [...new Set(pr.steps.filter(s => s.hand).map(s => s.hand.tool))];
           const b = el('button', { class: 'pw-proc', dataset: { proc: pr.id }, onclick: () => this.startGuide(pr) });
@@ -1207,7 +1222,9 @@ export class UI {
           b.title = L(pr);
           b.append(el('span', { class: 'pw-proc-t' }, el('b', { text: nm }), el('span', { class: 'small muted', text: (sub ? sub + ' · ' : '') + t('gd_nsteps', { n: pr.steps.length }) })));
           return b;
-        })));
+        })),
+        el('h4', { text: t('cc_title') }), el('p', { class: 'muted small', text: t('cc_intro') }),
+        el('div', { class: 'cc-pick' }, CARDS.map(c => el('button', { type: 'button', class: 'cc-open', dataset: { card: c.id }, onclick: () => this.openCard(c.id), text: cardText(c).title }))));
       return;
     }
     const steps = g.proc.steps, cur = g.step, done = g.status.filter(x => x !== 'todo').length, hands = !!this.handsOn?.available;
@@ -1596,12 +1613,13 @@ export class UI {
     const sc = (out.server && out.server.score) || out.local;
     const ov = el('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('score_title') });
     const box = el('div', { class: 'box db-box' }, el('div', { class: 'phead' }, el('h2', { text: t('score_title') + (x ? ' · ' + x.title : '') }), el('button', { class: 'x', 'aria-label': t('close'), onclick: () => ov.remove(), text: '×' })));
-    const v = out.server ? (out.server.verified ? t('verified') : t('unverified')) : t('offline');
+    const v = S.practice ? t('rt_unscored') : out.server ? (out.server.verified ? t('verified') : t('unverified')) : t('offline');
     const help = helpUsed(S.patient?.log || []);
     const scen = this.scenarios.find(s => s.id === S.scenarioId);
-    recordProgress({ area: scen ? (scen.kind === 'ACLS' ? 'resus' : scen.kind === 'Echo' ? 'echo' : scen.kind === 'Infectiology' ? 'inf' : 'chal') : 'lab', id: scen ? scen.id : 'free', title: x ? x.title : t('free_play'),
-      pct: sc ? sc.pct : null, grade: sc?.grade, verified: !!out.server?.verified, spec: S.session?.spec, selfPct: self?.pct ?? null });
-    const notes = {}, rec = { scen: x, sc, out, self, notes };
+    const practice = S.practice || null, back = practice ? this.practiceOf : null;   // a moment practised again: no result is recorded
+    if (!practice) recordProgress({ area: scen ? (scen.kind === 'ACLS' ? 'resus' : scen.kind === 'Echo' ? 'echo' : scen.kind === 'Infectiology' ? 'inf' : 'chal') : 'lab', id: scen ? scen.id : 'free', title: x ? x.title : t('free_play'),
+      pct: sc ? sc.pct : null, grade: sc?.grade, verified: !!out.server?.verified, spec: S.session?.spec, selfPct: self?.pct ?? null, missed: missedOf(sc).map(i => i.id) });
+    const notes = {}, rec = { scen: x, sc, out, self, notes, S };
     // 1. reactions: the learner speaks first
     const reactions = el('div', {}, el('p', { class: 'muted', text: t('db_react_lead') }), reflect(notes, 'reactions', t('db_react_q')));
     // 2. description: what happened, in time order
@@ -1609,6 +1627,13 @@ export class UI {
     const description = el('div', {}, x ? el('p', { class: 'summary', text: x.summary }) : null, el('h4', { text: t('rec_times') }), keyBox, reflect(notes, 'description', t('db_desc_q')));
     // 3. analysis: score, self-assessment calibration, moments to discuss, criteria, replay timeline
     const analysis = el('div', {});
+    if (practice) {
+      const now = sc?.items.find(i => i.id === practice.focus);
+      analysis.append(el('div', { class: 'cal db-practice' }, el('b', { text: t('rt_title', { at: mmss(practice.from) }) }),
+        now && Number.isFinite(practice.points) ? el('p', { text: t('rt_result', { x: this.critName(now), a: practice.points.toFixed(1), b: now.points.toFixed(1), w: now.weight }) }) : null,
+        el('p', { class: 'small muted', text: t('rt_note') }),
+        back ? el('button', { class: 'ghost small', type: 'button', onclick: () => { ov.remove(); this.lastDebrief = back; document.body.append(back); }, text: t('rt_back') }) : null));
+    }
     if (out.playedOutS > 0) analysis.append(el('p', { class: 'muted', text: t('db_played_out', { at: mmss(S.playedT ?? 0), rest: mmss(out.playedOutS) }) }));
     if (sc) {
       const pct = Math.max(0, Math.min(100, sc.pct)), C = 2 * Math.PI * 54, col = pct >= 80 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)';
@@ -1619,12 +1644,15 @@ export class UI {
       analysis.append(el('div', { class: 'db-head' }, ring, el('div', { class: 'db-meta' }, el('span', { class: 'grade', text: `${t('grade')} ${sc.grade}` }), el('span', { class: 'muted', text: `${sc.total} / ${sc.max} ${t('points')}` }), el('span', { class: out.server?.verified ? 'good small' : 'muted small', text: `${t('score_server')}: ${v}` }))));
     } else analysis.append(el('p', { class: 'muted', text: `${t('score_server')}: ${v}` }));
     if (help.level) analysis.append(el('p', { class: 'db-level' }, el('span', { class: 'badge', text: t('lvl_' + help.level) }), ' ', help.level === 'intermediate' ? t('db_hints', { n: help.hints }) : help.level === 'beginner' ? t('db_coached') : t('db_nohelp')));
+    const cards = cardsOpened(S.patient?.log || []);
+    if (cards.length) analysis.append(el('p', { class: 'small muted', text: t('cc_used', { x: cards.map(c => `${cardText(cardOf(c.id)).title} (${mmss(c.t)})`).join(', ') }) }));
     const cal = calibrationCard(self, sc); if (cal) analysis.append(cal);
     const momBox = el('div', { class: 'db-moments' }, el('h4', { text: t('db_moments') }), el('p', { class: 'muted small', text: t('tl_building') }));
     analysis.append(momBox);
-    if (sc) analysis.append(el('h4', { text: t('db_criteria') }), el('div', {}, sc.items.map(i => { const f = i.weight ? i.points / i.weight : 0; return el('div', { class: 'crit' },
-      el('span', { class: 'cl', text: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label }), el('span', { class: 'cp', text: `${i.points.toFixed(1)} / ${i.weight}` }),
-      el('span', { class: 'bar' }, el('i', { class: f >= 0.8 ? '' : f >= 0.4 ? 'mid' : 'low', style: `width:${(f * 100).toFixed(0)}%` })), el('span', { class: 'cd', text: detailText(i.detail) })); })));
+    const missed = missedOf(sc), slots = new Map();                    // slots: where each missed point's practice button goes once the replay has found its moment
+    if (sc) analysis.append(el('h4', { text: t('db_criteria') }), missed.length ? el('p', { class: 'muted small', text: t('why_note') }) : null, el('div', {}, sc.items.map(i => { const f = i.weight ? i.points / i.weight : 0; return el('div', { class: 'crit' },
+      el('span', { class: 'cl', text: this.critName(i) }), el('span', { class: 'cp', text: `${i.points.toFixed(1)} / ${i.weight}` }),
+      el('span', { class: 'bar' }, el('i', { class: f >= 0.8 ? '' : f >= 0.4 ? 'mid' : 'low', style: `width:${(f * 100).toFixed(0)}%` })), el('span', { class: 'cd', text: detailText(i.detail) }), missed.includes(i) ? this._whyBox(i, slots) : null); })));
     // replay timeline: rebuilt from the event log by the engine itself, so the curves are exactly what happened
     const tlBox = el('div', { class: 'db-tl' }, el('h4', { text: t('tl_title') }), el('p', { class: 'muted small', text: t('tl_building') }));
     analysis.append(tlBox);
@@ -1634,21 +1662,36 @@ export class UI {
       el('div', { class: 'db-actions' },
         el('button', { class: 'ghost', onclick: () => this.printRecord(rec), text: '🖨 ' + t('rec_print') }),
         el('button', { class: 'ghost', onclick: () => this.exportRecord(rec), text: t('rec_export') }),
-        this.sim.session?.id && rec.out.server ? el('button', { class: 'ghost', title: t('rec_proof_t'), onclick: () => this.saveProof(), text: t('rec_proof') }) : null,
+        S.session?.id && rec.out.server ? el('button', { class: 'ghost', title: t('rec_proof_t'), onclick: () => this.saveProof(S.session.id), text: t('rec_proof') }) : null,
         el('button', { class: 'primary', onclick: () => ov.remove(), text: t('close') })));
     const P = pearls({ reactions, description, analysis, summary });
     box.append(P.root);
+    const retryBtn = (from, focus = {}) => el('button', { class: 'ghost small rt-go', type: 'button', onclick: () => this.onRetry?.(S, from, focus), text: '↺ ' + (from > 0 ? t('rt_from', { at: mmss(from) }) : t('rt_start')) });
     setTimeout(() => {
       const p = S.patient, ss = S.session; if (!p || !ss) return;
-      try { rec.tl = buildTimeline({ spec: ss.spec, seed: ss.seed, scenario: S.scenarioId, log: p.log, until: p.t }, SCENARIOS, 5); }
+      const scn = SCENARIOS[S.scenarioId], w = scn?.score ? criterionWatcher(scn.score(), scn.kind) : null, end = S.playedT ?? p.t;
+      try { rec.tl = buildTimeline({ spec: ss.spec, seed: ss.seed, scenario: S.scenarioId, log: p.log, until: p.t }, SCENARIOS, 5, w && ((q) => w.sample(q))); }
       catch (e) { tlBox.lastChild.textContent = String(e.message || e); return; }
       const mark = this.drawTimeline(tlBox, rec.tl), k = keyActionTimes(rec.tl.events);
       keyBox.replaceChildren(el('table', { class: 'rec-crit' }, ...Object.entries(k).map(([n, s]) => el('tr', {}, el('td', { text: t('rec_k_' + n) }), el('td', { text: s == null ? '—' : mmss(s) })))));
-      momBox.lastChild.replaceWith(momentsList(rec.tl, k, (ev) => this.describe(ev), (s) => { P.show('analysis'); mark(s); }));
+      momBox.lastChild.replaceWith(momentsList(rec.tl, k, (ev) => this.describe(ev), (s) => { P.show('analysis'); mark(s); }, S.scenarioId ? (s) => retryBtn(backTo(s, end)) : null));
+      if (w) for (const [i, slot] of slots) slot.append(retryBtn(w.backTo(i.id, end), { focus: i.id, points: i.points }));
     }, 30);
     this.lastDebrief?.remove(); this.lastDebrief = ov;        // Finish & score opens it again, with what was typed in it (a stray click on the backdrop does not close it)
     ov.append(box); document.body.append(ov);
   }
+  /** A criterion's name in the current language. */
+  critName(i) { return getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label; }
+  _critNameById(scenarioId, id) { const c = SCENARIOS[scenarioId]?.score?.().find(x => x.id === id); return c ? this.critName(c) : null; }
+  /** Where a rule comes from, in words. */
+  sourceText(ref) { const s = sourceOf(REFERENCES, ref); return s.kind === 'own' ? t('why_own') : s.cite ? t('why_' + s.kind, { c: s.cite }) : t('why_general'); }
+  /** Under a missed point: why it matters, its source, and room for the practice button. */
+  _whyBox(i, slots) {
+    const why = whyOf(i.id), slot = el('div', { class: 'why-act' }); slots.set(i, slot);
+    return el('div', { class: 'why' }, why ? el('p', { text: why }) : null, el('p', { class: 'small muted', text: this.sourceText(i.ref) }), slot);
+  }
+  /** A log note in words the learner can read. */
+  noteText(s) { const c = s.startsWith(CARD_NOTE) && cardOf(s.slice(CARD_NOTE.length)); return c ? `${t('cc_title')}: ${cardText(c).title}` : s; }
   /** Debrief timeline: true HR/MAP, SpO2, EtCO2/RR lanes with every learner action marked; hover reads the values. */
   drawTimeline(box, tl) {
     const W = 920, H = 260, PADL = 44, PADR = 10, T = tl.end || 1, X = (s) => PADL + (s / T) * (W - PADL - PADR);
@@ -1688,17 +1731,17 @@ export class UI {
   }
   /** Competency record of the finished session (learner pseudonym, case, body, verified score, criteria, key action times). */
   _recordData(rec) {
-    const ss = this.sim.session, p = this.sim.patient, sc = rec.sc, k = rec.tl ? keyActionTimes(rec.tl.events) : null;
-    return { app: 'Tidal Bedside Lab', learner: this._learner || '', case: rec.scen?.title || t('free_play'), scenarioId: this.sim.scenarioId, date: new Date().toISOString(),
-      patient: ss?.spec, durationS: p ? Math.round(this.sim.playedT ?? p.t) : null, score: sc ? { pct: Math.round(sc.pct), grade: sc.grade, points: sc.total, max: sc.max } : null,
+    const S = rec.S, ss = S.session, p = S.patient, sc = rec.sc, k = rec.tl ? keyActionTimes(rec.tl.events) : null;
+    return { app: 'Tidal Bedside Lab', learner: this._learner || '', case: rec.scen?.title || t('free_play'), scenarioId: S.scenarioId, date: new Date().toISOString(),
+      patient: ss?.spec, durationS: p ? Math.round(S.playedT ?? p.t) : null, score: sc ? { pct: Math.round(sc.pct), grade: sc.grade, points: sc.total, max: sc.max } : null,
       verified: !!rec.out.server?.verified, sessionRef: ss?.id ? ss.id.slice(0, 8) : null,   // a reference only: the full id is the session's write key, never printed or exported
       criteria: sc ? sc.items.map(i => ({ label: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label, points: +i.points.toFixed(1), weight: i.weight, detail: i.detail })) : [],
       keyActionsS: k, selfAssessment: rec.self || null, reflection: rec.notes || {} };
   }
   /** The verifiable record of this case, as the server issues it (the body, the seed, every event and the server's
    *  verdict, signed when the server has a key). It keeps the score checkable if this server later loses the session. */
-  saveProof() {
-    const id = this.sim.session?.id; if (!id) return;
+  saveProof(id) {
+    if (!id) return;
     const a = el('a', { href: `/api/sessions/${id}/record`, download: '' });   // the server names the file (content-disposition)
     document.body.append(a); a.click(); a.remove();
   }

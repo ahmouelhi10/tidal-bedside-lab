@@ -917,3 +917,27 @@ Object.assign(FR, {
 });
 Object.assign(EN, { prog_none: 'not started yet' });
 Object.assign(FR, { prog_none: 'pas encore commencé' });
+// the debrief that teaches (why.js, practice.js), spaced review of missed points, crisis checklists
+Object.assign(EN, {
+  why_note: 'Under each point you missed: why it matters and where the rule comes from. Teaching text, not yet reviewed by a clinician.',
+  why_read: 'Source: {c}.', why_second: 'Source: {c} (read through a secondary source).', why_unread: 'Source: {c} (not checked at the source yet).',
+  why_own: 'This target is set by the simulator for teaching. It does not come from a guideline.', why_general: 'General teaching, not checked against a source yet.',
+  rt_from: 'Practise again from {at}', rt_start: 'Practise again from the start', rt_started: 'You are back at {at}, paused. Press Space or play when you are ready. This try is not counted.',
+  rt_failed: 'This moment could not be rebuilt.', rt_unscored: 'practice, not submitted', rt_title: 'Practice from {at}', rt_note: 'Practice only: it is not sent to the server and does not change your result.',
+  rt_result: '{x}: {a} before, {b} now, out of {w}.', rt_back: 'Back to the full debrief',
+  rev_points: '{p}, with points still to fix', rev_missed: 'Missed last time:',
+  gd_list: 'Procedures', cc_title: 'Crisis checklists', cc_intro: 'Open one as a team would. It does not change the score; the debrief shows which you opened.',
+  cc_back: 'All checklists', cc_note: 'Teaching aid, not yet reviewed by a clinician. Follow your local protocol in real care.', cc_used: 'Checklists opened: {x}.',
+});
+Object.assign(FR, {
+  why_note: 'Sous chaque point manqué : pourquoi il compte et d’où vient la règle. Texte pédagogique, pas encore relu par un clinicien.',
+  why_read: 'Source : {c}.', why_second: 'Source : {c} (lue par une source secondaire).', why_unread: 'Source : {c} (pas encore vérifiée à la source).',
+  why_own: 'Cet objectif est fixé par le simulateur pour l’enseignement. Il ne vient pas d’une recommandation.', why_general: 'Enseignement général, pas encore vérifié dans une source.',
+  rt_from: 'Rejouer à partir de {at}', rt_start: 'Rejouer depuis le début', rt_started: 'Vous revoilà à {at}, en pause. Appuyez sur Espace ou lecture quand vous êtes prêt. Cet essai ne compte pas.',
+  rt_failed: 'Ce moment n’a pas pu être reconstruit.', rt_unscored: 'entraînement, non envoyé', rt_title: 'Entraînement à partir de {at}', rt_note: 'Entraînement seulement : rien n’est envoyé au serveur et votre résultat ne change pas.',
+  rt_result: '{x} : {a} avant, {b} maintenant, sur {w}.', rt_back: 'Revenir au débriefing complet',
+  rev_points: '{p}, avec des points à corriger', rev_missed: 'Manqué la dernière fois :',
+  gd_list: 'Gestes', cc_title: 'Listes de crise', cc_intro: 'Ouvrez-en une comme le ferait une équipe. Elle ne change pas le score ; le débriefing montre celles ouvertes.',
+  cc_back: 'Toutes les listes', cc_note: 'Aide pédagogique, pas encore relue par un clinicien. En soins réels, suivez votre protocole local.', cc_used: 'Listes ouvertes : {x}.',
+});
+CRITERION_FR.txa = 'Acide tranexamique 1 g IV dans les 3 h (tôt de préférence)';

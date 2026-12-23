@@ -1,0 +1,106 @@
+// Crisis checklists the learner can open during a case (EN, FR), as a team does with the cards on the resuscitation trolley.
+// The learner chooses the card, so the list never gives the diagnosis away. Opening one is logged as a note
+// ("checklist: <id>"): it changes nothing in the patient, earns nothing, and the debrief and the research export show it.
+// Each card names its references. Some doses are standard teaching that the registry's reading notes do not contain: they are
+// listed for the clinician in docs/CLINICAL_REVIEW.md, section 3, "Teaching text". Nothing here has been signed off.
+import { getLang } from './i18n.js';
+
+const c = (id, refs, title, ...steps) => Object.freeze({ id, refs, title, steps });
+export const CARDS = Object.freeze([
+  c('arrest', ['aha2025_part7', 'aha2025_part9'], ['Cardiac arrest', 'Arrêt cardiaque'],
+    ['Start compressions: 100-120/min, 5-6 cm deep, few pauses', 'Commencer les compressions : 100-120/min, 5-6 cm, peu de pauses'],
+    ['Pads on, look at the rhythm', 'Poser les électrodes, regarder le rythme'],
+    ['VF or pulseless VT: shock, then CPR again at once for 2 min', 'FV ou TV sans pouls : choc, puis reprendre la RCP aussitôt pour 2 min'],
+    ['Other rhythm: epinephrine 1 mg as soon as possible', 'Autre rythme : adrénaline 1 mg dès que possible'],
+    ['Repeat epinephrine 1 mg every 3-5 min (in VF, start once shocks have failed)', 'Répéter l’adrénaline 1 mg toutes les 3-5 min (en FV, commencer après l’échec des chocs)'],
+    ['Oxygen, ventilation, CO2 curve', 'Oxygène, ventilation, courbe de CO2'],
+    ['Look for a cause you can treat: hypoxia, blood loss, potassium, tension pneumothorax, tamponade, clot, toxin, cold', 'Chercher une cause à traiter : hypoxie, hémorragie, potassium, pneumothorax compressif, tamponnade, caillot, toxique, froid']),
+  c('rosc', ['aha2025_part11'], ['After the pulse returns', 'Après le retour du pouls'],
+    ['SpO2 90-98 %: turn the oxygen down', 'SpO2 90-98 % : baisser l’oxygène'],
+    ['PaCO2 35-45 mmHg: do not over-ventilate', 'PaCO2 35-45 mmHg : ne pas hyperventiler'],
+    ['MAP 65 mmHg or more', 'PAM à 65 mmHg ou plus'],
+    ['12-lead ECG', 'ECG 12 dérivations'],
+    ['Temperature control', 'Contrôle de la température'],
+    ['Glucose', 'Glycémie']),
+  c('anaphylaxis', ['rcuk2021_anaph'], ['Anaphylaxis', 'Anaphylaxie'],
+    ['Stop the likely trigger, call for help', 'Arrêter le déclencheur probable, appeler à l’aide'],
+    ['Adrenaline 0.5 mg IM (under anaesthesia: IV boluses of 50 mcg)', 'Adrénaline 0,5 mg IM (sous anesthésie : bolus IV de 50 µg)'],
+    ['100 % oxygen, legs raised', 'Oxygène 100 %, jambes surélevées'],
+    ['Fast IV fluid', 'Remplissage IV rapide'],
+    ['No better after 5 min: repeat the adrenaline', 'Pas mieux après 5 min : répéter l’adrénaline'],
+    ['Still no better: adrenaline infusion', 'Toujours pas mieux : adrénaline en perfusion']),
+  c('desat', ['design'], ['Ventilated patient desaturating (DOPE)', 'Patient ventilé qui désature (DOPE)'],
+    ['FiO2 100 %', 'FiO2 100 %'],
+    ['Displacement: CO2 curve, tube depth, both sides moving?', 'Déplacement : courbe de CO2, profondeur de la sonde, deux côtés qui bougent ?'],
+    ['Obstruction: secretions, kink, bite', 'Obstruction : sécrétions, coudure, morsure'],
+    ['Pneumothorax: percuss, listen, scan', 'Pneumothorax : percuter, ausculter, échographie'],
+    ['Equipment: ventilate by hand, check the circuit', 'Équipement : ventiler à la main, vérifier le circuit']),
+  c('cico', ['das2015'], ['Cannot intubate, cannot oxygenate', 'Intubation et oxygénation impossibles'],
+    ['Stop after 3 attempts at laryngoscopy', 'S’arrêter après 3 laryngoscopies'],
+    ['Try a supraglottic airway, then the best mask', 'Essayer un dispositif supraglottique, puis le masque au mieux'],
+    ['Say it aloud and call for help', 'L’annoncer à voix haute et appeler à l’aide'],
+    ['Extend the neck, find the cricothyroid membrane', 'Étendre le cou, trouver la membrane cricothyroïdienne'],
+    ['Scalpel, bougie, 6.0 cuffed tube', 'Bistouri, bougie, sonde à ballonnet de 6,0'],
+    ['Nothing to feel: 8-10 cm vertical cut in the midline first', 'Rien à palper : d’abord une incision verticale médiane de 8-10 cm'],
+    ['Confirm with the CO2 curve', 'Confirmer avec la courbe de CO2']),
+  c('tension', ['ahmad2025', 'atls'], ['Tension pneumothorax', 'Pneumothorax compressif'],
+    ['Oxygen, call for help', 'Oxygène, appeler à l’aide'],
+    ['Find the side: breath sounds, percussion, lung sliding', 'Trouver le côté : murmure, percussion, glissement pleural'],
+    ['Decompress now, with a long catheter: do not wait for an X-ray', 'Décomprimer tout de suite, avec un long cathéter : ne pas attendre la radio'],
+    ['Examine again: is it better?', 'Réexaminer : est-ce mieux ?'],
+    ['Chest drain', 'Drain thoracique']),
+  c('bleeding', ['atls', 'crash2_2010'], ['Major bleeding (trauma)', 'Hémorragie grave (trauma)'],
+    ['Stop the bleeding: direct pressure, tourniquet', 'Arrêter le saignement : compression, garrot'],
+    ['Two large IV lines', 'Deux grosses voies veineuses'],
+    ['Tranexamic acid 1 g within 3 h, the earlier the better', 'Acide tranexamique 1 g avant 3 h, le plus tôt possible'],
+    ['Blood products rather than litres of crystalloid', 'Produits sanguins plutôt que des litres de cristalloïdes'],
+    ['Keep the patient warm', 'Garder le patient au chaud'],
+    ['Check the calcium after several units', 'Vérifier le calcium après plusieurs culots']),
+  c('brady', ['erc2025'], ['Slow heart with shock, syncope, ischaemia or heart failure', 'Cœur lent avec choc, syncope, ischémie ou insuffisance cardiaque'],
+    ['Monitor, 12-lead, IV line, pads on', 'Scope, ECG 12 dérivations, voie veineuse, électrodes'],
+    ['Atropine 500 mcg IV, repeat up to 3 mg', 'Atropine 500 µg IV, à répéter jusqu’à 3 mg'],
+    ['No answer, or block below the AV node: pacing, or isoprenaline / adrenaline infusion', 'Pas de réponse, ou bloc sous le nœud AV : stimulation, ou isoprénaline / adrénaline en perfusion'],
+    ['Pacing: raise the current until each spike gives a pulse', 'Stimulation : augmenter le courant jusqu’à un pouls après chaque spicule'],
+    ['Analgesia or sedation while pacing', 'Analgésie ou sédation pendant la stimulation']),
+  c('tachy', ['erc2025', 'appelboam2015'], ['Fast regular narrow rhythm', 'Tachycardie régulière à QRS fins'],
+    ['Shock, syncope, ischaemia or heart failure: synchronised cardioversion', 'Choc, syncope, ischémie ou insuffisance cardiaque : cardioversion synchronisée'],
+    ['Stable: 12-lead', 'Stable : ECG 12 dérivations'],
+    ['Strain for 15 s, then flat with the legs raised (modified Valsalva)', 'Effort de 15 s, puis à plat jambes levées (Valsalva modifié)'],
+    ['Adenosine 6 mg fast with a flush, then 12 mg, then 18 mg', 'Adénosine 6 mg en bolus rapide avec rinçage, puis 12 mg, puis 18 mg']),
+  c('hyperk', ['renal_hyperk2023'], ['High potassium', 'Hyperkaliémie'],
+    ['12-lead ECG and monitor', 'ECG 12 dérivations et scope'],
+    ['ECG changed: calcium chloride 10 % 10 mL or gluconate 10 % 30 mL IV', 'ECG modifié : chlorure de calcium 10 % 10 mL ou gluconate 10 % 30 mL IV'],
+    ['Insulin 10 U with glucose 25 g', 'Insuline 10 U avec glucose 25 g'],
+    ['Nebulised salbutamol 10-20 mg', 'Salbutamol nébulisé 10-20 mg'],
+    ['Measure potassium and glucose again', 'Redoser le potassium et la glycémie'],
+    ['Remove the potassium, stop the cause', 'Éliminer le potassium, arrêter la cause']),
+  c('seizure', ['glauser2016'], ['Seizure lasting 5 minutes', 'Crise convulsive de 5 minutes'],
+    ['Oxygen, protect the airway, check the glucose', 'Oxygène, protéger les voies aériennes, glycémie'],
+    ['Midazolam 10 mg IM or lorazepam 4 mg IV', 'Midazolam 10 mg IM ou lorazépam 4 mg IV'],
+    ['Still going: repeat once', 'Persiste : répéter une fois'],
+    ['By 20 min: levetiracetam 60 mg/kg (max 4.5 g)', 'À 20 min : lévétiracétam 60 mg/kg (max 4,5 g)'],
+    ['By 40 min: anaesthesia and a tube', 'À 40 min : anesthésie et intubation']),
+  c('last', ['neal2018'], ['Local anaesthetic toxicity', 'Toxicité des anesthésiques locaux'],
+    ['Stop injecting, call for help', 'Arrêter l’injection, appeler à l’aide'],
+    ['100 % oxygen, support the breathing', 'Oxygène 100 %, assister la respiration'],
+    ['Lipid emulsion 20 %: 1.5 mL/kg, then 0.25 mL/kg/min', 'Émulsion lipidique 20 % : 1,5 mL/kg, puis 0,25 mL/kg/min'],
+    ['Treat the seizure with a benzodiazepine', 'Traiter la crise par une benzodiazépine'],
+    ['Arrest: small doses of adrenaline (under 1 mcg/kg), no vasopressin, long CPR', 'Arrêt : petites doses d’adrénaline (moins de 1 µg/kg), pas de vasopressine, RCP prolongée']),
+  c('mh', ['hopkins2021'], ['Malignant hyperthermia', 'Hyperthermie maligne'],
+    ['Turn the vaporiser off, call for help', 'Fermer l’évaporateur, appeler à l’aide'],
+    ['100 % oxygen, raise the ventilation', 'Oxygène 100 %, augmenter la ventilation'],
+    ['Keep the patient asleep with propofol', 'Garder le patient endormi au propofol'],
+    ['Dantrolene 2.5 mg/kg, repeat until it settles (up to 10 mg/kg)', 'Dantrolène 2,5 mg/kg, à répéter jusqu’à résolution (jusqu’à 10 mg/kg)'],
+    ['Cool actively', 'Refroidir activement'],
+    ['Check potassium and blood gas', 'Contrôler le potassium et les gaz du sang']),
+]);
+const i = () => (getLang() === 'fr' ? 1 : 0);
+export const cardOf = (id) => CARDS.find(x => x.id === id) || null;
+export const cardText = (card) => ({ title: card.title[i()], steps: card.steps.map(s => s[i()]) });
+export const NOTE = 'checklist: ';
+/** The checklists opened in a finished case, in time order, each once: [{ id, t }]. */
+export function cardsOpened(log) {
+  const out = [];
+  for (const e of log) if (e.type === 'note' && typeof e.text === 'string' && e.text.startsWith(NOTE)) { const id = e.text.slice(NOTE.length); if (cardOf(id) && !out.some(x => x.id === id)) out.push({ id, t: e.t }); }
+  return out;
+}

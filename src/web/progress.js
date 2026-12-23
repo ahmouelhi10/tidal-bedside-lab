@@ -11,7 +11,7 @@ export function loadProgress() {
 function save(list) {
   try { localStorage.setItem(KEY, JSON.stringify(list.slice(-MAX))); return true; } catch { return false; }
 }
-/** rec: { area, id, title, pct (0-100 or null), grade?, verified?, spec? } */
+/** rec: { area, id, title, pct (0-100 or null), grade?, verified?, spec?, missed? (criterion ids, most points lost first) } */
 export function recordProgress(rec) {
   const list = loadProgress();
   list.push({ at: new Date().toISOString(), ...rec, pct: Number.isFinite(rec.pct) ? Math.round(rec.pct * 10) / 10 : null });
@@ -56,8 +56,11 @@ const bmiBand = (b) => (b < 18.5 ? 'u' : b < 25 ? 'n' : b < 30 ? 'o' : b < 40 ? 
 /** Spaced review: the cases and procedures to practise again, from this browser's history. Distributed practice and
  *  repetition help skills (Cook et al., Med Teach 2013: effect sizes about 0.66-0.68), and resuscitation guidance favours
  *  short, spaced refreshers (AHA 2020, ERC 2025). Rule: the latest attempt of each case counts. Under 80 %: again from the
- *  next day ('again'). 80 % or more: a refresher after 30 days ('refresh'). Free play is never due. Weakest first, at most n. */
+ *  next day ('again'). 80 % or more: a refresher after 30 days ('refresh'), or after a week if points were still missed
+ *  ('points'). Free play is never due. Weakest first, at most n. */
 export const REVIEW = { pass: 80, againAfterDays: 1, refreshAfterDays: 30 };
+export const POINTS_AFTER_DAYS = 7;
+const ORDER = ['again', 'points', 'refresh'];
 export function dueOf(list, now = Date.now(), n = 3) {
   const last = new Map();
   for (const r of list) if (r && r.area !== 'lab' && r.id && Number.isFinite(r.pct)) last.set(r.area + ':' + r.id, r);   // the list is in time order
@@ -66,6 +69,11 @@ export function dueOf(list, now = Date.now(), n = 3) {
     const age = (now - Date.parse(r.at)) / day; if (!Number.isFinite(age)) continue;
     if (r.pct < REVIEW.pass && age >= REVIEW.againAfterDays) out.push({ ...r, why: 'again', age });
     else if (r.pct >= REVIEW.pass && age >= REVIEW.refreshAfterDays) out.push({ ...r, why: 'refresh', age });
+    else if (r.pct >= REVIEW.pass && age >= POINTS_AFTER_DAYS && missedIn(r).length) out.push({ ...r, why: 'points', age });
   }
-  return out.sort((a, b) => (a.why === b.why ? (a.why === 'again' ? a.pct - b.pct : b.age - a.age) : a.why === 'again' ? -1 : 1)).slice(0, n);
+  return out.sort((a, b) => (a.why === b.why ? (a.why === 'again' ? a.pct - b.pct : b.age - a.age) : ORDER.indexOf(a.why) - ORDER.indexOf(b.why))).slice(0, n);
 }
+
+/** The points missed in one entry (older entries have none), and at the last finished attempt of a case. */
+export const missedIn = (r) => (Array.isArray(r?.missed) ? r.missed.filter(x => typeof x === 'string') : []);
+export function missedLast(list, id) { return missedIn(list.filter(r => r && r.id === id && Number.isFinite(r.pct)).pop()); }

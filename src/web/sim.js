@@ -2,6 +2,7 @@
 import { Patient, DT, replay } from '/engine/patient.js';
 import { SCENARIOS, scoreSession } from '/engine/scenarios.js';
 import { bodyProblem } from '/engine/anthropometrics.js';
+import { logBefore } from '/engine/practice.js';
 import { sendWithRetry, WAKING } from './retry.js';
 import { packCase, saveCase, loadCase, clearCase } from './resume.js';
 const store = () => { try { return window.sessionStorage; } catch { return null; } };
@@ -40,7 +41,7 @@ export class Sim extends EventTarget {
       } catch { this.online = false; }
     }
     if (seed === undefined) { seed = (crypto.getRandomValues(new Uint32Array(1))[0] % 2147483646) + 1; bodySpec = { ...base, ...spec }; }
-    this.scenarioId = scenarioId; this.session = { id: sessionId, seed, spec: bodySpec }; this.learner = learner;
+    this.scenarioId = scenarioId; this.session = { id: sessionId, seed, spec: bodySpec }; this.learner = learner; this.practice = null;
     this.patient = new Patient(bodySpec, { seed, scenario: scenarioId ? SCENARIOS[scenarioId] : null });
     this._reset(); this.save();
     this.emit('started', { scenarioId });
@@ -61,10 +62,18 @@ export class Sim extends EventTarget {
   forgetSaved() { const st = store(); if (st) clearCase(st); }
   /** Rebuilds a saved case by replaying its log to the time it had reached: the same patient, hash and server session as before the reload. */
   restore(c) {
-    this.scenarioId = c.scenarioId; this.session = { id: c.id, seed: c.seed, spec: c.spec }; this.learner = c.learner; this.meta = c.meta;
+    this.scenarioId = c.scenarioId; this.session = { id: c.id, seed: c.seed, spec: c.spec }; this.learner = c.learner; this.meta = c.meta; this.practice = c.meta?.practice ?? null;
     this.patient = replay({ spec: c.spec, seed: c.seed, scenario: c.scenarioId, log: c.log, until: c.t }, SCENARIOS);
     this._reset(); this.speed = 0; this._seenEvents = this.patient.arrest.events.length; this.lastNoteIdx = this.patient.notes.length;   // what happened before the reload is not announced again
     this.emit('started', { scenarioId: c.scenarioId, resumed: true });
+    return this.patient;
+  }
+
+  /** Practise a moment again: the finished case S rebuilt up to `from` seconds, then the learner takes over. It has no server
+   *  session, so it is never submitted, verified or recorded as a result; the case it comes from is not touched. */
+  retry(S, from, meta = {}) {
+    this.restore({ id: null, seed: S.session.seed, spec: S.session.spec, scenarioId: S.scenarioId, log: logBefore(S.patient.log, from), t: from, learner: '', meta });
+    this.save();
     return this.patient;
   }
 
