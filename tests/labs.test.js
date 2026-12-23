@@ -58,7 +58,8 @@ test('ordering tests never changes the trajectory, and malformed orders are reje
   const a = mk(), b = mk();
   a.dispatch({ type: 'lab.order', kind: 'abg' }); a.dispatch({ type: 'lab.order', kind: 'cbc' });
   a.run(300); b.run(300);
-  assert.equal(a.stateHash(), b.stateHash());
+  assert.equal(a.physHash(), b.physHash(), 'the physiology is untouched');
+  assert.notEqual(a.stateHash(), b.stateHash(), 'but the verification hash counts the samples, so a log cannot gain them later');
   assert.equal(mk().dispatch({ type: 'lab.order', kind: 'potassium' }).ok, false);
 });
 

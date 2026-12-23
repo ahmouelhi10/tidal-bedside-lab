@@ -2,7 +2,7 @@
 import { Patient, DT, replay } from '/engine/patient.js';
 import { SCENARIOS, scoreSession } from '/engine/scenarios.js';
 import { bodyProblem } from '/engine/anthropometrics.js';
-import { sendWithRetry } from './retry.js';
+import { sendWithRetry, WAKING } from './retry.js';
 import { packCase, saveCase, loadCase, clearCase } from './resume.js';
 const store = () => { try { return window.sessionStorage; } catch { return null; } };
 
@@ -33,7 +33,9 @@ export class Sim extends EventTarget {
     if (bad) throw Object.assign(new Error(`body outside the tested range (${bad})`), { bodyField: bad });
     if (this.online) {
       try {
-        const r = await fetch('/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scenario: scenarioId, spec, learner }) });
+        // a host that was asleep answers 502 for a second or two: two short tries before the case falls back to an unverified local one
+        const r = await sendWithRetry(() => fetch('/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scenario: scenarioId, spec, learner }) }),
+          { delays: [1, 3], statuses: WAKING, retryOnError: true });
         if (r.ok) { const s = await r.json(); seed = s.seed; bodySpec = s.spec; sessionId = s.id; }
       } catch { this.online = false; }
     }

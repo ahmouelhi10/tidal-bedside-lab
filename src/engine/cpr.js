@@ -149,12 +149,12 @@ export class ArrestState {
     if (this.key === 'PEA' || this.key === 'ASYSTOLE') {
       if (this.blocking().length === 0 && this.cppGoodS > 30) {
         // spontaneous-ROSC hazard per minute: higher when an identified reversible cause has been treated (design, calibrated to CARES/GWTG non-shockable ROSC ~25-60%)
-        const causeTreated = Object.keys(this.causes).length > 0;
+        const causeTreated = Object.values(this.causes).some(v => v === false);   // fixCause sets a treated cause to false; an untreated one is still true (audit run 5)
         let lam = (this.key === 'PEA' ? (causeTreated ? 0.07 : 0.03) : (causeTreated ? 0.02 : 0.008)) / 60 * (0.3 + 0.7 * this.readiness);   // per second
         if (ctx.epi > 0.5) lam *= 1.6;                                                       // REF aha2025_part9 (epinephrine increases ROSC; modest)
         if (r.chance(1 - Math.exp(-lam * dt))) return 'ROSC';
       }
-      if (this.key === 'ASYSTOLE' && this.tArrest > 1500) this.events.push({ t: ctx.t, type: 'termination_futility' });
+      if (this.key === 'ASYSTOLE' && this.tArrest > 1500 && !this.futilityT) { this.futilityT = ctx.t; this.events.push({ t: ctx.t, type: 'termination_futility' }); }
     }
     return null;
   }

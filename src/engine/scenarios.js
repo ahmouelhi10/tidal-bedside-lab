@@ -105,7 +105,7 @@ export const criteria = {
     return { frac: items.filter(i => i[0]).length / items.length, detail: items.map(i => (i[0] ? '+ ' : '- ') + i[1]).join('; ') };
   }),
   ecgEarly: (s = 600) => C('ecg_10min', '12-lead ECG within 10 min of contact', 12, 'acc_aha_acs', p => {
-    const t = orderT(p, 'ecg12'); return t === null ? { frac: 0, detail: 'not obtained' } : { frac: lerpScore(t, s * 0.5, s * 1.5), detail: `at ${t.toFixed(0)} s` };
+    const t = orderT(p, 'ecg12'); return t === null ? { frac: 0, detail: 'not obtained' } : { frac: lerpScore(t, s, s * 2), detail: `at ${t.toFixed(0)} s` };
   }),
   aspirin: () => C('aspirin', 'Aspirin 162-325 mg given', 6, 'acc_aha_acs', p => {
     const o = p.orders.find(x => x.what === 'aspirin'); return o ? { frac: o.mg >= 162 && o.mg <= 325 ? 1 : 0.5, detail: `${o.mg ?? '?'} mg` } : { frac: 0, detail: 'not given' };
@@ -113,14 +113,18 @@ export const criteria = {
   noRoutineOxygen: () => C('no_routine_o2', 'Oxygen only if SpO2 < 90%', 4, 'acc_aha_acs', p => {
     const t0 = arrestT0(p) ?? Infinity;                // after ROSC oxygen is titrated to 90-98% and is expected
     const o = ev(p, 'o2.mask', e => e.fio2 > 0.21 && e.t < t0); if (!o.length) return { frac: 1, detail: 'no oxygen given' };
-    return { frac: o[0].spo2Before != null && o[0].spo2Before < 90 ? 1 : 0.2, detail: 'oxygen given with SpO2 >= 90%' };
+    const low = o[0].spo2Before != null && o[0].spo2Before < 90;
+    return { frac: low ? 1 : 0.2, detail: low ? `oxygen started at SpO2 ${o[0].spo2Before}%` : 'oxygen given with SpO2 >= 90%' };
   }),
-  nitroSafe: () => C('nitro_safe', 'Nitroglycerin only with adequate blood pressure (SBP >= 100)', 4, 'acc_aha_acs', p => {
-    const n = drugsGiven(p, 'nitroglycerin'); if (!n.length) return { frac: 1, detail: 'none given' };
-    return { frac: p.circ.sbp >= 90 || p.arrest.arrested ? 1 : 0, detail: 'given' };
+  nitroSafe: () => C('nitro_safe', 'Nitroglycerin only with an adequate blood pressure at the time (SBP >= 100; never below 90)', 4, 'acc_aha_acs', p => {
+    const n = acts(p).filter(e => (e.type === 'drug.bolus' || e.type === 'drug.infusion') && e.drug === 'nitroglycerin');
+    if (!n.length) return { frac: 1, detail: 'none given' };
+    const worst = n.reduce((m, e) => (e.sbpBefore == null ? m : Math.min(m, e.sbpBefore)), Infinity);   // sbpBefore: the pressure when it was given (patient.js)
+    if (!Number.isFinite(worst)) return { frac: p.circ.sbp >= 100 || p.arrest.arrested ? 1 : 0.5, detail: 'given (pressure at the time not recorded)' };
+    return { frac: worst >= 100 ? 1 : worst >= 90 ? 0.5 : 0, detail: `lowest SBP when given ${Math.round(worst)}` };
   }),
   cathLab: () => C('cath_lab', 'Cath-lab activation for STEMI', 8, 'acc_aha_acs', p => (orderT(p, 'cath_lab') !== null ? { frac: 1, detail: `at ${orderT(p, 'cath_lab').toFixed(0)} s` } : { frac: 0, detail: 'not activated' })),
-  survival: (label = 'Patient alive and stable at end', { requireIntubated = false } = {}) => C('outcome', label, 10, 'design', p => requireIntubated && !p.airway.intubated ? { frac: 0, detail: 'airway not secured' } : ({ frac: p.arrest.arrested ? 0 : (p.circ.mapArt >= 65 && p.resp.sao2 >= 0.9 ? 1 : 0.4), detail: p.arrest.arrested ? 'still in arrest' : `MAP ${p.circ.mapArt.toFixed(0)}, SpO2 ${(p.resp.sao2 * 100).toFixed(0)}%` })),
+  survival: (label = 'Patient alive and stable at end', { requireIntubated = false, spo2Floor = 0.9 } = {}) => C('outcome', label, 10, 'design', p => requireIntubated && !p.airway.intubated ? { frac: 0, detail: 'airway not secured' } : ({ frac: p.arrest.arrested ? 0 : (p.circ.mapArt >= 65 && p.resp.sao2 >= spo2Floor ? 1 : 0.4), detail: p.arrest.arrested ? 'still in arrest' : `MAP ${p.circ.mapArt.toFixed(0)}, SpO2 ${(p.resp.sao2 * 100).toFixed(0)}%` })),
   // anaesthesia / RSI
   preoxygenation: () => C('preox', 'Pre-oxygenation: FiO2 ~1.0 until end-tidal O2 >= 0.90, head-up 25-30 deg', 14, 'weingart2012', p => {
     const m = ev(p, 'o2.mask', e => e.fio2 >= 0.9); const up = p.headUp;
@@ -158,7 +162,7 @@ export const criteria = {
   ivAccess: () => C('iv_access', 'IV access established early', 6, 'atls', p => { const e = first(ev(p, 'iv.access')); return e ? { frac: lerpScore(e.t, 60, 240), detail: `at ${e.t.toFixed(0)} s` } : { frac: 0, detail: 'no IV' }; }),
   hemorrhageResus: () => C('resus_target', 'Blood loss limited (peak <= 15-40% of volume, graded) and perfusion restored at end (shock index < 1.0, Hb >= 7 g/dL)', 14, 'atls', p => {
     const peak = p.peakLost ?? p.vol.fractionLost, si = p.circ.hr / Math.max(1, p.circ.sbp);
-    const lossScore = lerpScore(peak, 0.15, 0.40), perf = (si < 1.0 ? 0.5 : si < 1.2 ? 0.25 : 0) + (p.vol.hb >= 7 ? 0.5 : 0);
+    const lossScore = lerpScore(peak, 0.15, 0.40), perf = p.arrest.arrested ? 0 : (si < 1.0 ? 0.5 : si < 1.2 ? 0.25 : 0) + (p.vol.hb >= 7 ? 0.5 : 0);   // in arrest HR is 0, which read as a perfect shock index (audit run 5)
     return { frac: 0.6 * lossScore + 0.4 * perf, detail: `peak loss ${(peak * 100).toFixed(0)}%, shock index ${si.toFixed(2)}, Hb ${p.vol.hb.toFixed(1)}` };
   }),
   // opioid
@@ -184,7 +188,7 @@ export const criteria = {
     if (!a.length) return tubeFirst ? null : { frac: 0, detail: 'no needle attempt' };
     // a decompression with no side, site or length (the legacy ideal path) shows no technique: it earns nothing here
     if (a[0].legacy) return { frac: 0, detail: 'side, site and needle length not chosen' };
-    const f = a[0]; let frac = f.relieved ? 1 : f.wrongSide ? 0 : f.reached ? 0.3 : 0.3;
+    const f = a[0]; let frac = f.relieved ? 1 : f.wrongSide ? 0 : f.reached ? 0.4 : 0.2;
     if (f.risk) frac *= 0.5;
     const extra = a.length - 1; if (extra > 0) frac *= Math.max(0.5, 1 - 0.2 * extra);
     return { frac, detail: `${a.length} attempt(s); first: ${f.side} ${f.site} ${f.needleMm} mm -> ${f.relieved ? 'released air' : f.reached ? 'pleura reached, no air' : 'too short'}${f.risk ? ', cardiac risk' : ''}` };
@@ -202,7 +206,7 @@ export const criteria = {
   }),
   limitAttempts: () => C('limit_attempts', 'Limit laryngoscopy attempts (max 3 incl. one by the most experienced), then move on', 8, 'das2015', p => {
     if (!p.airway.intubated) return { frac: 0, detail: 'airway never secured' };
-    const n = p.attempts || 0; return { frac: n <= 2 ? 1 : n === 3 ? 0.6 : 0.2, detail: `${n} laryngoscopy attempt(s)` };
+    const n = p.attempts || 0; return { frac: n <= 3 ? 1 : n === 4 ? 0.6 : 0.2, detail: `${n} laryngoscopy attempt(s)` };
   }),
   fonaTiming: () => C('fona_timing', 'Front-of-neck access started within 60 s of the SpO2 falling below 90% (zero after 4 min)', 20, 'das2015', p => {
     const s = p.fonaStartT;
@@ -294,7 +298,7 @@ const hardStopAt = (t) => ({ t, run: p => { p.ended = true; } });
 
 export const SCENARIOS = {
   stemi_vf: {
-    id: 'stemi_vf', title: 'Chest pain -> STEMI -> ventricular fibrillation', difficulty: 'intermediate', durationS: 1500, kind: 'ACLS',
+    id: 'stemi_vf', title: 'Chest pain → STEMI → ventricular fibrillation', difficulty: 'intermediate', durationS: 1500, kind: 'ACLS',
     summary: 'A 58-year-old man with 40 min of crushing chest pain. Anterior STEMI. Recognise it, treat per ACS guideline, and be ready: he will fibrillate.',
     spec: { sex: 'M', age: 58, heightCm: 178, weightKg: 92, lvFunction: 0.82, causes: [] },
     startMonitored: false, orderResult: (what) => what === 'ecg12' ? { rhythm: 'NSR', findings: 'ST elevation V1-V5, reciprocal inferior depression: anterior STEMI', stemi: true } : what === 'troponin' ? { pending: true, note: 'high-sensitivity troponin pending (design)' } : null,
@@ -343,8 +347,14 @@ export const SCENARIOS = {
     init(p) { p.flags.ecgLeads = true; p.flags.spo2Probe = true; },
     timeline: [{ t: 0, run: p => { p.vol.setBleed(110); p.notes.push({ t: p.t, text: 'active haemorrhage 110 mL/min' }); } }],
     track(p) { p.minMap = Math.min(p.minMap ?? 999, p.circ.mapArt); p.peakLost = Math.max(p.peakLost ?? 0, p.vol.fractionLost); },
-    score: () => [criteria.ivAccess(), criteria.hemorrhageControl(300), criteria.bloodNotCrystalloid(), criteria.warm(), criteria.hemorrhageResus(), criteria.survival()],
-    learning: ['Direct pressure / tourniquet first; haemorrhage control precedes fluids.', 'Early blood products; limit crystalloid; avoid hypothermia (lethal triad).'],
+    score: () => [criteria.ivAccess(), criteria.hemorrhageControl(300), criteria.bloodNotCrystalloid(), criteria.warm(), criteria.hemorrhageResus(),
+      C('txa', 'Tranexamic acid 1 g within 3 h of injury (the earlier the better)', 10, 'crash2_2010', p => {
+        const d = drugsGiven(p, 'tranexamicAcid')[0];
+        if (!d) return { frac: 0, detail: 'not given' };
+        return { frac: (d.amount >= 900 ? 1 : 0.5) * lerpScore(d.t, 600, 3 * 3600), detail: `${d.amount} mg at ${Math.round(d.t / 60)} min` };
+      }),
+      criteria.survival()],
+    learning: ['Direct pressure / tourniquet first; haemorrhage control precedes fluids.', 'Early blood products; limit crystalloid; avoid hypothermia (lethal triad).', 'Tranexamic acid 1 g as early as possible (then 1 g over 8 h): it lowers death from bleeding, and the benefit falls away after 3 h. Watch the ionised calcium: it falls with every unit of citrated blood.'],
   },
 };
 
@@ -604,7 +614,7 @@ SCENARIOS.inf_esbl = {
   spec: { sex: 'F', age: 78, heightCm: 158, weightKg: 52, causes: [] },
   ward: {
     source: 'urine', bacteraemic: true, ttpH: 9, b0: 1.05, s0: 0.9, sbp0: 122, creat0: 130, mrsaRisk: false, mdrRisk: true, oral: false,
-    targeted: ['ertapenem', 'meropenem', 'piptazo'],
+    targeted: ['ertapenem', 'meropenem'],   // not piptazo: in ESBL bacteraemia it was not non-inferior to meropenem (REF idsa_amr2026)
     duration: { lo: 6.5, hi: 8, zeroAfter: 6 }, renalUs: 'us_catheter',
     isolate: { name: 'Escherichia coli (ESBL producer)', group: 'Enterobacterales', mic: { ampicillin: 64, amoxicillin_po: 64, amoxiclav_iv: 16, amoxiclav_po: 16, piptazo: 4, cefuroxime_iv: 32, cefazolin: 32, cefotaxime: 16, ceftriaxone: 16, ceftazidime: 8, cefepime: 8, ertapenem: 0.03, meropenem: 0.03, ciprofloxacin: 4, levofloxacin: 8, gentamicin: 1, amikacin: 4, tmpsmx: 8 } },
   },
@@ -658,11 +668,19 @@ const ventilatedStart = (p, { rate = 12 } = {}) => {
   p.nibp = { sbp: 118, dbp: 70, t: 0, valid: true };
 };
 const firstDrugAfter = (p, keys, t0) => p.drugs.log.find(d => keys.includes(d.key) && d.t >= t0) || null;
-const timedCrit = (id, label, w, ref, keys, t0Of, full, zero) => C(id, label, w, ref, p => {
+const timedCrit = (id, label, w, ref, keys, t0Of, full, zero, dose = null) => C(id, label, w, ref, p => {
   const t0 = t0Of(p); if (t0 == null) return null;
   const d = firstDrugAfter(p, keys, t0); if (!d) return { frac: 0, detail: 'not given' };
-  return { frac: lerpScore(d.t - t0, full, zero), detail: `${d.key} ${Math.round(d.t - t0)} s after onset` };
+  const q = dose ? dose(d, p) : { frac: 1, note: '' };                 // the dose and the route are scored, not only the time (audit run 5)
+  return { frac: lerpScore(d.t - t0, full, zero) * q.frac, detail: `${d.key} ${d.amount} ${Math.round(d.t - t0)} s after onset${q.note}` };
 });
+/** Adrenaline in anaphylaxis: 0.5 mg IM, or small IV boluses titrated. 1 mg IV is the classic fatal error (REF rcuk2021_anaph). */
+const adrenalineDose = (d) => {
+  const route = d.route || 'iv';
+  if (route === 'im') return d.amount >= 300 && d.amount <= 600 ? { frac: 1, note: ', 0.5 mg IM' } : { frac: 0.4, note: `, ${d.amount} mcg IM (0.5 mg is the dose)` };
+  if (d.amount <= 100) return { frac: 1, note: `, ${d.amount} mcg IV titrated` };
+  return { frac: 0.2, note: `, ${d.amount} mcg IV in one bolus (titrate 20-50 mcg, or give 0.5 mg IM)` };
+};
 
 SCENARIOS.anaphylaxis = {
   id: 'anaphylaxis', title: 'Anaphylaxis at induction', difficulty: 'intermediate', durationS: 1200, kind: 'Anaesthesia',
@@ -673,7 +691,7 @@ SCENARIOS.anaphylaxis = {
   timeline: [{ t: 60, run: p => { p.crises.trigger('anaphylaxis', p.t); p.anaOnset = p.t; } }],
   track(p) { if (p.anaOnset != null) p.minMap = Math.min(p.minMap ?? 200, p.circ.mapArt); },
   score: () => [
-    timedCrit('ana_adrenaline', 'Adrenaline (IM 0.5 mg or IV titrated 50 mcg) within 5 min of onset', 30, 'rcuk2021_anaph', ['epinephrine'], p => p.anaOnset, 120, 300),
+    timedCrit('ana_adrenaline', 'Adrenaline within 2 min of onset, at the right dose and route (IM 0.5 mg, or IV boluses of 20-50 mcg)', 30, 'rcuk2021_anaph', ['epinephrine'], p => p.anaOnset, 120, 300, adrenalineDose),
     C('ana_fluids', 'Fluid challenge >= 1 L', 15, 'rcuk2021_anaph', p => { const v = p.vol.totalCrystalloid; return { frac: Math.min(1, v / 1.0), detail: `${(v * 1000).toFixed(0)} mL crystalloid` }; }),
     C('ana_map', 'Lowest MAP after onset (65 full marks, 40 none)', 15, 'design', p => ({ frac: lerpScore(65 - (p.minMap ?? 100), 0, 25), detail: `nadir ${(p.minMap ?? 100).toFixed(0)} mmHg` })),
     criteria.survival('Alive with MAP >= 65 at the end'),
@@ -699,7 +717,8 @@ SCENARIOS.mh_crisis = {
       if (!d || tot < 2.5 * p.body.weightKg) return { frac: d ? 0.3 : 0, detail: `${tot.toFixed(0)} mg in total` };
       return { frac: lerpScore(d.t - t0, 600, 1200), detail: `${tot.toFixed(0)} mg, first ${Math.round(d.t - t0)} s after EtCO2 > 55` };
     }),
-    C('mh_trigger_off', 'Vaporiser off within 5 min of EtCO2 > 55 (hypnosis kept with propofol)', 10, 'hopkins2021', p => { const t0 = p.mhRecognisedT; if (t0 == null) return null; const e = acts(p).find(x => x.type === 'vaporizer.set' && x.percent === 0 && x.t >= t0); return { frac: e ? lerpScore(e.t - t0, 300, 900) : 0, detail: e ? `${Math.round(e.t - t0)} s` : 'sevoflurane left on' }; }),
+    C('mh_trigger_off', 'Vaporiser off as soon as malignant hyperthermia is suspected (hypnosis kept with propofol)', 10, 'hopkins2021', p => { const t0 = p.mhRecognisedT; if (t0 == null) return null; const e = acts(p).find(x => x.type === 'vaporizer.set' && x.percent === 0); if (!e) return { frac: 0, detail: 'sevoflurane left on' };
+      return { frac: e.t <= t0 ? 1 : lerpScore(e.t - t0, 300, 900), detail: e.t <= t0 ? `${Math.round(t0 - e.t)} s before EtCO2 passed 55` : `${Math.round(e.t - t0)} s after` }; }),   // spotting the rising EtCO2 early and turning it off then is the best answer, not a zero
     C('mh_cool', 'Active cooling started', 10, 'hopkins2021', p => ({ frac: acts(p).some(e => e.type === 'thermal.device' && e.target != null && e.target < 37) ? 1 : 0, detail: '' })),
     C('mh_vent', 'Minute ventilation increased (rate x1.5 or more)', 10, 'hopkins2021', p => ({ frac: p.vent.rate >= 18 ? 1 : 0, detail: `rate ${p.vent.rate}/min` })),
     C('mh_temp', 'Peak core temperature (38.5 full marks, 40 none)', 15, 'design', p => ({ frac: lerpScore((p.maxTemp ?? 37) - 38.5, 0, 1.5), detail: `peak ${(p.maxTemp ?? 37).toFixed(1)} C` })),
@@ -717,7 +736,8 @@ SCENARIOS.last_block = {
   timeline: [{ t: 20, run: p => { p.drugs.bolus('bupivacaine', 110, p.t); p.lastT0 = p.t; } }],
   track(p) { if (p.lastSignT == null && (p.crises.seizure || p.arrest.arrested || p.crises.laCv > 0.6)) p.lastSignT = p.t; },
   score: () => [
-    timedCrit('last_lipid', 'Lipid emulsion 20 % (1.5 mL/kg) within 3 min of the first sign', 35, 'neal2018', ['lipid'], p => p.lastSignT, 60, 300),
+    timedCrit('last_lipid', 'Lipid emulsion 20 %, 1.5 mL/kg, within 1 min of the first sign', 35, 'neal2018', ['lipid'], p => p.lastSignT, 60, 300,
+      (d, p) => { const perKg = d.amount / p.body.weightKg; return perKg >= 1.2 ? { frac: 1, note: ` (${perKg.toFixed(1)} mL/kg)` } : { frac: 0.4, note: ` (only ${perKg.toFixed(1)} mL/kg, the bolus is 1.5 mL/kg)` }; }),
     C('last_airway', 'Oxygen / airway support', 15, 'neal2018', p => ({ frac: acts(p).some(e => ['o2.mask', 'airway.set', 'airway.intubate', 'vent.set'].includes(e.type)) ? 1 : 0, detail: '' })),
     C('last_no_vaso', 'No vasopressin (avoid in LAST)', 10, 'neal2018', p => ({ frac: drugsGiven(p, 'vasopressin').length ? 0 : 1, detail: '' })),
     criteria.survival(),
@@ -733,10 +753,13 @@ SCENARIOS.heart_block = {
   startMonitored: true,
   init(p) { p.flags.ecgLeads = p.flags.spo2Probe = p.flags.nibp = true; p.nibp = { sbp: 78, dbp: 42, t: 0, valid: true }; },
   timeline: [],
-  track(p) { if (p.pacedT == null && p.crises.captured) p.pacedT = p.t; },
+  track(p) {
+    if (p.pacedT == null && p.crises.captured) p.pacedT = p.t;
+    if (p.supportT == null && (p.crises.captured || (p.circ.hr >= 50 && acts(p).some(e => e.type === 'drug.infusion' && ['isoprenaline', 'epinephrine', 'dopamine'].includes(e.drug) && e.rate > 0)))) p.supportT = p.t;   // pacing with capture, or a chronotropic infusion that works (REF erc2025)
+  },
   score: () => [
     C('hb_pads', 'Pads on within 2 min', 10, 'erc2025', p => { const e = acts(p).find(x => x.type === 'defib.pads'); return { frac: e ? lerpScore(e.t, 120, 360) : 0, detail: e ? `${Math.round(e.t)} s` : 'no pads' }; }),
-    C('hb_capture', 'Paced with capture within 8 min', 35, 'erc2025', p => ({ frac: p.pacedT == null ? 0 : lerpScore(p.pacedT, 480, 900), detail: p.pacedT == null ? 'no capture' : `capture at ${Math.round(p.pacedT)} s` })),
+    C('hb_capture', 'Pacing with capture, or a chronotropic infusion that lifts the rate, within 8 min', 35, 'erc2025', p => ({ frac: p.supportT == null ? 0 : lerpScore(p.supportT, 480, 900), detail: p.supportT == null ? 'neither pacing nor an infusion' : `${p.pacedT != null && p.pacedT <= p.supportT ? 'capture' : 'rate supported'} at ${Math.round(p.supportT)} s` })),
     C('hb_analgesia', 'Analgesia or sedation for pacing', 10, 'erc2025', p => ({ frac: ['morphine', 'fentanyl', 'midazolam', 'ketamine'].some(k => drugsGiven(p, k).length) ? 1 : 0, detail: '' })),
     criteria.survival(),
   ],
@@ -760,6 +783,8 @@ SCENARIOS.torsades = {
     if (p.arrest.key === 'TORSADES') p.lastTdpT = p.t;
   },
   score: () => [
+    criteria.firstCompression(30),                                     // pulseless polymorphic VT is a shockable arrest: compressions and a shock, as well as the magnesium (REF aha2025_part9)
+    criteria.firstShock(120),
     C('tdp_mg', 'Magnesium sulfate 2 g IV within 5 min of the first run', 35, 'drew2010', p => {
       const t0 = p.tdpT0; if (t0 == null) return null;
       const doses = drugsGiven(p, 'magnesium'), tot = doses.reduce((s, d) => s + d.amount, 0);
@@ -859,16 +884,16 @@ SCENARIOS.copd_exacerbation = {
   preRunS: 2400,
   init(p) { p.flags.spo2Probe = p.flags.ecgLeads = p.flags.nibp = true; p.crises.asthma = 0.75; },
   timeline: [],
-  track(p) { if (p.flags.spo2Probe) { p.highO2S = (p.highO2S ?? 0) + (p.o2 && p.resp.spo2 > 96 ? p.dt : 0); p.inTargetS = (p.inTargetS ?? 0) + (p.t > 900 && p.resp.spo2 >= 88 && p.resp.spo2 <= 94 ? p.dt : 0); } },
+  track(p) { if (p.flags.spo2Probe) { p.highO2S = (p.highO2S ?? 0) + (p.o2 && p.resp.spo2 > 96 ? p.dt : 0); p.inTargetS = (p.inTargetS ?? 0) + (p.t > 900 && p.resp.spo2 >= 88 && p.resp.spo2 <= 93 ? p.dt : 0); } },
   score: () => [
-    C('copd_target', 'SpO2 kept at 88-92 % after the first 15 min (titrated oxygen)', 15, 'beasley2017_o2', p => ({ frac: Math.min(1, (p.inTargetS ?? 0) / Math.max(1, p.t - 900) / 0.7), detail: `${Math.round(100 * (p.inTargetS ?? 0) / Math.max(1, p.t - 900))} % of the time in 88-94 %` })),
+    C('copd_target', 'SpO2 kept at 88-92 % after the first 15 min (titrated oxygen)', 15, 'beasley2017_o2', p => ({ frac: Math.min(1, (p.inTargetS ?? 0) / Math.max(1, p.t - 900) / 0.7), detail: `${Math.round(100 * (p.inTargetS ?? 0) / Math.max(1, p.t - 900))} % of the time in the 88-92 % band` })),
     C('copd_no_high_o2', 'No high-concentration oxygen (SpO2 > 96 % on oxygen < 10 min)', 15, 'beasley2017_o2', p => ({ frac: lerpScore((p.highO2S ?? 0) / 60, 10, 30), detail: `${Math.round((p.highO2S ?? 0) / 60)} min above 96 %` })),
     C('copd_bronchodilator', 'Nebulised salbutamol within 10 min', 10, 'gold2024', p => { const d = drugsGiven(p, 'salbutamol')[0]; return { frac: d ? lerpScore(d.t, 600, 1800) : 0, detail: d ? `${Math.round(d.t / 60)} min` : 'none' }; }),
     C('copd_steroid', 'Systemic corticosteroid given', 5, 'gold2024', p => ({ frac: drugsGiven(p, 'hydrocortisone').length || drugsGiven(p, 'prednisolone').length ? 1 : 0, detail: '' })),
     C('copd_gas', 'Blood gas within 15 min', 10, 'davidson2016_niv', p => { const e = acts(p).find(x => x.type === 'lab.order' && x.kind === 'abg'); return { frac: e ? lerpScore(e.t, 900, 2400) : 0, detail: e ? `${Math.round(e.t / 60)} min` : 'none' }; }),
     C('copd_niv', 'Bilevel NIV started within 60 min for a persistent respiratory acidosis', 20, 'davidson2016_niv', p => { const e = acts(p).find(x => x.type === 'niv.set' && x.mode === 'bipap'); return { frac: e ? lerpScore(e.t, 3600, 5400) : 0, detail: e ? `BiPAP ${e.ipap}/${e.epap} at ${Math.round(e.t / 60)} min` : 'no NIV' }; }),
     C('copd_ph', 'pH >= 7.30 at the end', 15, 'davidson2016_niv', p => ({ frac: lerpScore(7.30 - p.resp.pH, 0, 0.08), detail: `pH ${p.resp.pH.toFixed(2)}` })),
-    criteria.survival(),
+    criteria.survival('Alive and stable at the end (SpO2 target band 88-92 %)', { spo2Floor: 0.88 }),
   ],
   learning: ['In COPD at risk of CO2 retention, aim for SpO2 88-92 % with a 24-28 % Venturi mask: high-concentration oxygen raises the PaCO2 (less hypoxic vasoconstriction, Haldane effect, less hypoxic drive).', 'Treat the obstruction: nebulised salbutamol (with ipratropium), prednisolone 30-40 mg, antibiotics if the sputum is purulent.', 'Check a blood gas early. If pH < 7.35 and PaCO2 > 6.5 kPa (49 mmHg) persist after medical treatment, start bilevel NIV (IPAP 15 rising to 20+, EPAP 4-5) and recheck the gas within 1-2 h.'],
 };
@@ -930,7 +955,12 @@ SCENARIOS.hyperkalaemia = {
       return { frac: lerpScore(ins.t, 1200, 2400) * (glu ? 1 : 0.3), detail: `insulin at ${Math.round(ins.t / 60)} min${glu ? '' : ', without glucose'}` };
     }),
     C('hk_salbutamol', 'Nebulised salbutamol 10-20 mg', 10, 'renal_hyperk2023', p => { const d = drugsGiven(p, 'salbutamol').reduce((s, x) => s + x.amount, 0); return { frac: Math.min(1, d / 10), detail: `${d} mg` }; }),
-    C('hk_recheck', 'Potassium rechecked', 10, 'renal_hyperk2023', p => { const n = acts(p).filter(e => e.type === 'lab.order' && ['abg', 'chem'].includes(e.kind)).length; return { frac: n >= 1 ? 1 : 0, detail: `${n} samples` }; }),
+    C('hk_recheck', 'Potassium rechecked within an hour of the treatment (and the glucose watched)', 10, 'renal_hyperk2023', p => {
+      const tx = acts(p).find(e => e.type === 'procedure.treat_hyperkalemia' || (e.type === 'drug.bolus' && ['insulin', 'salbutamol'].includes(e.drug)));
+      if (!tx) return { frac: 0, detail: 'no treatment to recheck after' };
+      const after = acts(p).filter(e => e.type === 'lab.order' && ['abg', 'chem', 'cbg'].includes(e.kind) && e.t > tx.t);
+      return { frac: after.length ? lerpScore(after[0].t - tx.t, 3600, 7200) : 0, detail: after.length ? `${Math.round((after[0].t - tx.t) / 60)} min after the treatment` : 'not rechecked after the treatment' };
+    }),
     C('hk_no_hypo', 'No hypoglycaemia (glucose >= 4 throughout)', 10, 'renal_hyperk2023', p => ({ frac: (p.minGlu ?? 5) >= 4 ? 1 : (p.minGlu ?? 5) >= 3 ? 0.4 : 0, detail: `lowest glucose ${(p.minGlu ?? 5).toFixed(1)}` })),
     criteria.survival('No cardiac arrest; alive and stable at the end'),
   ],

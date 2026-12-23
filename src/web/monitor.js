@@ -89,6 +89,8 @@ export class Monitor {
     this.beats = []; this.compBeats = []; this.lastRT = -9; this.breathPhase = 0; this.lastComp = -1; this.shock = 0;
     this.pxPerSec = 90; this.sound = null; this.flash = 0; this.lastBeepR = -1; this.alarmT = 0; this.nibpAt = null;
     this.onBeat = null;
+    // a canvas shadow under every trace, redrawn each frame, is what a phone struggles with: the glow is for mice and big screens
+    this.glow = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
   }
   setSound(s) { this.sound = s; }
   shockFlash() { this.shock = 0.18; }
@@ -164,9 +166,9 @@ export class Monitor {
         };
         if (x1 >= x0) strip(x1); else { strip(x1); strip(0); }
         ctx.strokeStyle = row.on ? row.color : COL.off; ctx.lineWidth = (row.on ? 2.2 : 1.4) * d; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        if (row.on) { ctx.shadowColor = row.color; ctx.shadowBlur = 6 * d; }
+        if (row.on && this.glow) { ctx.shadowColor = row.color; ctx.shadowBlur = 6 * d; }
         if (y0 !== null && x1 >= x0) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, yy); ctx.stroke(); }
-        ctx.shadowBlur = 0;
+        if (this.glow) ctx.shadowBlur = 0;
         this.trace.x[i] = x1; this.trace.y[i] = (x1 >= x0) ? yy : null;
       }
     }
@@ -186,7 +188,7 @@ export class Monitor {
       ctx.font = `600 ${10.5 * d}px ${UI}`;
       if (!row.probe) { ctx.fillStyle = COL.text2; ctx.fillText(tr('mon_off'), 8 * d, y + 21 * d); }
       else if (i === 0 && key) { const lab = m.rhythm || key; ctx.fillStyle = lab === 'NSR' ? '#c9d6e2' : '#ff8b95'; ctx.fillText(lab.replace(/_/g, ' '), 8 * d, y + 21 * d); }   // sinus rhythm named by its rate (rhythmLabelKey)
-      else if (i === 3 && capRR === 0) { ctx.fillStyle = '#ffb35c'; ctx.fillText('APNEA', 8 * d, y + 21 * d); }
+      else if (i === 3 && capRR === 0) { ctx.fillStyle = '#ffb35c'; ctx.fillText(tr('mon_apnea'), 8 * d, y + 21 * d); }
     }
     ctx.fillStyle = COL.line; ctx.fillRect(trW, 0, 1, H);
     this._numerics(ctx, trW, numW, H, d, m, p, rows);

@@ -3,16 +3,8 @@
 import { t, getLang } from './i18n.js';
 import { ABX, ABX_KEYS, antibiogram, doseFor, fluidVolumeMl, cockcroftGault, EUCAST_VERSION } from '/engine/infection.js';
 import { bmiOf } from '/engine/anthropometrics.js';
+import { el } from './dom.js';
 
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'dataset') Object.assign(e.dataset, v); else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
-  return e;
-}
 const ADMIT_HOUR = 8;                                  // admission at 08:00 on day 1 (presentation only)
 export const wardClock = (h) => { const a = h + ADMIT_HOUR; return t('wd_clock', { d: Math.floor(a / 24) + 1, hh: String(a % 24).padStart(2, '0') }); };
 export const abxName = (k) => t('abx_' + k);

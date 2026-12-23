@@ -22,9 +22,11 @@ export function runScript(p, script, endT) {
  */
 export function aclsTeam(p, { endT = 1200, reaction = 10, depth = 5.5, rate = 110, delayShockS = 0, noCpr = false, airway = true, epiGapS = 240, rotate = true } = {}) {
   let started = false, tStart = null, lastCycle = 0, lastEpi = -1e9, airwayDone = false, roscCare = false, shocksThisArrest = 0, lastShockAt = -1e9;
+  let ventAt = null;
   while (p.t < endT) {
     p.tick(10);                                                    // 1 s decision step
     const a = p.arrest;
+    if (ventAt !== null && p.t >= ventAt) { ventAt = null; p.dispatch({ type: 'vent.set', settings: { mode: 'ctrl', rate: 10, vt: 6 * (p.body.pbw ?? 70) * 1.0, fio2: 1.0, peep: 5, seal: 0.95 } }); }
     if (a.arrested && !started) {
       if (a.arrestStarts && p.t >= a.arrestStarts[0] + reaction) {
         started = true; tStart = p.t; lastCycle = p.t;
@@ -53,7 +55,7 @@ export function aclsTeam(p, { endT = 1200, reaction = 10, depth = 5.5, rate = 11
       if (airway && !airwayDone && sinceStart >= 90) {
         airwayDone = true;
         const r = p.dispatch({ type: 'airway.intubate' });
-        p.pendingEvents.push({ at: p.t + (r.willTakeS || 30) + 1, run: q => { q.dispatch({ type: 'vent.set', settings: { mode: 'ctrl', rate: 10, vt: 6 * (q.body.pbw ?? 70) * 1.0, fio2: 1.0, peep: 5, seal: 0.95 } }); } });
+        ventAt = p.t + (r.willTakeS || 30) + 1;                 // the bot waits for the tube, then sets the ventilator from its own loop: a closure pushed into p.pendingEvents cannot be rebuilt by a replay, which made the verification hash differ now and then
         if (!r.ok) airwayDone = false;
       }
     }

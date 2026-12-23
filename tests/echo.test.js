@@ -93,7 +93,8 @@ test('echo events: validated, logged, change nothing in the physiology, and repl
   for (const bad of [{ type: 'echo.view', view: 'apical2', quality: 1 }, { type: 'echo.view', view: 'plax', quality: 2 }, { type: 'echo.measure', what: 'tapse', value: 'x' },
     { type: 'echo.measure', what: 'gls', value: 3 }, { type: 'echo.report', lv: 'great' }, { type: 'echo.report', mood: 'ok' }]) assert.equal(a.dispatch(bad).ok, false, JSON.stringify(bad));
   a.run(60); b.run(60);
-  assert.equal(a.stateHash(), b.stateHash(), 'looking does not change the patient');
+  assert.equal(a.physHash(), b.physHash(), 'looking does not change the patient');
+  assert.notEqual(a.stateHash(), b.stateHash(), 'the verification hash still counts the views, measurements and report');
   assert.equal(a.echo.measures[0].truth, echoState(mk({}, 9)).tapse);
   const r = replay({ spec: a.spec, seed: 9, scenario: null, log: a.log, until: a.t }, SCENARIOS);
   assert.equal(r.stateHash(), a.stateHash()); assert.equal(r.echo.views.length, 1);

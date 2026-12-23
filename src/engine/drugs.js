@@ -255,7 +255,7 @@ export class DrugSystem {
     // --- naloxone-shifted opioid exposure
     const nal = this.pk.naloxone ? this.pk.naloxone.ce : 0;
     const opShift = 1 / (1 + nal / DRUGS.naloxone.kn);
-    let I = 0, analg = 0, opioidMax = 0, slopeRes = 1, hypoxRes = 1, shift = 0;
+    let I = 0, analg = 0, slopeRes = 1, hypoxRes = 1, shift = 0;
     let svr = 1, inot = 1, ven = 0, baro = 1, baroHr = 1, chrono = 1, hrAdd = 0, avSlow = 0, escape = 0;
     // --- hypnotics: additive potency with opioid synergy on propofol (up to -40% C50 at ~3 ng/mL fentanyl-equivalent; REF sahinovic2018)
     const opCe = (this.ce('remifentanil') + this.ce('fentanyl')) * opShift;
@@ -278,7 +278,7 @@ export class DrugSystem {
         const ceEff = c * opShift, d50 = d.c50 ?? 2, dg = d.gamma ?? 2;
         analg += (1 - analg) * PD(ceEff, d50, dg);
         const v = d.ventEmax * PD(ceEff, d.ventC50, d.ventGamma);
-        slopeRes *= 1 - v; shift += 8 * v; hypoxRes *= 1 - 0.95 * v;      // massive opioid exposure abolishes the hypoxic drive as well (REF design) opioidMax = Math.max(opioidMax, v);
+        slopeRes *= 1 - v; shift += 8 * v; hypoxRes *= 1 - 0.95 * v;      // massive opioid exposure abolishes the hypoxic drive as well (REF design)
         const hh = PD(this.hemo[k] * opShift, d50, 1.5);
         chrono *= 1 - d.brady * hh; svr *= 1 - d.svrDrop * hh; baro *= 1 - 0.1 * hh;
       } else if (d.kind === 'pressor') {
@@ -325,7 +325,6 @@ export class DrugSystem {
     o.dep = { slope: clamp(slopeRes, 0.001, 1), shift, hypoxic: clamp(hypoxRes, 0.02, 1) };
     o.hyp = H; o.loc = H > 0.30; o.bis = 92 - (92 - 5.3) * H;
     o.analgesia = analg; o.nmb = nmb; o.paralyzed = nmb > 0.92;
-    o.fasciculation = false;
     return o;
   }
   snapshot() { const s = {}; for (const [k, m] of Object.entries(this.pk)) s[k] = { cp: m.c1, ce: m.ce, a: m.a.slice() }; return s; }

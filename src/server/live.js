@@ -144,8 +144,14 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
       if (rec.status !== 'open') { fail(res, 409, 'session already submitted'); return true; }
       if (!ch) {
         if (byId.size >= LIVE_LIMITS.maxChannels) { fail(res, 503, 'too many live cases'); return true; }
-        let mine = 0; for (const c of byId.values()) if (c.ip === ip) mine++;
-        if (mine >= LIVE_LIMITS.maxChannelsPerAddress) { fail(res, 429, 'too many live cases from this address'); return true; }
+        let mine = []; for (const c of byId.values()) if (c.ip === ip) mine.push(c);
+        if (mine.length >= LIVE_LIMITS.maxChannelsPerAddress) {
+          // a class leaves cases unfinished, and their channels hold the address's places for two hours: the oldest one
+          // nobody is connected to makes room, so a learner is never refused a live code because of their own old cases (audit run 5)
+          const idle = mine.filter(c => !c.learners.size && !c.watchers.size).sort((a2, b2) => a2.seen - b2.seen)[0];
+          if (!idle) { fail(res, 429, 'too many live cases from this address'); return true; }
+          byId.delete(idle.id); byCode.delete(idle.code);
+        }
         let code; do code = newCode(); while (byCode.has(code));
         ch = { id, code, ip, seq: 0, state: null, lastState: 0, lastCmd: 0, learners: new Set(), watchers: new Set(), watcherTokens: new Set(), seen: Date.now() };
         byId.set(id, ch); byCode.set(code, ch);

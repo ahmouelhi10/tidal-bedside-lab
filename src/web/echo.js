@@ -5,17 +5,8 @@
 import { t } from './i18n.js';
 import { echoState, ECHO_VIEWS, ECHO_REPORT } from '/engine/echo.js';
 import { makeResizable } from './resize.js';
+import { el } from './dom.js';
 
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === false || v == null) continue;
-    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k === 'dataset') Object.assign(e.dataset, v);
-    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  return e;
-}
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const ease = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -463,6 +454,8 @@ export class EchoLab {
     this._tab('proto'); this._steps(); this._measList(); this._calText();
     this._key = (e) => {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (document.querySelector('.modal')) return;                             // a dialog on top (pre-brief, debrief) owns the keyboard
+      if (e.key === 'Enter' && e.target.closest?.('button')) return;             // Enter on a button presses that button
       const k = e.key, map = { q: () => rotBy(-15), Q: () => rotBy(-15), e: () => rotBy(15), E: () => rotBy(15), ArrowUp: () => this._nudge(0.01, 0), ArrowDown: () => this._nudge(-0.01, 0), ArrowLeft: () => this._nudge(0, 0.01), ArrowRight: () => this._nudge(0, -0.01),
         w: () => { tilt.value = String(Math.min(80, this.tilt + 5)); this.tilt = Number(tilt.value); }, s: () => { tilt.value = String(Math.max(0, this.tilt - 5)); this.tilt = Number(tilt.value); }, f: () => this._freeze(), F: () => this._freeze(), Enter: () => this._saveClip(), Escape: () => this.stop() };
       if (map[k]) { map[k](); e.preventDefault(); e.stopImmediatePropagation(); }

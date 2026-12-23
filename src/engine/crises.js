@@ -117,7 +117,7 @@ export class Crises {
     //      (REF crash2_2010, rossaint2023; rates REF design)
     const txa = hill(ce('tranexamicAcid'), 10, 2);
     const lysisTarget = ctx.bleeding > 0.02 && ctx.map < 65 ? 1 - txa : 0;
-    this.lysis += (lysisTarget * (1 - txa) - this.lysis) * (1 - Math.exp(-m / 10));
+    this.lysis += (lysisTarget - this.lysis) * (1 - Math.exp(-m / 10));            // lysisTarget already carries (1 - txa): multiplying again squared the effect (audit run 5)
     o.fibLossPerMin = 0.05 * this.lysis;
     // ---- loop diuretic: urine output up to ~5x for about 2 h after 40 mg (REF textbook)
     o.diuretic = hill(ce('furosemide'), 0.5, 1.5);

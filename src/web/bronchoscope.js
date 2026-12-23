@@ -6,6 +6,7 @@ import { sphere } from './gl/geometry.js';
 import { buildTree, buildAirwayMesh, buildTubeMesh, secretionSpots, regionOf, Scope, V } from './gl/airway.js';
 import { t, getLang } from './i18n.js';
 import { mechanics } from '/engine/mechanics.js';
+import { el, sv } from './dom.js';
 
 const VS = `#version 300 es
 in vec3 aPos; in vec3 aNorm; in vec3 aTint;
@@ -98,14 +99,6 @@ class ScopeView {
   }
 }
 
-const el = (tag, attrs = {}, ...kids) => {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
-  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(String(c)));
-  return e;
-};
-const SVGNS = 'http://www.w3.org/2000/svg';
-const sv = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
 export class Bronchoscope {
   constructor({ sim, scene, ui }) { this.sim = sim; this.scene = scene; this.ui = ui; this.open = false; this.cache = null; }
@@ -125,6 +118,8 @@ export class Bronchoscope {
     if (!this.open) return;
     this.open = false; cancelAnimationFrame(this._raf); window.removeEventListener('keydown', this._key, true);
     if (this.sim.patient?.tube?.scopeIn) this.ui.act({ type: 'bronch.remove' }, t('br_removed'));
+    try { this.view?.gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* context already gone */ }
+    this.view = null; this.cache = null; this.tubeG = null; this.tubeKey = null;   // _build() makes a new canvas: the old renderer must not be reused, or the second opening draws nowhere
     this.dom.root.remove(); this.dom = null; this.scene.setCamera('default');
   }
 
@@ -170,7 +165,7 @@ export class Bronchoscope {
           el('div', { class: 'br-tube' }, el('span', { class: 'small muted', text: t('br_tube_depth') }), el('div', { class: 'row3' }, B('', '−1', () => this._adjust(-1), t('br_pull')), d.depth, B('', '+1', () => this._adjust(1), t('br_push')))),
           d.find, B('br-remove danger', t('br_remove'), () => this.stop()))),
       d.guide = el('div', { class: 'br-guide', hidden: true }),
-      el('footer', { class: 'br-foot small muted', text: t('br_hint') }));
+      el('footer', { class: 'br-foot small muted', text: t(matchMedia?.('(pointer: coarse)')?.matches ? 'br_hint_t' : 'br_hint') }));
     document.body.append(d.root); this.syncGuide();
     // drag on the image: sideways rotates the scope, up/down bends the tip
     let drag = null;

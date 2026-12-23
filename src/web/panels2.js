@@ -4,17 +4,8 @@ import { t } from './i18n.js';
 import { ecg12, scores, riskScores, trainOfFour, curb65 } from '/engine/clinical.js';
 import { paceThreshold } from '/engine/crises.js';
 import { isPerfusing } from '/engine/rhythm.js';
+import { el } from './dom.js';
 
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === false || v == null) continue;
-    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k === 'dataset') Object.assign(e.dataset, v);
-    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  return e;
-}
 const chk = (label) => { const i = el('input', { type: 'checkbox' }); return { i, node: el('label', { class: 'chk' }, i, ' ' + label) }; };
 
 /** Procedures tab: intraosseous access, arterial line, central line, NG tube, urinary catheter. */

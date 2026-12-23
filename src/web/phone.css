@@ -1,0 +1,216 @@
+/* Phones: everything that only concerns small or touch screens. Loaded after styles.css, so a rule here wins at equal weight. */
+/* ================================================================ iPhone (Safari): no zoom on a field, finger-sized controls, the notch and the home bar */
+/* Safari zooms the whole page into any field under 16 px: touch screens get 16 px fields (the layout is sized for it below) */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px; }
+  .panel .gd-prm select { font-size: 16px; min-height: 32px; padding: 2px 22px 2px 6px; background-position: calc(100% - 12px) 55%, calc(100% - 7px) 55%; }
+  .hud-top .seg button { min-width: 36px; }
+  .panel .dtog, .panel .dhead .dgive { min-height: 34px; }
+}
+/* the notch (landscape) and the home bar: the page uses the whole screen (viewport-fit=cover) and the controls keep clear of both */
+.hud-top { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); padding-top: calc(10px + env(safe-area-inset-top)); }
+.hud-dock { margin-bottom: env(safe-area-inset-bottom); }
+.foot { padding-bottom: calc(7px + env(safe-area-inset-bottom)); }
+.hud-right { margin-right: env(safe-area-inset-right); }
+.hud-left { margin-left: env(safe-area-inset-left); }
+.menu { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+@media (max-width: 600px) {
+  .hud-top { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); padding-top: calc(8px + env(safe-area-inset-top)); }
+  .hud-left { margin-right: env(safe-area-inset-right); }
+  /* the case card (briefing) is the bottom sheet: the coach and the other right-hand cards step aside, the small monitor stays */
+  body:has(.hud-left > .scen:not([hidden])) .hud-right > :not(.monWrap) { display: none; }
+  /* with nothing open at the bottom, the right column stops above the dock instead of running under it */
+  .hud-right { max-height: calc(100% - var(--toph, 56px) - 132px); }
+  /* the start screen scrolls under the disclaimer: give it a solid strip so the two never mix */
+  body:has(.menu:not([hidden])) .foot { background: rgba(5, 8, 11, .95); }
+  .menu { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .shapes { grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* "Underweight" does not fit a fifth of a phone */
+}
+/* the echo window starts under the top bar (its buttons stay usable) */
+@media (max-width: 900px) { .echo { top: calc(var(--toph, 56px) + 4px); bottom: calc(8px + env(safe-area-inset-bottom)); } }
+/* the start screen covers the whole phone: the settings button (language) stays above it and usable */
+body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
+@media (max-width: 600px), (max-height: 520px) {
+  /* settings and log open under the top bar, across the screen, and never run off it */
+  .optsbox { position: fixed; top: var(--toph, 56px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; max-width: 420px; margin-left: auto; max-height: calc(100% - var(--toph, 56px) - 12px); overflow-y: auto; }
+  .optsbox .chk { white-space: normal; }
+  .logpop { top: var(--toph, 56px); right: max(8px, env(safe-area-inset-right)); max-height: calc(100% - var(--toph, 56px) - 16px); }
+}
+@media (max-width: 860px) { .shapes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* phones in landscape: the dock column and the panel start under the (possibly two-row) top bar; the monitor stays on the right */
+@media (max-width: 860px) and (max-height: 520px) {
+  .hud-right { display: flex; top: var(--toph, 56px); right: 8px; bottom: auto; width: min(30vw, 250px); max-height: calc(100% - var(--toph, 56px) - 30px); }
+  .hud-right > :not(.monWrap) { display: none; }
+}
+@media (max-height: 560px) and (min-width: 601px) {
+  .hud-dock { top: var(--toph, 64px); max-height: calc(100% - var(--toph, 64px) - 28px); margin-left: env(safe-area-inset-left); }
+  .hud-left { top: var(--toph, 64px); left: calc(66px + env(safe-area-inset-left)); margin-left: 0; }
+}
+/* finger-sized controls on touch screens (Apple asks for 44 pt; 34-36 px keeps the panels short enough) */
+@media (pointer: coarse) {
+  .pg-chip, .panel button.pg-chip { min-height: 32px; }
+  .panel button.act, .panel button.primary { min-height: 36px; }
+  .hud-top > button, .hud-top .seg button { min-height: 34px; }
+  .hud-top .opts summary, .opts summary { width: 34px; height: 34px; }
+  .x { min-width: 34px; min-height: 34px; }
+  .reflect textarea { font-size: 16px; }
+}
+/* ?fps: frame rate and picture quality step, top left above everything */
+.fpsbox { position: fixed; left: calc(4px + env(safe-area-inset-left)); top: calc(4px + env(safe-area-inset-top)); z-index: 99; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,.7); color: #7fffb0; font: 12px/1.3 ui-monospace, monospace; pointer-events: none; }
+/* touch screens: no frosted glass. Safari re-blurs every glass panel each time the 3D view below it moves, which costs most of a phone's frame. Surfaces get more opaque instead. */
+@media (pointer: coarse) {
+  :root { --blur: none; --surface: rgba(14, 19, 26, .93); --surface-2: rgba(22, 29, 38, .96); }
+  *, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+/* instructor code: the words go on small screens, the code stays (its tooltip still explains it) */
+@media (max-width: 600px), (max-height: 520px) { .lv-w { display: none; } }
+/* phones on their side (Safari leaves them 260-360 px of height): one top-bar row, a two-column dock with full-size buttons,
+   the patient's words between the panel and the monitor, and the monitor kept clear of Safari's side toolbar */
+@media (max-height: 360px) and (min-width: 601px) {
+  .hud-top { gap: 4px; row-gap: 4px; padding-top: calc(5px + env(safe-area-inset-top)); padding-bottom: 6px; }   /* one row where it fits (a 760 px wide iPhone), two on the narrowest */
+  .hud-top .clock { font-size: 12px; padding: 3px 8px; }
+  .hud-top .clk-l, .hud-top .clk-p, .hud-top > .spacer { display: none; }
+  .hud-top > button, .hud-top .seg button { min-height: 30px; padding: 2px 8px; font-size: 12px; }
+  .hud-top .opts summary { width: 30px; height: 30px; font-size: 15px; }
+  .hud-dock { top: var(--toph, 44px); display: grid; grid-template-columns: repeat(2, 40px); gap: 3px; max-height: calc(100% - var(--toph, 44px) - 26px); }
+  .hud-dock .dockbtn { width: 40px; height: 38px; padding: 4px; }
+  .hud-left { left: calc(104px + env(safe-area-inset-left)); top: var(--toph, 44px); bottom: 26px; max-height: none; max-width: calc(100vw - 104px - min(28vw, 230px) - 44px - env(safe-area-inset-left) - env(safe-area-inset-right)); }   /* stops short of the monitor */
+  .say { top: auto; bottom: 28px; left: auto; right: calc(18px + env(safe-area-inset-right)); transform: none; max-width: min(28vw, 230px); padding: 5px 9px; font-size: 11.5px; }   /* under the monitor */
+  .hud-right { right: calc(18px + env(safe-area-inset-right)); width: min(28vw, 230px); }
+}
+/* portrait phones: the patient's words start under the top bar, not over its settings button */
+@media (max-width: 600px) { .say { top: calc(var(--toph, 56px) + 4px); } }
+/* portrait phones: two top-bar rows, not three. The clock (without the case length), the speeds, the settings and the instructor code go first;
+   the four case buttons make the second row */
+@media (max-width: 600px) {
+  .hud-top .clk-d { display: none; }
+  .hud-top > * { order: 2; }
+  .hud-top > .clock, .hud-top > .seg, .hud-top > .opts, .hud-top > .live-chip { order: 1; }
+  .hud-top > .live-chip { padding: 3px 7px; }
+}
+/* echo window on a phone on its side: the image and the tabs side by side (stacked, the image pushed the tabs out of reach) */
+@media (max-height: 360px) and (min-width: 601px) {
+  .ec-body { grid-template-columns: minmax(0, 1.2fr) minmax(220px, 1fr); grid-auto-rows: auto; overflow: hidden; }
+  .ec-main { overflow: hidden; } .ec-view { min-height: 0; }
+}
+@media (max-height: 360px) and (min-width: 601px) {
+  .echo { top: calc(var(--toph, 44px) + 2px); bottom: calc(4px + env(safe-area-inset-bottom)); }
+  .echo .br-head { flex-wrap: nowrap; padding-top: 6px; padding-bottom: 6px; } .echo .br-v { font-size: 12px; padding: 2px 6px; }
+  .echo .br-foot { display: none; }   /* keyboard keys; a phone drags on the chest */
+  .ec-body { padding: 8px; gap: 8px; }
+}
+@media (max-height: 360px) and (min-width: 601px) {
+  .ec-main { overflow-y: auto; overscroll-behavior: contain; }
+  .ec-view { flex: none; height: 100%; min-height: 120px; }   /* the image fills the column; its buttons are a scroll below */
+}
+/* holding an instrument on a phone: the panel steps aside so the patient can be seen, and the hint fits on one line under the top bar */
+.ho-chip { width: max-content; max-width: calc(100vw - 24px); }
+@media (max-width: 600px), (max-height: 520px) {
+  .ho-on .hud-left, .ho-on .hud-panel, .ho-on .say { opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .ho-chip { top: calc(var(--toph, 56px) + 6px); gap: 8px; padding: 4px 4px 4px 12px; font-size: 13px; }
+  .hud-right .effects:has(.eff-list:empty) { display: none; }   /* on a phone the effects card appears with its first effect, not as a placeholder over the patient */
+}
+.inst-srv > summary { padding: 7px 0; min-height: 32px; box-sizing: border-box; }   /* a finger-sized row, not a 20 px line of text */
+/* iOS 26 Safari tints its floating toolbars from a fixed element touching the screen edges, no longer from theme-color:
+   the app root carries the app's own dark background so the bars and the landscape side bands match it */
+.app { background-color: var(--bg); }
+/* opened from the Home Screen (full screen, status bar over the page): some iOS releases report a top inset of 0, so the
+   top bar keeps clear of the status bar in portrait whatever the inset says */
+@media (display-mode: standalone) and (orientation: portrait) {
+  .hud-top { padding-top: max(calc(8px + env(safe-area-inset-top)), 50px); }
+}
+
+/* ================================================================ start screen on a phone
+   One bar across the top (back + section, or the app's name on the home page) with the settings button at its right end,
+   the content scrolling between that bar and the bottom strip, and "Start the case" always in reach. */
+.menu-head { display: contents; }                                /* large screens: back button above the title, as before */
+.menu-head h3 { margin-top: var(--s2); }
+.seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.setup .row4.vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.setup .row4.vals input { padding-left: 2px; padding-right: 2px; }
+@media (max-width: 600px), (max-height: 520px) {
+  :root { --mhead: calc(46px + env(safe-area-inset-top)); --mfoot: calc(22px + env(safe-area-inset-bottom)); }
+  body:has(.menu:not([hidden])) .hud-top { justify-content: flex-end; padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 6px; background: none; }
+  body:has(.menu:not([hidden])) .foot { height: var(--mfoot); box-sizing: border-box; padding: 3px 10px 0; font-size: 10px; line-height: 1.2; white-space: normal; overflow: hidden; background: #05080b; }   /* two lines: the sentence is read whole, not cut with an ellipsis */
+  .menu { inset: var(--mhead) 0 var(--mfoot); padding-top: 10px; padding-bottom: 12px; background: rgba(5, 8, 11, .84); }
+  .menuL > h1, .menu-head { position: fixed; z-index: 1; top: 0; left: 0; right: 0; height: var(--mhead); box-sizing: border-box; margin: 0; padding: env(safe-area-inset-top) calc(54px + env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 10px; background: #05080b; border-bottom: 1px solid var(--line); }
+  .menuL > h1 { font-size: 19px; }
+  .menuL > h1::before { width: 26px; height: 26px; border-radius: 8px; }
+  .menu:not([data-view=home]) .menuL > h1, .menuL > h1 + p.muted { display: none; }
+  .menu-head h3 { margin: 0; font-size: 15px; letter-spacing: .02em; text-transform: none; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu-back { margin: 0; align-self: center; min-height: 34px; }
+  .menuBody > h3 { margin: 0 0 8px; }
+  .previewnote { display: none; }                               /* the preview is behind the cards on a phone */
+  .setup { backdrop-filter: none; margin-bottom: 0; }           /* a filter would hold the fixed start button inside the card */
+  .setup .info { display: none; }                               /* the picked card already says it */
+  .foot { bottom: 0; display: none; }                                      /* during a case the disclaimer is off the small screen; the start screen and the printed record carry it */
+  body:has(.menu:not([hidden])) .foot { display: block; z-index: 8; }   /* under the menu, whose start button sits on this strip */
+}
+/* portrait: the start button is a bar of its own under the scrolling page, there as soon as a section that starts a case is open */
+@media (max-width: 600px) {
+  .menu:has(.menuR:not([hidden])) { bottom: calc(var(--mfoot) + 60px); }
+  .menuR #btnStart { position: fixed; z-index: 1; left: 12px; right: 12px; bottom: calc(var(--mfoot) + 7px); width: auto; min-height: 46px; margin: 0; }
+  body:has(.menu:not([hidden]) .menuR:not([hidden])) .foot { height: calc(var(--mfoot) + 60px); padding-top: 65px; }
+  .sect { padding: 9px 12px 9px 16px; gap: 12px; } .sects { gap: 7px; overflow: visible; }
+  .sect-ic { width: 38px; height: 38px; }
+}
+/* on its side: the home page is a grid of tiles, the lists use the full height, the patient beside them */
+@media (max-height: 520px) and (min-width: 601px) {
+  :root { --mhead: calc(40px + env(safe-area-inset-top)); --mfoot: calc(17px + env(safe-area-inset-bottom)); }
+  body:has(.menu:not([hidden])) .foot { padding-top: 2px; }
+  .menu { grid-template-columns: minmax(0, 1fr) minmax(270px, 42vw); grid-template-rows: minmax(0, 1fr); overflow: hidden; padding-top: 8px; padding-bottom: 6px; }
+  .menuL, .menuR { grid-row: 1; min-height: 0; overflow-y: auto; } .menuL { grid-column: 1; } .menuR { grid-column: 2; }
+  .menu:has(.menuR[hidden]) .menuL { grid-column: 1 / -1; }
+  .menuBody, .cards, .prog, .sects, .lvl-wrap { overflow: visible; min-height: auto; flex: none; }
+  .menuBody > h3, .menuR > h3 { display: none; }
+  .sects { grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); padding: 0; gap: 6px; }
+  .sect { padding: 7px 8px 7px 12px; gap: 10px; min-height: 56px; } .sect-ic { width: 34px; height: 34px; border-radius: 10px; }
+  .sect-t { gap: 1px; } .sect-t b { font-size: 13px; letter-spacing: 0; text-transform: none; } .sect-t span { font-size: 11.5px; line-height: 1.25; } .sect-go { display: none; }
+  .lvl-step { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lvl-card { grid-template-columns: 1fr; gap: 8px; align-content: start; padding: 12px 14px; } .lvl-go { display: none; }
+  .menuR .setup { padding: 10px 12px 0; }
+  .menuR #btnStart { position: static; min-height: 42px; margin: 6px 0 10px; }   /* sticky pinned it over the body-shape and patient-state rows: the column scrolls to it instead */
+  .prog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .prog > h4 { grid-column: 1 / -1; }
+  .prog > .card, .prog > .achs, .prog > ol, .prog > p, .prog > .row2 { grid-column: 1 / -1; }
+}
+/* ================================================================ a case on a phone: the disclaimer's strip goes to the dock and the panels */
+@media (max-width: 600px) {
+  .hud-dock { bottom: 10px; }
+  .hud-left { bottom: 78px; justify-content: flex-end; }          /* a short panel sits on the dock and leaves the patient in view above it */
+  .monWrap { box-shadow: none; }                                 /* its halo is cut square by the column */
+  .toast { bottom: 140px; }
+  .hud-right { max-height: calc(100% - var(--toph, 56px) - 96px); }
+}
+@media (max-height: 520px) and (min-width: 601px) {
+  .hud-left { bottom: 6px; width: min(330px, 44vw); }
+  .hud-dock { max-height: calc(100% - var(--toph, 44px) - 6px); }
+  .hud-panel .phead { padding: 4px 6px 4px 12px; } .hud-panel .phead h3 { font-size: 14px; }
+  .x { min-width: 32px; min-height: 32px; width: 32px; height: 32px; }
+  .panel { padding: 6px 10px 10px; }
+  /* section tabs: one line that slides sideways instead of three rows out of the five there is room for */
+  .pg-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-right: -10px; padding-right: 26px; mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); }
+  .pg-bar::-webkit-scrollbar { display: none; } .pg-chip { flex: none; }
+  .optsbox { grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+}
+/* the log on a phone is a sheet over the case: solid, and nothing else shows beside or through it */
+@media (max-width: 600px), (max-height: 520px) {
+  .logpop { background: var(--solid); }
+  body:has(.logpop:not([hidden])) .hud-right > :not(.monWrap), body:has(.opts[open]) .hud-right > :not(.monWrap), body:has(.logpop:not([hidden])) .dock-tip { display: none; }
+}
+/* touch screens have no keys: the lines that list keyboard keys give their room to the image */
+@media (pointer: coarse) { .br-foot { display: none; } }
+/* home page on a laptop: the eight sections fit without scrolling */
+@media (min-width: 861px) and (max-height: 800px) { .sect { padding-top: 9px; padding-bottom: 9px; } .sect-ic { width: 38px; height: 38px; } .menuL p.muted { margin-bottom: 8px; } }
+
+/* ================================================================ the guided card's two action buttons
+   "Perform this step" / "Réaliser cette étape" wrapped onto two lines in the narrow landscape card. */
+@media (max-width: 600px), (max-height: 520px) {
+  .pw-actions > button { font-size: 12.5px; padding: 9px 6px; line-height: 1.15; min-height: 42px; }
+  .pw-do { font-size: 12.5px; gap: 7px; padding: 7px 8px; }
+}
+
+/* ================================================================ the echo window on a phone covers the whole screen
+   The cards behind it cannot be reached, so they step aside while it is open (it is removed from the page when closed). */
+@media (max-width: 600px), (max-height: 520px) {
+  body:has(.echo) .hud-left, body:has(.echo) .hud-right, body:has(.echo) .hud-dock { display: none; }
+}

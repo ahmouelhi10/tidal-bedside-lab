@@ -10,6 +10,7 @@
 import { SCENARIOS } from '/engine/scenarios.js';
 import { t, getLang } from './i18n.js';
 import { checklist as checklistOf, nextItem, helpUsed, keepAtStart } from './coach-eval.js';
+import { el } from './dom.js';
 export { helpUsed };
 
 export const LEVELS = Object.freeze(['beginner', 'intermediate', 'expert']);
@@ -21,16 +22,6 @@ const KEY = 'tbl.level';
 export function loadLevel() { try { const v = localStorage.getItem(KEY); return LEVELS.includes(v) ? v : 'beginner'; } catch { return 'beginner'; } }
 export function saveLevel(v) { try { localStorage.setItem(KEY, v); } catch { /* storage may be unavailable */ } }
 
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === false || v == null) continue;
-    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k === 'dataset') Object.assign(e.dataset, v);
-    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  return e;
-}
 
 /** Level step of a start-screen section: one large choice per level; picking one goes on to the cases (onPick). */
 export function levelPicker(ui, onPick) {
@@ -63,7 +54,9 @@ export class Coach {
   start() {
     this.reset();
     const p = this.ui.sim.patient, id = this.ui.sim.scenarioId;
-    if (p) this.ui.sim.act({ type: 'note', text: `level: ${this.level}` });
+    const used = p ? helpUsed(p.log) : { level: null, hints: 0 };      // a resumed case: the level and the hints already used are in its log
+    if (p && used.level === null) this.ui.sim.act({ type: 'note', text: `level: ${this.level}` });
+    this.asks = Math.min(used.hints, SENIOR_ASKS);                     // reloading the page must not hand out three more hints
     if (p && id && SCENARIOS[id]) this.keep = keepAtStart(p, SCENARIOS[id]);
     this.box.hidden = !id || this.level === 'expert' || !SCENARIOS[id]?.score;
     this.box.replaceChildren(); this.render(true);

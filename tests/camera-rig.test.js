@@ -2,7 +2,7 @@
 // hand-held life is small, stronger in close-ups and off on request.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CamMove, hermite5, moveDuration, handheld, handheldAmp } from '../src/web/camera-rig.js';
+import { CamMove, hermite5, moveDuration, handheld, handheldAmp, blocksView } from '../src/web/camera-rig.js';
 
 const A = { yaw: -0.5, pitch: 0.4, dist: 3.1, target: [0.05, 0.9, 0] }, B = { yaw: 0.35, pitch: 0.52, dist: 1.45, target: [0.82, 0.95, 0] };
 const still = { yaw: 0, pitch: 0, dist: 0, target: [0, 0, 0] };
@@ -49,4 +49,24 @@ test('hand-held motion is smooth (no visible jitter frame to frame at 60 fps)', 
   let worst = 0;
   for (let t = 0; t < 30; t += 1 / 60) worst = Math.max(worst, Math.abs(handheld(t + 1 / 60, 1).yaw - handheld(t, 1).yaw));
   assert.ok(worst < 0.0003, String(worst));                                              // < 0.02 degree per frame
+});
+
+// blocksView: is a tall piece of equipment between the eye and what the camera looks at? (used by scene.js to leave the
+// ventilator or the bedside monitor out of the picture on a pulled-back phone camera, instead of filming its back)
+const VENT_BOX = { x: [-0.5, 0.1], y: [0, 1.58], z: [1.0, 1.56] };
+
+test('blocksView: a box across the line of sight blocks it, one beside or behind the eye does not', () => {
+  const tgt = [0, 0.95, 0];
+  assert.equal(blocksView([-0.2, 1.2, 3.0], tgt, VENT_BOX), true, 'looking at the patient from beyond the ventilator');
+  assert.equal(blocksView([-0.2, 1.2, -3.0], tgt, VENT_BOX), false, 'the ventilator is behind the camera');
+  assert.equal(blocksView([3.0, 1.2, 0], tgt, VENT_BOX), false, 'looking along the bed: nothing in between');
+  assert.equal(blocksView([-0.2, 4.0, 3.0], tgt, VENT_BOX), false, 'high above it, looking down past its top');
+});
+
+test('blocksView: the margin grows the box, and a segment that stops short of it is clear', () => {
+  const tgt = [0, 0.95, 0], eye = [-0.2, 1.2, 1.9];
+  assert.equal(blocksView(eye, tgt, VENT_BOX, 0.15), true);
+  assert.equal(blocksView([-0.2, 1.2, 0.9], tgt, VENT_BOX, 0), false, 'the eye is already past the box');
+  assert.equal(blocksView([-1.4, 1.2, 1.3], tgt, VENT_BOX, 0), false, 'passing by its side');
+  assert.equal(blocksView([-1.4, 1.2, 1.3], tgt, { ...VENT_BOX, x: [-1.6, 0.1] }, 0), true, 'a wider box does cross it');
 });

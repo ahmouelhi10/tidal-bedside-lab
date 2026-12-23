@@ -54,3 +54,16 @@ export function handheld(t, amp) {
 
 /** Hand-held strength for a framing: close-ups (dist ~0.6 m) get the full effect, the room overview a quarter of it. */
 export const handheldAmp = (dist) => 0.25 + 0.75 * Math.min(1, Math.max(0, (2.4 - dist) / 1.6));
+
+/** True when a box (a piece of furniture: { x: [lo, hi], y: [lo, hi], z: [lo, hi] }) stands between the eye and what it looks
+ *  at, or so close beside that line that it would fill the picture. Slab test on the segment, box grown by `m` metres. */
+export function blocksView(eye, target, box, m = 0.15) {
+  let lo = 0, hi = 1;
+  for (const [i, k] of [[0, 'x'], [1, 'y'], [2, 'z']]) {
+    const a = box[k][0] - m, b = box[k][1] + m, d = target[i] - eye[i];
+    if (Math.abs(d) < 1e-9) { if (eye[i] < a || eye[i] > b) return false; continue; }
+    const s0 = (a - eye[i]) / d, s1 = (b - eye[i]) / d; lo = Math.max(lo, Math.min(s0, s1)); hi = Math.min(hi, Math.max(s0, s1));
+    if (lo > hi) return false;
+  }
+  return true;
+}

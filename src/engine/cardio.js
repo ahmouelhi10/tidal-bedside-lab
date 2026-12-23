@@ -92,7 +92,7 @@ export class Circulation {
       this.svr = svr;
       const mapT = this.co * svr + this.rap;
       this.mapArt = lag(this.mapArt, mapT, dt, this.tau.art);
-      const ca = this.Ca0 * clamp(c.body ? 1 : 1, 0.5, 2) * (c.complianceMult ?? 1);
+      const ca = this.Ca0 * (c.complianceMult ?? 1);
       let pp = clamp(this.sv / ca, 6, 140);
       const phi = clamp(0.33 + 0.0008 * (hr - 70), 0.30, 0.42);
       this.dbp = Math.max(this.rap + 1, this.mapArt - phi * pp);

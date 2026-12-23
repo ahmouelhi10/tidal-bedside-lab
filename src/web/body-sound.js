@@ -12,7 +12,7 @@ const FEMALE_VOICE = /female|zira|hazel|susan|aria|jenny|sonia|libby|samantha|ka
 const MALE_VOICE = /\bmale\b|david|mark|george|ryan|guy|daniel|alex|fred|oliver|thomas|paul|henri|claude|nicolas|jean|antoine/i;
 
 export class BodySound {
-  constructor(sound) { this.sound = sound; this.noise = null; this.busyUntil = 0; }
+  constructor(sound) { this.sound = sound; this.noise = null; this.busyUntil = 0; this.out = null; }
   get ctx() { return this.sound?.on ? this.sound.ctx : null; }
   _noise(a) {
     if (this.noise) return this.noise;
@@ -35,7 +35,8 @@ export class BodySound {
   auscultate(a) {
     const ac = this.ctx; if (!ac || !a) return 0;
     if (ac.state === 'suspended') ac.resume?.()?.catch?.(() => {});   // a browser may refuse until the page is clicked: never an uncaught error
-    const now = ac.currentTime + 0.05, PART = a.rr > 0 ? Math.min(8, Math.max(3.4, 2 * 60 / a.rr + 0.3)) : 3.4, out = ac.createGain();   // two full breaths on each side out.gain.value = 0.9;
+    const now = ac.currentTime + 0.05, PART = a.rr > 0 ? Math.min(8, Math.max(3.4, 2 * 60 / a.rr + 0.3)) : 3.4, out = ac.createGain();   // two full breaths on each side
+    out.gain.value = 0.9; this.stop(); this.out = out;                // one recording at a time: a second examination silences the first
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; out.connect(lp).connect(ac.destination);   // the stethoscope cuts the highs
     ['R', 'L'].forEach((side, k) => {
       const t0 = now + k * (PART + 0.3), amp = a.breath[side];
@@ -69,5 +70,10 @@ export class BodySound {
       speechSynthesis.cancel(); speechSynthesis.speak(u); return true;
     } catch { return false; }
   }
-  stop() { try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch { /* not available */ } }
+  /** Silence at once: the voice, and the scheduled breath and heart sounds (they are cut off from the output). */
+  stop() {
+    try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch { /* not available */ }
+    try { this.out?.disconnect(); } catch { /* already gone */ }
+    this.out = null; this.busyUntil = 0;
+  }
 }

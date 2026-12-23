@@ -7,7 +7,7 @@ import { Volumes } from './fluids.js';
 import { Thermal } from './thermal.js';
 import { Respiratory } from './respiratory.js';
 import { DrugSystem, DRUGS, IV_TRANSIT_S } from './drugs.js';
-import { CprMechanics, Defibrillator, ArrestState } from './cpr.js';
+import { CprMechanics, Defibrillator, ArrestState, CAUSES } from './cpr.js';
 import { RHYTHMS, rhythmLabelKey } from './rhythm.js';
 import { clamp, lag } from './util.js';
 import { Chest, Neck, SITES, fonaPlan } from './surgical.js';
@@ -151,7 +151,8 @@ function validateEventShape(ev) {
       return validateEventShape(a);
     }
     case 'team.confirm': case 'team.correct': return Number.isInteger(ev.id) ? null : 'order id must be an integer';
-    case 'drug.infusion': case 'drug.stop': return typeof ev.drug === 'string' && Object.hasOwn(DRUGS, ev.drug) ? null : 'unknown drug';
+    case 'drug.stop': return typeof ev.drug === 'string' && Object.hasOwn(DRUGS, ev.drug) ? null : 'unknown drug';
+    case 'drug.infusion': return typeof ev.drug === 'string' && Object.hasOwn(DRUGS, ev.drug) ? null : 'unknown drug';
     case 'drug.bolus': if (typeof ev.drug !== 'string' || !Object.hasOwn(DRUGS, ev.drug)) return 'unknown drug';   // an inherited name ('constructor') used to throw in the drug system (audit run 4)
       if (Object.hasOwn(CALCIUM, ev.drug) && !(ev.amount > 0 && ev.amount <= CA_MAX_BOLUS_MMOL)) return `calcium is given in mmol of elemental calcium (at most ${CA_MAX_BOLUS_MMOL} mmol a bolus)`;
       return ev.route == null || (DRUGS[ev.drug]?.routes || ['iv']).includes(ev.route) ? null : 'route not available for this drug';
@@ -218,6 +219,7 @@ export class Patient {
     this.airway = { device: 'none', patency: 1, intubated: false };
     this.rngS = new Rng(((seed ^ 0x9e3779b9) >>> 0) || 7);
     this.rngT = new Rng(((seed ^ 0x2545f491) >>> 0) || 11);  // team read-back errors: own stream (team.js)
+    this.rngM = new Rng(((seed ^ 0x85ebca6b) >>> 0) || 13);  // measurement noise (the blood-pressure cuff): own stream, so measuring never shifts the physiology (audit run 5)
     this.team = { orders: [] };
     this.oedema = 0; this.pcwp = 8;                    // pulmonary oedema 0..1 and the estimated wedge pressure (cases with spec.congestion)
     this.varix = null;                                 // variceal bleeding: { rate mL/min, controlled } (scenario)
@@ -265,6 +267,7 @@ export class Patient {
   dispatch(ev) {
     const rec = { t: +this.t.toFixed(3), ...ev };
     if (ev.type === 'o2.mask') rec.spo2Before = +this.resp.spo2.toFixed(1);
+    if ((ev.type === 'drug.bolus' || ev.type === 'drug.infusion') && ev.drug === 'nitroglycerin') rec.sbpBefore = Math.round(this.circ.sbp);   // a nitrate is scored on the pressure when it was given (scenarios.js nitroSafe)
     this.log.push(rec);
     const r = this._apply(ev);
     if (!(r && r.ok === false)) this.arousal.rouseBy(ev.type);   // touched, needled or moved: a sleeping patient wakes
@@ -306,7 +309,7 @@ export class Patient {
       case 'drug.infusion':
         if (ev.drug === 'insulin') { this.keto.setInsulin(ev.rate); return { ok: true }; }        // fixed-rate insulin infusion, U/min
         if (ev.drug === 'glucose') { this.keto.setGlucose(ev.rate); return { ok: true }; }        // glucose infusion, g/min (glucose 10 %: 0.1 g/mL)
-        if (DRUGS[ev.drug]?.kind === 'direct') return { ok: false, error: 'no infusion for this drug' };
+        if (!this.drugs.model(ev.drug)) return { ok: false, error: 'no infusion for this drug' };   // no infusion model (a drug given direct, or a reversal agent): refused, never thrown out of replay (audit run 5)
         this.drugs.infusion(ev.drug, ev.rate); return { ok: true };
       case 'vaporizer.set': this.volatile.set(ev.percent, ev.agent ?? 'sevoflurane'); if (ev.percent > 0) this.crises.exposed('sevoflurane', t); return { ok: true };   // every volatile agent triggers MH
       case 'n2o.set': this.volatile.setN2O(ev.percent); return { ok: true };
@@ -339,7 +342,8 @@ export class Patient {
       case 'apox.set': this.apOx = ev.on ? { fio2: ev.fio2 ?? 1, eff: ev.eff ?? 0.5 } : null; return { ok: true };
       case 'monitor.attach': Object.assign(this.flags, ev.items); return { ok: true };
       case 'iv.access': this.flags.ivAccess = true; return { ok: true };
-      case 'nibp.cycle': this.nibp = { sbp: this.circ.sbp + this.rng.normal() * 3, dbp: this.circ.dbp + this.rng.normal() * 2, t, valid: this.arrest.info.perfusing && this.circ.sbp > 50 }; return { ok: true };
+      // the cuff's noise has its own stream (rngM): taking a blood pressure must not change the patient's fate (audit run 5)
+      case 'nibp.cycle': this.nibp = { sbp: this.circ.sbp + this.rngM.normal() * 3, dbp: this.circ.dbp + this.rngM.normal() * 2, t, valid: this.arrest.info.perfusing && this.circ.sbp > 50 }; return { ok: true };
       case 'cpr.start': this.cpr.start(ev.mode || 'auto', t, ev.opts || {}); this.cpr.surface = ev.surface || this.cpr.surface; if (ev.ventilation === 'bvm') { this.airway.device = this.airway.device === 'none' ? 'none' : this.airway.device; } return { ok: true };
       case 'cpr.stop': this.cpr.stop(); return { ok: true };
       case 'cpr.compress': this.cpr.compress(t, ev.depth ?? 5.5, ev.recoil ?? true); return { ok: true };
@@ -832,8 +836,12 @@ export class Patient {
       cprFlow: +this.cpr.flow.toFixed(3), cprRate: +this.cpr.stats.rate.toFixed(0), cprDepth: +this.cpr.stats.depth.toFixed(2), ccf: +this.cpr.stats.ccf.toFixed(2),
     };
   }
-  /** FNV-1a over a quantised (6-decimal) state vector; used for replay verification. Coarse enough to tolerate last-ulp differences between JS engines. */
-  stateHash() {
+  /** The patient's physiology only: what a diagnostic action (an order, a lab, an echo view) must never change. */
+  physHash() { return this.stateHash({ records: false }); }
+  /** FNV-1a over a quantised (6-decimal) state vector; used for replay verification. Coarse enough to tolerate last-ulp
+   *  differences between JS engines. With records (the default) it also covers the records that only the score reads,
+   *  so events appended to a submitted log cannot raise the score while the hash still matches (audit run 5). */
+  stateHash({ records = true } = {}) {
     const c = this.circ, r = this.resp, v = this.vol, th = this.therm;
     const vec = [this.n, c.hr, c.sbp, c.dbp, c.mapArt, c.rap, c.co, c.x.hr, c.x.svr, r.sao2, r.paco2, r.pv, r.vO2, r.vN2, r.cv, r.lactate, v.vp, v.rbc, v.vi, v.fAmt, v.fibAmt, v.pltAmt, v.res.f, v.res.fib, v.res.plt, th.tc, th.tp, this.arrest.readiness, this.arrest.vfAmp, this.myoHypox, this.rng.state, this.chest.air, this.chest.pip, this.chest.leak, this.neck.palpable ? 1 : 0, this.neck.marked ? 1 : 0, this.neck.cannulaOk ? 1 : 0, this.rngS.state, this.rngT.state, ...this.tube.hashVec(), this.peri.volume, this.rvLoad, ...(this.ward ? this.ward.hashVec() : []), ...this.drugs.hashVec(), ...this.lytes.hashVec(), ...this.crises.hashVec(), this.flutterBlockUntil ?? -1, ...this.volatile.hashVec(), this.vol.salineLoad, this.bbb === 'L' ? 1 : this.bbb === 'R' ? 2 : 0, this.ecgx.length, this.oedema, this.varix ? (this.varix.controlled ? 2 : 1) : 0, ...(this.niv ? [['cpap', 'bipap', 'hfno'].indexOf(this.niv.mode), this.niv.fio2, this.niv.epap, this.niv.ipap, this.niv.flow] : [-1]), ...this.keto.hashVec(), ...this.neuraxial.hashVec(), ...this.ponv.hashVec(), this.aspShunt, this.hypoxicBrady ? 1 : 0];
     for (const k of Object.keys(this.drugs.pk)) vec.push(...this.drugs.pk[k].a, this.drugs.pk[k].ce);
@@ -844,7 +852,9 @@ export class Patient {
       this.apOx ? this.apOx.fio2 : -1, this.apOx ? this.apOx.eff : -1, this.headUp ? 1 : 0, this.antiarr, this.bicarbMmol, this.lv, this.postRoscTone, this.arrestTone,
       this.hrSmooth, this.pcwp, this.painIndex, this.stimulus, this.arousal.level, this.arousal.eff, AROUSAL_STATES.indexOf(this.arousal.state), this.arousal.reassured ? 1 : 0, this.tdpCount ?? 0, this.bleedControlledAt ?? -1, ...Object.values(this.timers),
       cp.flow, cp.amp, cp.totalCompressions, cp.pendingBreaths, df.energy, df.charged ? 1 : 0, df.padsOn ? 1 : 0,
-      ...Object.values(this.flags).map(Number), this.pendingEvents.length, ...this.pendingEvents.map(e => e.at));
+      ...Object.values(this.flags).map(Number), this.pendingEvents.length, ...this.pendingEvents.map(e => e.at),
+      ...(records ? [this.orders.length, this.notes.length, this.labs.length, this.shockLog.length, this.echo.views.length, this.echo.measures.length, this.echo.reports.length,
+        ...Object.keys(CAUSES).map(k => (this.arrest.causes[k] === undefined ? -1 : this.arrest.causes[k] ? 1 : 0))] : []));   // scored-only records and the cause vector: appending any of them must change the hash
     let h = 0x811c9dc5;
     const s = vec.map(x => (Number.isFinite(x) ? x.toFixed(6) : 'NaN')).join('|') + '|' + this.arrest.key + '|' + [A.device, V.mode, cp.mode, cp.surface, df.mode, this.rhythmBase].join('|');
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }

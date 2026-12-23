@@ -35,6 +35,8 @@ import { cprBar, CQ, SCALE } from './cpr-bar.js';
 import { Speaker, auscultation } from './voice.js';
 import { BodySound } from './body-sound.js';
 import { scores as clinicalScores } from '/engine/clinical.js';
+import { el, SVG_NS } from './dom.js';
+export { el };   // other modules take the helper from here
 
 /** Skills training: the case each procedure is practised on (the condition that makes the procedure meaningful). */
 /** Instruments on the table besides the ones the procedure needs: choosing the right one is part of the skill. */
@@ -55,16 +57,8 @@ const L = (o) => (o ? (getLang() === 'fr' ? o.fr : o.en) ?? o.en : '');
 /** Event types that already play their own hand gesture and frame the camera (see Gestures.start). */
 const GESTURE_TYPES = new Set(['drug.bolus', 'bicarb.bolus', 'iv.access', 'procedure.needle_decompression', 'procedure.chest_tube', 'procedure.cricothyroidotomy', 'exam.pocus', 'exam.chest', 'exam.neck', 'airway.intubate']);
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-export function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === false || v == null) continue;
-    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'dataset') Object.assign(e.dataset, v); else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
-  return e;
-}
+/** A touch screen without a keyboard: key names in labels only take room there. */
+const TOUCH = typeof matchMedia === 'function' && !!matchMedia('(pointer: coarse)')?.matches;
 
 const svg = (d) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -188,7 +182,7 @@ const BODY_ACTIONS = {
     ['hs_press', () => u.act({ type: 'bleed.control' }, t('hs_press')), 'danger']],
   chest: (u) => [['cp_manual', () => { u.openTab('tab_circ'); u.manualCompress(); }, 'danger'], ['sg_chest_exam', () => u._exam({ type: 'exam.chest' })],
     ['sg_pocus', () => u._exam({ type: 'exam.pocus' })], ['od_ecg', () => u.act({ type: 'monitor.attach', items: { ecgLeads: true } }, t('od_ecg'))],
-    ['od_ecg12', () => u.act({ type: 'exam.ecg12' }, t('od_ecg12'))], ['cp_pads', () => u.act({ type: 'defib.pads' }, t('cp_pads'))],
+    ['od_ecg12', () => u.orderEcg12()], ['cp_pads', () => u.act({ type: 'defib.pads' }, t('cp_pads'))],
     ['tab_circ', () => u.openTab('tab_circ'), 'ghost'], ['tab_proc', () => u.openTab('tab_proc'), 'ghost']],
   head: (u) => [['ex_pupils', () => u.checkPupils()], ['aw_nrb', () => u.act({ type: 'o2.mask', fio2: O2.nrb.fio2, seal: O2.nrb.seal }, t('aw_nrb'))], ['tab_airway', () => u.openTab('tab_airway'), 'ghost']],
   neck: (u) => [['sg_neck_palp', () => u._exam({ type: 'exam.neck', method: 'palpation' })], ['tab_proc', () => u.openTab('tab_proc'), 'ghost']],
@@ -251,6 +245,7 @@ export class UI {
     const r = this.root;
     r.replaceChildren();
     this.dom = {};
+    document.querySelectorAll('.team-box').forEach(b => b.remove());   // a language switch rebuilds the UI: read-back cards of the old one must not stay on screen
     if (this.menuOpen === undefined) this.menuOpen = !this.sim.patient;
     if (this.panelOpen === undefined) this.panelOpen = false;
     if (this.level === undefined) this.level = loadLevel();   // learner level: beginner (coach), intermediate (senior on request), expert (no help)
@@ -289,15 +284,32 @@ export class UI {
   /** Settings pop-over: sound, markers, teaching overlay, language. */
   buildOpts() {
     const box = el('div', { class: 'optsbox' },
-      el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkSound', onchange: e => { this.sound.enable(e.target.checked); } }), ' ', t('sound')),
+      el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkSound', checked: !!this.sound?.on, onchange: e => { this.sound.enable(e.target.checked); } }), ' ', t('sound')),   // the box is rebuilt on a language switch: it must show the sound that is actually on
       el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkHints', checked: this.hints, onchange: e => { this.hints = e.target.checked; } }), ' ', t('hints')),
-      el('label', { class: 'chk', title: t('tm_mode_t') }, el('input', { type: 'checkbox', id: 'chkTeam', checked: !!this.teamMode, onchange: e => { this.teamMode = e.target.checked; } }), ' ', t('tm_mode')),
-      el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkTeach', checked: this.teach, onchange: e => { this.teach = e.target.checked; this.dom.teach.hidden = !this.teach; } }), ' ', t('teaching')),
+      el('label', { class: 'chk', title: t('tm_mode_t') }, el('input', { type: 'checkbox', id: 'chkTeam', checked: !!this.teamMode, onchange: e => this.setTeam(e.target.checked) }), ' ', t('tm_mode')),
+      el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkTeach', checked: this.teach, onchange: e => this.setTeach(e.target.checked) }), ' ', t('teaching')),
       el('label', { class: 'f' }, el('span', { text: t('language') }), el('select', { id: 'selLang', onchange: e => { setLang(e.target.value); this.init(); this.onLang?.(); } },
         el('option', { value: 'en', text: 'English', selected: getLang() === 'en' }), el('option', { value: 'fr', text: 'Français', selected: getLang() === 'fr' }))));
     const d = el('details', { class: 'opts' }, el('summary', { title: t('settings'), 'aria-label': t('settings'), text: '⚙' }), box);
+    d.addEventListener('toggle', () => { if (d.open) this.toggleLog(false); });
     if (!this._outside) { this._outside = true; document.addEventListener('pointerdown', e => { const o = this.dom?.opts; if (o && o.open && !o.contains(e.target)) o.open = false; }); }
     return d;
+  }
+  /** Teaching overlay (the hidden physiology) on or off, with its settings box kept in step. */
+  /** Team mode on or off, kept with the case so a resume after a reload finds it again. */
+  setTeam(on) {
+    this.teamMode = !!on;
+    const c = this.dom.opts?.querySelector('#chkTeam'); if (c) c.checked = this.teamMode;
+    if (this.sim.meta) { this.sim.meta = { ...this.sim.meta, team: this.teamMode }; this.sim.save?.(); }
+  }
+  setTeach(on) {
+    this.teach = !!on; if (this.dom.teach) this.dom.teach.hidden = !this.teach;
+    const c = document.getElementById('chkTeach'); if (c) c.checked = this.teach;
+  }
+  /** The start-screen section a case is started from: instructor mode brings the teaching overlay with it, leaving it takes it away. */
+  startMode(view) {
+    if (view === 'instructor') this.setTeach(this.instTeach); else if (this._mode === 'instructor') this.setTeach(false);
+    this._mode = view;
   }
   /** What is visible when: the case menu hides the in-game HUD, the bare start screen has no clock or controls. */
   syncChrome() {
@@ -351,7 +363,7 @@ export class UI {
   }
   _dockPoint(p) {
     const btns = this.dom.dockBtns; if (!btns) return;
-    if (!this._ptrHook && this.dom.panel) { this.dom.panel.addEventListener('click', (e) => this._guideClick(e), true); this._ptrHook = true; }
+    if (this.dom.panel && this._ptrHook !== this.dom.panel) { this.dom.panel.addEventListener('click', (e) => this._guideClick(e), true); this._ptrHook = this.dom.panel; }
     const open = this.panelOpen ? this.tab : null, g = this.guide, guiding = !!(g && !g.finished);
     if (this._ptrEl && !this._ptrEl.isConnected) this._dockKey = null;                  // the section was rebuilt: find the control again
     const key = `${Math.floor(p.t)}|${open}|${guiding}|${g?.i}|${!!g?.hold}|${this.level}|${this.menuOpen}|${this.sim.finished}|${this.coach?.said?.t ?? ''}|${p.log.length}`;
@@ -484,12 +496,13 @@ export class UI {
   menuView(view, step) {
     if (view === 'scen') view = 'resus';
     step = LEVELED[view] ? (step || 'level') : null;                       // sections with cases: first the level on its own, then the cases
-    this._view = view; this._step = step; const B = this.dom.menuBody; B.replaceChildren();
+    this._view = view; this._step = step; const B = this.dom.menuBody; B.replaceChildren(); this.dom.menu.dataset.view = view;
     this.dom.menuR.hidden = !PLAYABLE.has(view) || step === 'level';
     if (view !== 'skills') this.pendingSkill = null;
-    const back = (to = 'home') => el('button', { class: 'ghost menu-back', onclick: () => this.menuView(to) }, el('span', { class: 'ic' }), t('menu_back'));
-    if (step === 'level') { B.append(back(), el('h3', { text: t(LEVELED[view]) }), levelPicker(this, () => this.menuView(view, 'list'))); return; }
-    const listTop = () => [back(view), el('h3', { text: t(LEVELED[view]) }), levelChip(this, () => this.menuView(view, 'level'))];   // back returns to the level step
+    // back button and section title: stacked on a large screen, one bar across the top of a phone (phone.css)
+    const head = (title, to = 'home') => el('div', { class: 'menu-head' }, el('button', { class: 'ghost menu-back', onclick: () => this.menuView(to) }, el('span', { class: 'ic' }), t('menu_back')), el('h3', { text: title }));
+    if (step === 'level') { B.append(head(t(LEVELED[view])), levelPicker(this, () => this.menuView(view, 'list'))); return; }
+    const listTop = () => [head(t(LEVELED[view]), view), levelChip(this, () => this.menuView(view, 'level'))];   // back returns to the level step
     const sec = (id, ic, col, title, sub, soon) => { const b = el('button', { class: 'sect' + (soon ? ' soon' : ''), style: `--sc:${col}`, dataset: { view: id }, onclick: () => this.menuView(id) }); b.innerHTML = `<span class="sect-ic">${icon(ic, 24)}</span>`; b.append(el('span', { class: 'sect-t' }, el('b', { text: title }), el('span', { text: sub })), el('span', { class: 'sect-go' })); b.lastChild.innerHTML = soon ? `<span class="badge">${t('soon')}</span>` : icon('chevron', 18); return b; };
     const pickScenario = (id) => { this.inputs.scenario.value = id; this.inputs.scenario.dispatchEvent(new Event('change')); };
     if (view === 'home') {
@@ -506,7 +519,7 @@ export class UI {
     }
     if (view === 'lab') {
       pickScenario('');
-      B.append(back(), el('h3', { text: t('sec_lab') }), el('div', { class: 'card lab-note' }, el('p', { text: t('lab_text') }), el('ul', { class: 'muted small' }, [t('lab_1'), t('lab_2'), t('lab_3')].map(x => el('li', { text: x })))));
+      B.append(head(t('sec_lab')), el('div', { class: 'card lab-note' }, el('p', { text: t('lab_text') }), el('ul', { class: 'muted small' }, [t('lab_1'), t('lab_2'), t('lab_3')].map(x => el('li', { text: x })))));
     } else if (view === 'resus' || view === 'chal' || view === 'echo' || view === 'infect') {
       const pick = view === 'resus' ? (s => s.kind === 'ACLS') : view === 'echo' ? (s => s.kind === 'Echo') : view === 'infect' ? (s => s.kind === 'Infectiology') : (s => s.kind !== 'ACLS' && s.kind !== 'Echo' && s.kind !== 'Infectiology');
       B.append(...listTop(), el('p', { class: 'muted small', text: t({ resus: 'resus_text', chal: 'chal_text', echo: 'echo_text', infect: 'inf_text' }[view]) }), this.dom.cards);
@@ -517,13 +530,13 @@ export class UI {
       if (!cur || !pick(cur)) { const first = this.scenarios.find(pick); if (first) pickScenario(first.id); }
     } else if (view === 'infect' || view === 'echo') {
       const k = view === 'infect' ? 'inf' : 'echo';
-      B.append(back(), el('h3', { text: t('sec_' + k) }), el('div', { class: 'card lab-note' }, el('p', { class: 'badge', text: t('soon') }), el('p', { text: t(k + '_plan') }),
+      B.append(head(t('sec_' + k)), el('div', { class: 'card lab-note' }, el('p', { class: 'badge', text: t('soon') }), el('p', { text: t(k + '_plan') }),
         el('ul', { class: 'muted small' }, t(k + '_items').map(x => el('li', { text: x }))), el('h4', { text: t('soon_sources') }), el('ul', { class: 'muted small' }, t(k + '_sources').map(x => el('li', { text: x })))));
     } else if (view === 'progress') {
-      B.append(back(), el('h3', { text: t('sec_prog') }), this.progressView());
+      B.append(head(t('sec_prog')), this.progressView());
     } else if (view === 'instructor') {
       pickScenario('');
-      B.append(back(), el('h3', { text: t('sec_inst') }), this.instructorView(), this.dom.cards);
+      B.append(head(t('sec_inst')), this.instructorView(), this.dom.cards);
       this.buildCards(false);
     } else if (view === 'skills') {
       const list = el('div', { class: 'cards' });
@@ -569,7 +582,7 @@ export class UI {
     const lvl = { beginner: 1, intermediate: 2, advanced: 3 };
     const badges = (s) => !s ? el('div', { class: 'badges' }, el('span', { class: 'badge kind', text: t('free_badge') })) : el('div', { class: 'badges' },
       el('span', { class: 'badge kind', text: s.kind }),
-      el('span', { class: 'badge', title: s.difficulty }, el('span', { class: 'lvl' }, [1, 2, 3].map(i => el('i', { class: i <= (lvl[s.difficulty] || 1) ? 'on' : '' }))), ' ', s.difficulty),
+      el('span', { class: 'badge', title: t('lvl_' + s.difficulty) }, el('span', { class: 'lvl' }, [1, 2, 3].map(i => el('i', { class: i <= (lvl[s.difficulty] || 1) ? 'on' : '' }))), ' ', t('lvl_' + s.difficulty)),
       el('span', { class: 'badge', text: `${Math.round(s.durationS / 60)} min` }));
     const mk = (id, title, summary, s) => el('button', { class: 'scard', dataset: { id, kind: s ? s.kind : 'free' }, 'aria-pressed': 'false', onclick: (e) => { this.inputs.scenario.value = id; this.inputs.scenario.dispatchEvent(new Event('change')); this._showStart(e); } },
       el('b', { text: title }), el('span', { class: 'sum', text: summary }), badges(s));
@@ -583,7 +596,7 @@ export class UI {
   _badges(s) {
     const lvl = { beginner: 1, intermediate: 2, advanced: 3 };
     return el('div', { class: 'badges' }, el('span', { class: 'badge kind', text: s.kind }),
-      el('span', { class: 'badge', title: s.difficulty }, el('span', { class: 'lvl' }, [1, 2, 3].map(i => el('i', { class: i <= (lvl[s.difficulty] || 1) ? 'on' : '' }))), ' ', s.difficulty),
+      el('span', { class: 'badge', title: t('lvl_' + s.difficulty) }, el('span', { class: 'lvl' }, [1, 2, 3].map(i => el('i', { class: i <= (lvl[s.difficulty] || 1) ? 'on' : '' }))), ' ', t('lvl_' + s.difficulty)),
       el('span', { class: 'badge', text: `${Math.round(s.durationS / 60)} min` }));
   }
   /** My progress: level, skill profile, achievements and history (this browser only). */
@@ -601,7 +614,7 @@ export class UI {
     box.append(el('h4', { text: t('prog_profile') }), el('div', { class: 'card prog-prof' }, AREAS.map(a => el('div', { class: 'crit' },
       el('span', { class: 'cl', text: t('area_' + a) }), el('span', { class: 'cp', text: t('prog_cases', { n: prof[a].n }) }),
       el('span', { class: 'bar' }, el('i', { class: (prof[a].mean ?? 0) >= 80 ? '' : (prof[a].mean ?? 0) >= 60 ? 'mid' : 'low', style: `width:${(prof[a].mean ?? 0).toFixed(0)}%` })),
-      el('span', { class: 'cd', text: t('prog_meanbest', { m: pct(prof[a].mean), b: pct(prof[a].best) }) })))));
+      el('span', { class: 'cd', text: prof[a].n ? t('prog_meanbest', { m: pct(prof[a].mean), b: pct(prof[a].best) }) : t('prog_none') })))));
     box.append(el('h4', { text: t('prog_ach') }), el('div', { class: 'achs' }, ach.map(a => el('div', { class: 'ach' + (a.ok ? ' ok' : ''), title: t('ach_' + a.id + '_d') }, el('b', { text: (a.ok ? '★ ' : '☆ ') + t('ach_' + a.id) }), el('span', { class: 'small muted', text: t('ach_' + a.id + '_d') })))));
     const hist = list.slice(-25).reverse();
     box.append(el('h4', { text: t('prog_hist') }), hist.length ? el('ol', { class: 'hist' }, hist.map(r => el('li', {},
@@ -655,9 +668,11 @@ export class UI {
     code.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
     box.append(el('div', { class: 'lv-join' }, el('h4', { text: t('lv_join_title') }), el('p', { class: 'muted small', text: t('lv_join_t') }), el('div', { class: 'row2' }, code, el('button', { class: 'primary', onclick: join, text: t('lv_join') }))));
     const chk = (key, label, get, set) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: get(), onchange: e => set(e.target.checked) }), ' ', t(label));
-    if (!this.instructor) { this.instructor = true; this.teach = true; if (this.dom.teach) this.dom.teach.hidden = false; }   // instructor mode shows the hidden physiology by default
+    // instructor mode shows the hidden physiology by default, but only in cases started from here (startMode): a learner who
+    // looked at this page must not find the answers on screen in the next scored case
+    this.instTeach ??= true;
     box.append(el('p', { text: t('inst_text') }),
-      chk('teach', 'teaching', () => this.teach, v => { this.teach = v; if (this.dom.teach) this.dom.teach.hidden = !v; }),
+      chk('teach', 'teaching', () => this.instTeach, v => { this.instTeach = v; }),
       chk('hints', 'hints', () => this.hints, v => { this.hints = v; }),
       el('p', { class: 'muted small', text: t('inst_pick') }));
     const tok = this.dom.instTok = el('input', { type: 'password', autocomplete: 'off', placeholder: 'API_TOKEN', value: this._apiToken || '', oninput: e => { this._apiToken = e.target.value; } });
@@ -714,11 +729,11 @@ export class UI {
     S.append(sel,
       el('div', { class: 'f wide' }, el('span', { text: t('who_patient') }), el('div', { class: 'seg sexseg', role: 'group', 'aria-label': t('sex') }, ...this.dom.sexBtns)),
       el('div', { class: 'f wide' }, el('span', { text: t('body_shape') }), el('div', { class: 'shapes', role: 'group', 'aria-label': t('body_shape') }, ...this.dom.shapeBtns)),
-      el('div', { class: 'f wide', title: t('ar_help') }, el('span', { text: t('who_state') }), el('div', { class: 'seg sexseg', role: 'group', 'aria-label': t('who_state') }, ...this.dom.arBtns)),
-      el('div', { class: 'row4' }, sex, num('inAge', t('age'), 18, 100, 1, 45), num('inH', t('height'), 140, 210, 1, 175), num('inW', t('weight'), 35, 250, 1, 80)),
+      el('div', { class: 'f wide', title: t('ar_help') }, el('span', { text: t('who_state') }), el('div', { class: 'seg sexseg seg3', role: 'group', 'aria-label': t('who_state') }, ...this.dom.arBtns)),
+      el('div', { class: 'row4 vals' }, sex, num('inAge', t('age'), 18, 100, 1, 45), num('inH', t('height'), 140, 210, 1, 175), num('inW', t('weight'), 35, 250, 1, 80)),
       el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('skin') }), tone), this.dom.bmi),
       el('label', { class: 'f wide' }, el('span', { text: t('learner') }), this.inputs.learner = el('input', { type: 'text', id: 'inLearner', maxlength: 64, autocomplete: 'off', value: this._learner || '', oninput: e => { this._learner = e.target.value; } })),
-      el('button', { id: 'btnStart', class: 'primary big wide', onclick: () => { if (!this.updateBmi()) return; this._mode = this._view; this.onStart?.(this.readSetup()); }, text: this.sim.patient ? t('restart') : t('start_case') }), this.dom.info);
+      el('button', { id: 'btnStart', class: 'primary big wide', onclick: () => { if (!this.updateBmi()) return; this.startMode(this._view); this.onStart?.(this.readSetup()); }, text: this.sim.patient ? t('restart') : t('start_case') }), this.dom.info);
     if (this.dom.menuR) this.dom.menuR.hidden = this._view === 'home';
     this.buildCards(); this.syncSpecInputs(); this.showScenarioInfo(); stepify(S);
   }
@@ -743,7 +758,7 @@ export class UI {
   showScenarioInfo() {
     const id = this.inputs.scenario.value, sc = this.scenarios.find(s => s.id === id); this.dom.info.replaceChildren();
     if (!sc) return; const x = scenarioText(sc);
-    this.dom.info.append(el('p', { class: 'summary', text: x.summary }), el('div', { class: 'muted small', text: `${sc.kind} · ${sc.difficulty} · ${Math.round(sc.durationS / 60)} min` }));
+    this.dom.info.append(el('p', { class: 'summary', text: x.summary }), el('div', { class: 'muted small', text: `${sc.kind} · ${t('lvl_' + sc.difficulty)} · ${Math.round(sc.durationS / 60)} min` }));
   }
   readSetup() {
     const id = this.inputs.scenario.value || null;
@@ -800,6 +815,7 @@ export class UI {
     this.closeMenu(false); this._speedBefore = 0;
     this.echoLab?.stop(); this.bronch?.stop(); this._busy = null;                 // the last patient's echo or scope window does not stay open, nor its "under way" wait
     this.logLines = []; this.dom.logList.replaceChildren(); this.guide = null; this._unseen = 0; this._logBadge(); this.toggleLog(false);
+    this.handsOn?.end(); this._cprWarnT = null; this.lastDebrief?.remove(); this.lastDebrief = null;   // no instrument still in hand, no warning timer and no debrief from the last patient
     this.effects.reset(); this.effLines = []; this.dom.effList.replaceChildren(); this.drugClock = {}; this._labsSeen = 0;
     this.speaker?.reset(); this.bodySound?.stop(); this._talkS = null; this._saidAt = 0; if (this.dom.say) this.dom.say.hidden = true;
     document.querySelectorAll('.ecg12-modal').forEach(m => m.remove());   // the last patient's 12-lead does not stay open
@@ -817,10 +833,11 @@ export class UI {
       setTimeout(() => this.startGuide(skill), 400);
     }
     this.liveLink?.start();                                         // live instructor channel (online sessions only)
-    this.dom.teamBox?.replaceChildren(); this._teamId = 0;
+    this.dom.teamBox?.replaceChildren();
+    this._teamId = Math.max(0, ...(this.sim.patient?.team?.orders || []).map(o => Number(o.id) || 0));   // after a resume the ids carry on from the log, or the next order is refused as a duplicate
     this.coach?.start(); if (this.coach && this.pendingSkill) this.coach.box.hidden = true;   // skills training: the guided panel is the help
     const sc0 = this.scenarios.find(s => s.id === this.sim.scenarioId);
-    if (sc0 && !this.pendingSkill && !resumed) { const sp = this.sim.speed; this.sim.setSpeed(0); prebrief(scenarioText(sc0), !!this.teamMode).then((r) => { this.teamMode = !!r?.team; const c = this.dom.opts?.querySelector('#chkTeam'); if (c) c.checked = this.teamMode; if (this.sim.patient && !this.sim.finished && this.sim.speed === 0) this.sim.setSpeed(sp || 1); }); }   // scored case: pre-brief first, the clock waits
+    if (sc0 && !this.pendingSkill && !resumed) { const sp = this.sim.speed; this.sim.setSpeed(0); prebrief(scenarioText(sc0), !!this.teamMode).then((r) => { this.setTeam(!!r?.team); if (this.sim.patient && !this.sim.finished && this.sim.speed === 0) this.sim.setSpeed(sp || 1); }); }   // scored case: pre-brief first, the clock waits
     if (this.sim.patient?.ward) { this.wardView = new WardView(this); this.tab = 'tab_ward'; this.panelOpen = true; this.dom.card.hidden = true; this.buildTabs(); }   // infectiology cases open the ward workspace
     if (this.scenarios.find(s => s.id === this.sim.scenarioId)?.kind === 'Echo') setTimeout(() => this.echoLab?.start(), 400);   // focused echo cases open the echo window
     this.dom.pins.classList.add('learn'); clearTimeout(this._learnT); this._learnT = setTimeout(() => this.dom.pins.classList.remove('learn'), 8000);   // names of the markers show for 8 s, then only on hover
@@ -1088,20 +1105,21 @@ export class UI {
   }
   panelCirc(P) {
     const rate = el('input', { type: 'number', id: 'inCprRate', value: 110, min: 60, max: 180 }), depth = el('input', { type: 'number', id: 'inCprDepth', value: 5.5, min: 2, max: 8, step: 0.5 }), en = el('input', { type: 'number', id: 'inEnergy', value: 200, min: 50, max: 360, step: 10 });
-    const surf = el('select', { id: 'selSurf', onchange: () => this.act({ type: 'cpr.surface', surface: surf.value }) }, el('option', { value: 'hard', text: t('cp_hard') }), el('option', { value: 'soft', text: t('cp_soft') }));
+    const pc = this.sim.patient;   // the section is rebuilt each time it opens: its menus show what is set now, not the defaults
+    const surf = el('select', { id: 'selSurf', onchange: () => this.act({ type: 'cpr.surface', surface: surf.value }) }, el('option', { value: 'hard', text: t('cp_hard'), selected: pc?.cpr?.surface !== 'soft' }), el('option', { value: 'soft', text: t('cp_soft'), selected: pc?.cpr?.surface === 'soft' }));
     this.dom.cprFb = el('div', { class: 'fb' }); this.dom.defStatus = el('div', { class: 'fb' });
     P.append(el('h4', { text: t('cp_cpr') }),
       el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('cp_cprrate') }), rate), el('label', { class: 'f' }, el('span', { text: t('cp_cprdepth') }), depth)),
       el('div', { class: 'stack' }, this.btn(t('cp_auto'), () => this.act({ type: 'cpr.start', mode: 'auto', opts: { rate: Number(rate.value), depth: Number(depth.value), ratio: '30:2' }, surface: surf.value }, t('cp_auto')), 'act primary', { id: 'btnCpr' }),
         this.btn(t('cp_cont'), () => this.act({ type: 'cpr.start', mode: 'auto', opts: { rate: Number(rate.value), depth: Number(depth.value), ratio: 'continuous' }, surface: surf.value }, t('cp_cont')), 'act'),
-        this.btn(t('cp_manual') + '  [C]', () => this.manualCompress(Number(depth.value)), 'act', { id: 'btnManual' }),
+        this.btn(t('cp_manual') + (TOUCH ? '' : '  [C]'), () => this.manualCompress(Number(depth.value)), 'act', { id: 'btnManual' }),
         this.btn(t('cp_switch'), () => this.act({ type: 'cpr.switch' }, t('cp_switch')), 'act'), this.btn(t('cp_stopcpr'), () => this.act({ type: 'cpr.stop' }, t('cp_stopcpr')), 'act danger')),
       el('label', { class: 'f' }, el('span', { text: t('cp_surface') }), surf), this.dom.cprFb,
       el('h4', { text: t('cp_defib') }),
       el('div', { class: 'row2' }, this.btn(t('cp_pads'), () => this.act({ type: 'defib.pads' }, t('cp_pads')), 'act', { id: 'btnPads' }),
         el('label', { class: 'f' }, el('span', { text: t('cp_energy') }), en)),
       el('div', { class: 'row3' }, this.btn(t('cp_charge'), () => { this.act({ type: 'defib.setEnergy', energy: Number(en.value) }); this.act({ type: 'defib.charge' }, t('cp_charge')); }, 'act', { id: 'btnCharge' }), this.btn('⚡ ' + t('cp_shock'), () => this.act({ type: 'defib.shock' }, t('ev_shock')), 'act danger big', { id: 'btnShock' }),
-        el('select', { id: 'selDefMode', onchange: e => this.act({ type: 'defib.mode', mode: e.target.value }) }, el('option', { value: 'async', text: t('cp_async') }), el('option', { value: 'sync', text: t('cp_sync') }))), this.dom.defStatus);
+        el('select', { id: 'selDefMode', onchange: e => this.act({ type: 'defib.mode', mode: e.target.value }) }, el('option', { value: 'async', text: t('cp_async'), selected: pc?.defib?.mode !== 'sync' }), el('option', { value: 'sync', text: t('cp_sync'), selected: pc?.defib?.mode === 'sync' }))), this.dom.defStatus);
   }
   panelProc(P) {
     const sel = (id, opts, def) => el('select', { id }, opts.map(([v, l]) => el('option', { value: v, text: l, ...(v === def ? { selected: true } : {}) })));
@@ -1142,7 +1160,8 @@ export class UI {
     const att = (k, key) => this.btn(t(key), () => this.act({ type: 'monitor.attach', items: { [k]: true } }, t(key)), 'act', { dataset: { att: k } });
     const amb = el('input', { type: 'number', id: 'inAmb', value: 22, min: 5, max: 40, step: 1 });
     P.append(el('h4', { text: t('od_monitor') }), el('div', { class: 'stack' }, att('ecgLeads', 'od_ecg'), att('spo2Probe', 'od_spo2'), this.btn(t('od_nibp'), () => { this.act({ type: 'monitor.attach', items: { nibp: true } }); this.act({ type: 'nibp.cycle' }, t('od_nibp')); }, 'act'), att('aline', 'od_aline'), att('capnography', 'od_capno'), att('tempProbe', 'od_temp'), this.btn(t('od_iv'), () => this.act({ type: 'iv.access' }, t('od_iv')), 'act')),
-      el('h4', { text: t('od_orders') }), el('div', { class: 'stack' }, this.btn(t('od_ecg12'), () => { const r = this.act({ type: 'order', what: 'ecg12' }, t('od_ecg12')); showEcg12(this); if (r?.result) this.showResult(r.result); }, 'act'),   // the tracing itself (panels2.js), plus the case's written result if it has one this.btn(t('od_trop'), () => { const r = this.act({ type: 'order', what: 'troponin' }, t('od_trop')); if (r?.result) this.showResult(r.result); }, 'act'),
+      el('h4', { text: t('od_orders') }), el('div', { class: 'stack' }, this.btn(t('od_ecg12'), () => this.orderEcg12(), 'act'),   // the tracing itself (panels2.js), plus the case's written result if it has one
+        this.btn(t('od_trop'), () => { const r = this.act({ type: 'order', what: 'troponin' }, t('od_trop')); if (r?.result) this.showResult(r.result); }, 'act'),
         this.btn(t('od_aspirin'), () => this.act({ type: 'order', what: 'aspirin', mg: 324 }, t('od_aspirin')), 'act'), this.btn(t('od_cath'), () => this.act({ type: 'order', what: 'cath_lab' }, t('od_cath')), 'act'), this.btn(t('od_call_help'), () => this.act({ type: 'order', what: 'call_help' }, t('od_call_help')), 'act'), this.btn(t('od_declare_cico'), () => this.act({ type: 'order', what: 'declare_cico' }, t('od_declare_cico')), 'act'), this.btn(t('od_ttm'), () => { this.act({ type: 'order', what: 'temperature_control' }); this.act({ type: 'thermal.device', target: 36 }, t('od_ttm')); }, 'act')),
       el('h4', { text: t('lab_title') }), el('div', { class: 'stack grid2' }, ...LAB_KINDS.map(k => this.btn(t('lab_' + k), () => this.act({ type: 'lab.order', kind: k }, t('lab_' + k)), 'act', { dataset: { lab: k } }))),
       this.dom.labBox = el('div', { class: 'labs' }),
@@ -1364,7 +1383,7 @@ export class UI {
     return t('gd_f_' + f.k, { v: n(f.v), lim: n(f.lim) });
   }
   _missBox(miss, s) {
-    const fix = this.level === 'expert' ? null : t('gd_fix_' + (s.hand?.gesture || 'place'));
+    const g0 = s.hand?.gesture || 'place', fix = this.level === 'expert' ? null : t('gd_fix_' + g0 + (TOUCH && (g0 === 'push' || g0 === 'stroke') ? '_t' : ''));   // on a phone there is no cursor and no wheel
     return el('div', { class: 'pw-miss', role: 'alert' },
       el('b', { text: t('gd_miss_title', { n: miss.n }) }),
       el('ul', {}, miss.fl.map(f => el('li', { text: this._faultText(f, s) }))),
@@ -1422,7 +1441,7 @@ export class UI {
   toggleLog(open = this.dom.logBox?.hidden) {
     const b = this.dom.logBox; if (!b) return;
     b.hidden = !open; this.dom.btnLog?.setAttribute('aria-expanded', String(!!open)); this.dom.btnLog?.classList.toggle('on', !!open);
-    if (open) { this._unseen = 0; this._logBadge(); }
+    if (open) { this._unseen = 0; this._logBadge(); if (this.dom.opts) this.dom.opts.open = false; }   // one sheet over the view at a time
   }
   _logBadge() { const c = this.dom.logBadge; if (!c) return; c.hidden = !this._unseen; c.textContent = this._unseen > 99 ? '99+' : String(this._unseen || ''); }
   describe(ev) {
@@ -1529,7 +1548,7 @@ export class UI {
     // teaching overlay
     if (this.teach) {
       const s = p.snapshot(), rows = [['SaO2', fmt(s.spo2True) + ' %'], ['PaO2', fmt(s.pao2, 0) + ' mmHg'], ['PaCO2', fmt(s.paco2, 0) + ' mmHg'], ['pH', fmt(s.ph, 2)], ['HCO3', fmt(s.hco3, 0)], [t('mon_hr'), fmt(s.hr, 0)], ['CO', fmt(s.co, 1) + ' L/min'], ['MAP', fmt(s.map, 0)], ['SVR', fmt(s.svr, 0)], ['CPP', fmt(s.cpp, 0)],
-        ['Lactate', fmt(s.lactate, 1)], ['Hb', fmt(s.hb, 1)], ['Blood lost', fmt(s.fractionLost * 100, 0) + ' %'], [t('mon_temp') + ' core', fmt(s.core, 1)], ['BIS', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).bis, 0)], ['NMB', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).nmb * 100, 0) + ' %'],
+        [t('lab_lactate'), fmt(s.lactate, 1)], ['Hb', fmt(s.hb, 1)], [t('tp_lost'), fmt(s.fractionLost * 100, 0) + ' %'], [t('tp_core'), fmt(s.core, 1)], ['BIS', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).bis, 0)], ['NMB', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).nmb * 100, 0) + ' %'],
         ...Object.keys(p.drugs.pk).filter(k => p.drugs.ce(k) > 0.001).map(k => ['Ce ' + k, fmt(p.drugs.ce(k), 2)])];
       this.dom.teach.replaceChildren(el('h3', { text: t('teach_title') }), el('dl', {}, rows.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]).flat()));
     }
@@ -1540,7 +1559,8 @@ export class UI {
     if (h && this._mouse) { this.dom.tip.hidden = false; this.dom.tip.textContent = t(h.label); this.dom.tip.style.left = this._mouse.x + 14 + 'px'; this.dom.tip.style.top = this._mouse.y + 10 + 'px'; } else this.dom.tip.hidden = true;
   }
   drawTrend() {
-    const c = this.dom.trend, g = c.getContext('2d'), W = c.width, H = c.height, data = this.sim.trend;
+    const c = this.dom.trend; if (!c || !c.clientWidth) return;                 // hidden (phones, or a column too short for it): nothing to paint
+    const g = c.getContext('2d'), W = c.width, H = c.height, data = this.sim.trend;
     g.fillStyle = '#05080b'; g.fillRect(0, 0, W, H);
     const L = 30, R = 30, T = 18, B = 16, font = '600 10px "Segoe UI", system-ui, sans-serif';
     g.font = font; g.textBaseline = 'middle';
@@ -1568,6 +1588,9 @@ export class UI {
 
   // ---------------------------------------------------------------- debrief
   /** S: the finished case (scenario, patient, session), captured when the learner ended it, so a debrief never describes another case. */
+  /** A 12-lead: the order (scored), the tracing itself and the case's written result. Asked for from the Orders section or the chest menu. */
+  orderEcg12() { const r = this.act({ type: 'order', what: 'ecg12' }, t('od_ecg12')); showEcg12(this); if (r?.result) this.showResult(r.result); return r; }
+
   showDebrief(out, self = null, S = { scenarioId: this.sim.scenarioId, patient: this.sim.patient, session: this.sim.session, playedT: this.sim.playedT }) {
     const x = S.scenarioId ? scenarioText(this.scenarios.find(s => s.id === S.scenarioId)) : null;
     const sc = (out.server && out.server.score) || out.local;
@@ -1622,7 +1645,7 @@ export class UI {
       keyBox.replaceChildren(el('table', { class: 'rec-crit' }, ...Object.entries(k).map(([n, s]) => el('tr', {}, el('td', { text: t('rec_k_' + n) }), el('td', { text: s == null ? '—' : mmss(s) })))));
       momBox.lastChild.replaceWith(momentsList(rec.tl, k, (ev) => this.describe(ev), (s) => { P.show('analysis'); mark(s); }));
     }, 30);
-    ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+    this.lastDebrief?.remove(); this.lastDebrief = ov;        // Finish & score opens it again, with what was typed in it (a stray click on the backdrop does not close it)
     ov.append(box); document.body.append(ov);
   }
   /** Debrief timeline: true HR/MAP, SpO2, EtCO2/RR lanes with every learner action marked; hover reads the values. */
@@ -1750,7 +1773,10 @@ export class UI {
     if (Wd <= 600) {                                                            // phones: the panels are bottom sheets and the HUD sits on top, so the free space is a band in between
       l = 0; if (r > Wd * 0.6) r = 0;
       const top = this.root.querySelector('.hud-top'); if (vis(top)) tp = top.getBoundingClientRect().bottom;
-      for (const e of [this.dom.left, this.dom.panelWrap, this.dom.card, this.dom.dock]) if (vis(e)) { const b = e.getBoundingClientRect(); if (b.bottom > Hd * 0.6 && b.top > Hd * 0.2) bt = Math.max(bt, Hd - b.top); }
+      for (const e of [this.dom.panelWrap, this.dom.card, this.dom.dock]) if (vis(e)) { const b = e.getBoundingClientRect(); if (b.bottom > Hd * 0.6 && b.top > Hd * 0.2) bt = Math.max(bt, Hd - b.top); }
+      if (!r && vis(this.dom.monWrap)) {                                        // the small monitor: the patient goes under it when there is room, beside it when a tall panel leaves only a strip
+        const m = this.dom.monWrap.getBoundingClientRect(); if (Hd - bt - m.bottom > Hd * 0.22) tp = Math.max(tp, m.bottom); else r = Wd - m.left;
+      }
       if (Hd - tp - bt < Hd * 0.2) bt = Math.max(0, Hd * 0.8 - tp);             // never squeeze the view below a fifth of the screen
     }
     this.scene.inset = { l, r, t: tp, b: bt };

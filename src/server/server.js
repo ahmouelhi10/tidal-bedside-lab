@@ -23,7 +23,7 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 export const LIMITS = Object.freeze({
   maxBodyBytes: 1_000_000, maxEvents: 20_000, maxSimSeconds: 4 * 3600, maxStrLen: 64,
   body: { age: BODY_LIMITS.age, heightCm: BODY_LIMITS.heightCm, weightKg: BODY_LIMITS.weightKg }, bmi: BODY_LIMITS.bmi,        // BMI envelope = the range covered by the engine's baseline sweep test
-  ratePerMinute: 120, replayTimeoutMs: 120_000, replayConcurrency: 2, replayQueue: 100,
+  ratePerMinute: Number(process.env.RATE_PER_MINUTE) || 600, replayTimeoutMs: 120_000, replayConcurrency: 2, replayQueue: 100,
   // per client address, sized for a whole class behind one school address: no one address can take every replay slot, nor
   // create sessions without end; a session left open (never submitted) is deleted after staleOpenHours
   replaysPerAddress: 50, sessionsPerAddressHour: 600, staleOpenHours: 48,
@@ -139,10 +139,10 @@ export class SessionStore {
 /** The key the per-address limits use: an IPv4 address as is, an IPv6 address by its /64 prefix (one subscriber usually holds a
  *  whole /64, so counting each of its addresses separately would multiply every limit; audit run 3). */
 export function addressKey(addr) {
-  let a = String(addr || '?').toLowerCase().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');   // IPv4-mapped IPv6 -> IPv4
+  let a = String(addr || '?').toLowerCase().replace(/%.*$/, '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');   // zone id (%eth0) dropped, IPv4-mapped IPv6 -> IPv4
   if (net.isIP(a) !== 6) return a;
   const [head, tail = ''] = a.split('::'), h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
-  const full = a.includes('::') ? [...h, ...Array(8 - h.length - t.length).fill('0'), ...t] : h;
+  const full = a.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;   // never a negative length, whatever a proxy put in the header
   return full.slice(0, 4).map(x => parseInt(x || '0', 16).toString(16)).join(':') + '::/64';
 }
 
@@ -170,7 +170,8 @@ export class ReplayPool {
       for (let i = 1; i < this.queue.length; i++) { const [r, s0] = rank(this.queue[i]), [rb, sb] = rank(this.queue[best]); if (r < rb || (r === rb && s0 < sb)) best = i; }
       const [job] = this.queue.splice(best, 1); this.running++; this.runningBy.set(job.key, (this.runningBy.get(job.key) || 0) + 1); this.startedAt.set(job.key, ++this.starts);
       if (this.startedAt.size > 10_000) for (const k of this.startedAt.keys()) if (!this.runningBy.has(k) && !this.queue.some(j => j.key === k)) this.startedAt.delete(k);   // forget idle addresses
-      const w = this.spawn(job.data);
+      let w; try { w = this.spawn(job.data); }
+      catch (e) { this.running--; const k0 = (this.runningBy.get(job.key) || 1) - 1; if (k0 > 0) this.runningBy.set(job.key, k0); else this.runningBy.delete(job.key); job.reject(Object.assign(e, { status: 503 })); continue; }   // no threads or no memory: this job fails, the slot stays usable
       let done = false;
       const finish = (fn, v) => {
         if (done) return; done = true; clearTimeout(timer); this.running--;
@@ -180,6 +181,7 @@ export class ReplayPool {
       const timer = setTimeout(() => finish(job.reject, Object.assign(new Error('replay timeout'), { status: 504 })), this.timeout);
       w.once('message', m => (m.ok ? finish(job.resolve, m) : finish(job.reject, Object.assign(new Error(m.error), { status: 422 }))));
       w.once('error', e => finish(job.reject, Object.assign(e, { status: 500 })));
+      w.once('exit', (code) => finish(job.reject, Object.assign(new Error('replay worker stopped (' + code + ')'), { status: 500 })));   // a worker that ends without answering frees its slot at once, not after the timeout
     }
   }
 }
@@ -190,7 +192,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   const pool = new ReplayPool({ concurrency: LIMITS.replayConcurrency, maxQueue: LIMITS.replayQueue, timeoutMs: LIMITS.replayTimeoutMs });
   const inflight = new Set();                                      // session ids (and id:self) with a submit or self-assessment in progress
   const started = Date.now(), hits = new Map(), created = new Map(), replaysBy = new Map();
-  const PER = { replays: LIMITS.replaysPerAddress, sessionsHour: LIMITS.sessionsPerAddressHour, ...perAddress };   // tests lower them
+  const PER = { replays: LIMITS.replaysPerAddress, sessionsHour: LIMITS.sessionsPerAddressHour, ratePerMinute: LIMITS.ratePerMinute, ...perAddress };   // tests lower them
   const storeBudget = PER.storeBytes ?? LIMITS.storeBytes, savedBy = new Map();   // savedBy: bytes of logs saved per address in the current hour
   /** Counts one event for an address in the current hour; returns the count. */
   const perHour = (m, ip) => { const now = Date.now(), w = m.get(ip); if (!w || now - w.start > 3600_000) { m.set(ip, { start: now, n: 1 }); return 1; } return ++w.n; };
@@ -205,7 +207,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   const rateLimited = (ip) => {
     const now = Date.now(), w = hits.get(ip);
     if (!w || now - w.start > 60_000) { hits.set(ip, { start: now, n: 1 }); return false; }
-    w.n++; return w.n > LIMITS.ratePerMinute;
+    w.n++; return w.n > PER.ratePerMinute;
   };
   setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (now - v.start > 60_000) hits.delete(k); }, 60_000).unref();
 
@@ -339,6 +341,18 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
   }
 
   const packedCache = new Map();                                     // file -> { etag, br, gzip } (promises of the compressed bytes)
+  const etagCache = new Map();                                       // file -> { key (size+mtime), tag (hash of the content) }
+  /** ETag from the file's content: a redeploy checks out the same bytes with a new modification time, and a phone that
+   *  already holds the 8.9 MB of models and code must not download them again (audit run 5). */
+  function etagOf(file, st) {
+    const key = st.size + ':' + Math.floor(st.mtimeMs), e = etagCache.get(file);
+    if (e && e.key === key) return e.tag;
+    const tag = '"' + crypto.createHash('sha256').update(fs.readFileSync(file)).digest('base64url').slice(0, 22) + '"';
+    if (etagCache.size > 2000) etagCache.clear();
+    etagCache.set(file, { key, tag }); return tag;
+  }
+  /** Does If-None-Match hold this tag? The header may be a list, and a proxy may have weakened the tags with W/. */
+  const tagMatches = (header, tag) => String(header || '').split(',').some(x => x.trim().replace(/^W\//, '') === tag);
   function packed(file, etag, enc) {
     let e = packedCache.get(file); if (!e || e.etag !== etag) packedCache.set(file, e = { etag });
     return (e[enc] ??= fs.promises.readFile(file).then(b => (enc === 'br' ? brotli(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } }) : gzip(b, { level: 6 }))).catch((err) => { e[enc] = null; throw err; }));
@@ -356,18 +370,18 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
     if (!st.isFile()) return fail(res, 404, 'not found');
     const ext = path.extname(file).toLowerCase();
     if (!MIME[ext]) return fail(res, 404, 'not found');
-    const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const etag = etagOf(file, st);
     const enc = COMPRESSIBLE.has(ext) && st.size > 1024 ? pickEncoding(req.headers['accept-encoding']) : null;
     if (enc) {
       const tag = etag.slice(0, -1) + '-' + enc + '"', h = { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], ETag: tag, 'Cache-Control': 'no-cache', 'Content-Encoding': enc, Vary: 'Accept-Encoding' };
-      if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); return res.end(); }
+      if (tagMatches(req.headers['if-none-match'], tag)) { res.writeHead(304, h); return res.end(); }
       let real = file; try { real = fs.realpathSync.native(file); } catch { /* keep the resolved path */ }   // one cache entry per real file: on a case-insensitive disk /A.js and /a.js are the same file (audit run 3)
       packed(real, etag, enc).then((buf) => { res.writeHead(200, { ...h, 'Content-Length': buf.length }); res.end(req.method === 'HEAD' ? undefined : buf); })
         .catch((e) => { info('error', 'static compress failed', { file: path.basename(file), err: e.code || String(e.message || e) }); if (!res.headersSent) fail(res, 500, 'read failed'); else res.destroy(); });
       return;
     }
     const headers = { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], 'Content-Length': st.size, ETag: etag, 'Cache-Control': 'no-cache', ...(COMPRESSIBLE.has(ext) ? { Vary: 'Accept-Encoding' } : {}) };       // always revalidate (ETag): engine and client modules must never be a stale mix after a deployment
-    if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+    if (tagMatches(req.headers['if-none-match'], etag)) { res.writeHead(304, headers); return res.end(); }
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
     // a read that fails after the stat (file removed, descriptor limit, I/O error) ends this response only; without the
@@ -425,11 +439,24 @@ export function createServer({ port = 8080, host = '0.0.0.0', dataDir = path.joi
       if (!res.headersSent) fail(res, status, status >= 500 ? 'internal error' : e.message);
     } finally { info('debug', 'req', { m: req.method, u: req.url.slice(0, 120), ms: Date.now() - t0 }); }
   });
-  server.requestTimeout = 30_000; server.headersTimeout = 10_000; server.keepAliveTimeout = 5_000;
+  server.requestTimeout = 30_000; server.headersTimeout = 65_000; server.keepAliveTimeout = 61_000;   // a proxy that reuses an idle connection must not meet a socket this server has just closed (audit run 5)
+  let openReqs = 0;                                                  // requests still being answered, for the drain on shutdown
+  server.on('request', (req, res) => { openReqs++; res.on('close', () => { openReqs--; }); });
   return {
     server, store, packedFiles: () => packedCache.size,   // compressed copies held in memory (tests)
     listen: () => new Promise((resolve) => server.listen(port, host, () => resolve(server.address()))),
-    close: () => new Promise((resolve) => { live.close(); server.close(() => resolve()); server.closeAllConnections?.(); }),
+    openRequests: () => openReqs,
+    /** Stop serving. A submit being replayed is given up to drainMs to finish and answer: a deploy or a restart must not
+     *  cut off a learner's case the moment it is being verified (audit run 5). */
+    close: (drainMs = 0) => new Promise((resolve) => {
+      live.close(); server.close(() => resolve()); server.closeIdleConnections?.();
+      const t0 = Date.now();
+      const tick = () => {
+        if (openReqs > 0 && Date.now() - t0 < drainMs) { server.closeIdleConnections?.(); return setTimeout(tick, 100).unref?.(); }
+        server.closeAllConnections?.();
+      };
+      tick();
+    }),
   };
 }
 
@@ -453,6 +480,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const webDir = process.env.WEB_DIR ? path.resolve(process.env.WEB_DIR) : undefined;
   const s = createServer({ port, host, dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : undefined, ...(webDir ? { webDir } : {}) });
   s.listen().then(addr => log('info', 'listening', { addr, version: VERSION, instructorApi: Boolean(process.env.API_TOKEN) }));
-  const stop = (sig) => { log('info', 'shutting down', { sig }); s.close().then(() => process.exit(0)); setTimeout(() => process.exit(1), 5000).unref(); };
+  // a deploy or a restart: a submit being replayed has up to 25 s to answer the learner before the sockets are cut (audit run 5)
+  const stop = (sig) => { log('info', 'shutting down', { sig }); s.close(25_000).then(() => process.exit(0)); setTimeout(() => process.exit(1), 30_000).unref(); };
   process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
 }

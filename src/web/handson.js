@@ -67,6 +67,7 @@ export class HandsOn {
     // the release that drops or finishes the instrument belongs to the instrument: it must not also reach the canvas as a
     // click on the patient (which would fire that body zone's own action and pull the learner out of the procedure)
     window.addEventListener('pointerup', (e) => { if (this.active) { if (this.active.phase !== 'drag' || e.target === c) e.stopImmediatePropagation(); this._up(e); } }, true);
+    window.addEventListener('pointercancel', () => { if (this.active) { const d = this.active.onDone; this.end(); d?.(null); } }, true);   // the browser took the touch (a system gesture): the instrument goes back on the table
     // while a gesture is running, the canvas belongs to the instrument (no camera drag, no hotspot clicks)
     c.addEventListener('pointerdown', (e) => {
       if (this.active?.phase === 'placed') { e.stopImmediatePropagation(); e.preventDefault(); this._down(e); }

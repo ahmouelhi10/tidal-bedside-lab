@@ -1,4 +1,4 @@
-// Procedure démarche: was each procedure done in the right order, with its preparation and its confirmation?
+// Procedure sequence: was each procedure done in the right order, with its preparation and its confirmation?
 // Scored ONLY from the replay log (plus the flags a scenario set before t = 0), like every other criterion, so the
 // server's replay gives the same result. Most checks are real engine events (monitoring, oxygen, drugs, devices).
 // A few safety steps leave no physical trace (skin antisepsis, "stand clear", the pre-induction check-list): the
@@ -23,7 +23,7 @@ const ANALGESIA = new Set(['fentanyl', 'remifentanil', 'ketamine']);
 /** id -> { label, ref, anchor(p) -> t | null, checks: [{ id, label, w, declared?, frac(p, t, x) -> 0..1 }] } */
 export const DEMARCHE = {
   rsi: {
-    label: 'Intubation démarche: monitoring, IV, position, 3-min pre-oxygenation, paralysis time, EtCO2 confirmation, ventilation', ref: 'weingart2012',
+    label: 'Intubation sequence: monitoring, IV, position, 3-min pre-oxygenation, paralysis time, EtCO2 confirmation, ventilation', ref: 'weingart2012',
     anchor: p => firstT(evs(p, 'airway.intubate')),
     ctx: (p, tA) => ({ tI: firstT(evs(p, 'drug.bolus', e => INDUCTION.has(e.drug) && e.t <= tA)) ?? tA }),
     checks: [
@@ -40,7 +40,7 @@ export const DEMARCHE = {
     ],
   },
   defib: {
-    label: 'Defibrillation démarche: compress first, pads, charge during CPR, stand clear, resume CPR at once', ref: 'aha2025_part9',
+    label: 'Defibrillation sequence: compress first, pads, charge during CPR, stand clear, resume CPR at once', ref: 'aha2025_part9',
     anchor: p => firstT(evs(p, 'defib.shock')),
     checks: [
       { id: 'cpr_first', label: 'Compressions started before the first shock', w: 1, frac: (p, t) => (before(p, 'cpr.start', t) || before(p, 'cpr.compress', t) ? 1 : 0) },
@@ -70,7 +70,7 @@ export const DEMARCHE = {
     ],
   },
   chest: {
-    label: 'Chest decompression démarche: examine, prepare, decompress, reassess, analgesia before the drain', ref: 'atls',
+    label: 'Chest decompression sequence: examine, prepare, decompress, reassess, analgesia before the drain', ref: 'atls',
     anchor: p => firstT(evs(p, 'procedure.needle_decompression')) ?? firstT(evs(p, 'procedure.chest_tube')),
     ctx: (p) => ({ tD: firstT(evs(p, 'procedure.chest_tube')) }),
     checks: [
@@ -81,7 +81,7 @@ export const DEMARCHE = {
     ],
   },
   bronch: {
-    label: 'Bronchoscopy démarche: FiO2 1.0 before the scope, capnography on, look then act, short look, re-check after moving the tube', ref: 'design',
+    label: 'Bronchoscopy sequence: FiO2 1.0 before the scope, capnography on, look then act, short look, re-check after moving the tube', ref: 'design',
     anchor: p => firstT(evs(p, 'bronch.insert')),
     checks: [
       { id: 'fio2', label: 'FiO2 >= 0.9 before the scope goes in', w: 2, frac: (p, t) => (before(p, 'vent.set', t, e => (e.settings?.fio2 ?? 0) >= 0.9) ? 1 : 0) },
@@ -97,7 +97,7 @@ export const DEMARCHE = {
     ],
   },
   fona: {
-    label: 'Front-of-neck démarche: declare CICO, extend the neck, identify the membrane, confirm with EtCO2 and ventilate', ref: 'das2015',
+    label: 'Front-of-neck sequence: declare CICO, extend the neck, identify the membrane, confirm with EtCO2 and ventilate', ref: 'das2015',
     anchor: p => firstT(evs(p, 'procedure.cricothyroidotomy')),
     checks: [
       { id: 'declare', label: 'CICO declared before the incision', w: 1, frac: (p, t) => (before(p, 'order', t, e => e.what === 'declare_cico') ? 1 : 0) },

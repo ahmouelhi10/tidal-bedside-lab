@@ -16,7 +16,7 @@ import { DripAnim, dropAt } from './drip.js';
 import { syringePumps, pumpScreen, SYRINGE_ML } from './syringe.js';
 import { injectionPlan } from './injection.js';
 import { t as tr, drugName } from './i18n.js';
-import { CamMove, moveDuration, handheld, handheldAmp } from './camera-rig.js';
+import { CamMove, moveDuration, handheld, handheldAmp, blocksView } from './camera-rig.js';
 import { Renderer, mat4, vec3 } from './gl/renderer.js';
 import { box, sphere, cylinder } from './gl/geometry.js';
 import { morphology, buildBody, supineMatrix, SKIN_TONES, skinColor, localToWorld } from './gl/body.js';
@@ -73,6 +73,8 @@ const CROWN_X = 0.93, BED_TOP = 0.86, TONE_REF = [0.80, 0.60, 0.44];
 // Room and equipment layout (metres; the bed is centred on x = -0.1, the patient's head points to +x). The IV pole stands on the far side, by the IV arm, out of the overview's line of sight.
 const ROOM = { x0: -3.0, x1: 1.95, z0: -2.6, z1: 3.7, h: 3.0 };
 const POLE = [0.0, 0, -0.8], CART = [-1.7, 0, -1.4], STAND = [1.55, -0.95], VENT = [1.45, 0, 0.95];
+/** Tall equipment a pulled-back camera (portrait phones) can end up behind: left out of the picture while it stands in the way (blocksView). */
+const TALL = { vent: { x: [VENT[0] - 0.3, VENT[0] + 0.3], y: [0, 1.58], z: [VENT[2] - 0.28, VENT[2] + 0.28] }, mon: { x: [STAND[0] - 0.45, STAND[0] + 0.45], y: [1.27, 1.83], z: [STAND[1] - 0.3, STAND[1] + 0.3] } };
 const EQUIP = [
   { id: 'defib', label: 'hs_defib', c: [CART[0], 1.15, CART[2]], rad: 0.45, pin: [CART[0], 1.5, CART[2]] },
   { id: 'ivpole', label: 'hs_iv', c: [POLE[0], 1.55, POLE[2]], rad: 0.42, pin: [POLE[0], 2.25, POLE[2]] },
@@ -137,7 +139,7 @@ export class Scene {
       if (name === 'head') c.target = at(w.face, -0.02);
       else if (name === 'chest') c.target = at(w.sternum, 0.02);
       else if (name === 'neck') c.target = at(w.neck, 0);
-      else if (name === 'arm') { c.target = at(w.rightArmIV, 0); c.yaw = (w.rightArmIV[2] - w.sternum[2]) >= 0 ? 0.05 : Math.PI - 0.05; }
+      else if (name === 'arm') { c.target = at(w.rightArmIV, 0); c.yaw = (w.rightArmIV[2] - w.sternum[2]) >= 0 ? 0.05 : Math.PI - 0.6; }   // from the head side: the drip stand and its pumps stand right across from the arm
       else if (name === 'groin') { c.target = at(w.femoral, 0); }
     }
     this.auto = false; this.returnAt = null; this.view = name; this.dolly = null;
@@ -678,7 +680,8 @@ export class Scene {
     });
     // patient monitor stand
     P.c(STAND[0], 0.015, STAND[1], 0.27, 0.03, { color: [0.3, 0.3, 0.33], spec: 0.3 });
-    // anaesthesia machine / ventilator at the head of the bed
+    // anaesthesia machine / ventilator at the head of the bed (its shadow stays when it is cut away)
+    if (r.mode === 'main' && this.outOfShot?.vent) return;
     const [vx, , vz] = VENT, ventOn = p.vent.mode === 'ctrl' && (p.airway.device === 'ett' || p.airway.device === 'bvm' || p.o2);
     P.b(vx, 0.62, vz, 0.55, 1.2, 0.5, { color: [0.86, 0.88, 0.9], spec: 0.3 }); P.b(vx, 1.24, vz, 0.6, 0.04, 0.55, { color: [0.7, 0.73, 0.77], spec: 0.3 });
     P.b(vx - 0.12, 1.12, vz - 0.05, 0.3, 0.22, 0.015, { color: [0.03, 0.06, 0.07], emissive: ventOn ? [0.05, 0.45, 0.5] : [0.02, 0.1, 0.12] }, -0.5);
@@ -724,6 +727,7 @@ export class Scene {
       for (let i = 0; i < 3; i++) { eye[i] = tb[i] + off[i]; tgt[i] = tb[i]; } } }
     eye[0] = clamp(eye[0], ROOM.x0 + 0.15, ROOM.x1 - 0.15); eye[2] = clamp(eye[2], ROOM.z0 + 0.15, ROOM.z1 - 0.15); eye[1] = clamp(eye[1], 0.4, ROOM.h - 0.12);   // never leave the bay
     const cam = { eye, target: tgt, fov: 0.85 };
+    this.outOfShot = { vent: blocksView(eye, tgt, TALL.vent), mon: blocksView(eye, tgt, TALL.mon) };
     { const W = Math.max(1, this.canvas.clientWidth), goal = clamp((this.inset.l - this.inset.r) / W, -0.5, 0.5); this.shift += (goal - this.shift) * (1 - Math.exp(-realDt * 5)); r.shiftX = this.shift;
       const H = Math.max(1, this.canvas.clientHeight), goalY = clamp(((this.inset.b || 0) - (this.inset.t || 0)) / H, -0.7, 0.7); this.shiftY += (goalY - this.shiftY) * (1 - Math.exp(-realDt * 5)); r.shiftY = this.shiftY; }
 
@@ -767,9 +771,10 @@ export class Scene {
     // monitor on its stand: the screen shows the very same canvas as the HUD monitor
     const [standX, standZ] = STAND;
     r.draw(fr.cyl, mat4.multiply(mat4.translation(standX, 0.7, standZ), mat4.scaling(0.025, 1.4, 0.025)), { color: [0.3, 0.3, 0.32] });
-    r.draw(fr.monitorBody, mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), { color: [0.12, 0.13, 0.15], spec: 0.2 });
+    const monShown = r.mode !== 'main' || !this.outOfShot.mon;
+    if (monShown) r.draw(fr.monitorBody, mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), { color: [0.12, 0.13, 0.15], spec: 0.2 });
     if (r.mode === 'main') { const now = performance.now(); if (now - (this._monAt || 0) > 30) { this._monAt = now; r.updateTexture(this.monTex, this.monitorCanvas); } }   // the bedside screen copies the HUD monitor at most ~30 times a second (a canvas upload is slow on iPhone Safari)
-    r.drawQuad(this.monTex, mat4.multiply(mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), mat4.multiply(mat4.translation(0, 0, 0.05), mat4.scaling(0.94, 0.5, 1))), 1.15);   // screen decal 1 cm in front of the bezel
+    if (monShown) r.drawQuad(this.monTex, mat4.multiply(mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), mat4.multiply(mat4.translation(0, 0, 0.05), mat4.scaling(0.94, 0.5, 1))), 1.15);   // screen decal 1 cm in front of the bezel
 
     // ---------------- patient
     r.bend = this.bendU;

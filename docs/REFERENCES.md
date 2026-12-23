@@ -1,6 +1,6 @@
 # References
 
-Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 223.
+Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 224.
 
 Every engine constant that is not a pure convention carries a `REF <id>` tag in code, tests or docs; `tests/references.test.js` fails if a cited id is missing from the registry or an entry is never used. Status meanings:
 
@@ -90,7 +90,7 @@ Primary source or two concordant independent sources.
 | `barlam2016` | cited in code/tests | Barlam TF et al. Implementing an antibiotic stewardship program: guidelines by IDSA and SHEA. Clin Infect Dis 2016;62:e51 (read: preauthorisation and/or prospective audit and feedback; timely IV-to-oral transition; shortest effective duration; aminoglycoside PK monitoring; selective and cascade reporting) <https://academic.oup.com/cid/article/62/10/e51/2462846> |
 | `idsa_sab2026` | cited in code/tests | IDSA/ESCMID 2026 consensus statements on Staphylococcus aureus bacteremia, part 1 (page read: TTE in all adults with SAB; at least 2 sets of follow-up blood cultures 48 h after the first positive one; prompt removal of central venous catheters; 14 days for low-risk SAB without foci, counted from the day of blood culture clearance) <https://www.idsociety.org/practice-guideline/staphylococcus-aureus-bacteremia/> |
 
-## Secondary (138)
+## Secondary (139)
 
 Primary source not read in this project.
 
@@ -226,6 +226,7 @@ Primary source not read in this project.
 | `heart_score` | background | HEART score components (WikEM) |
 | `laan2016` | cited in code/tests | Systematic review / meta-analysis of chest-wall thickness and 5-cm needle failure by site (abstract read on a mirror page: mean CWT 42.8 mm 2nd ICS MCL, 39.9 mm MAL, 34.3 mm AAL; failure 38% / 31% / 13%). Attribution to Laan DV et al., Injury 2016 is from memory - confirm before citing |
 | `jsom2024_ptx` | background | JSOM Winter 2024 tension pneumothorax review page (spontaneously breathing patients: respiratory compromise first; positive-pressure ventilated patients: earlier circulatory compromise) |
+| `puma2022` | cited in code/tests | Chrimes N et al. Preventing unrecognised oesophageal intubation: a consensus guideline from PUMA and international airway societies. Anaesthesia 2022;77:1395 (sustained exhaled CO2 = a waveform on at least 7 breaths; the 'no trace, wrong place' slogan retired) - read through the Royal College of Anaesthetists' 'Sustained exhaled CO2' guidance page and the Lifebox global capnography document, not the paper itself |
 | `nap4` | cited in code/tests | Cook TM et al. Major complications of airway management in the UK: NAP4. Br J Anaesth 2011;106:617 (figures via a teaching slide deck and Umek 2020: 58 front-of-neck attempts; cannula technique by anaesthetists failed in ~63%, surgical technique rarely failed; serious airway morbidity more frequent in the obese) |
 | `apsf_fona` | cited in code/tests | APSF summary of a randomised crossover manikin study with impalpable neck anatomy and bleeding, n=65 anaesthesiologists: scalpel-finger-cannula success 86% vs scalpel-finger-bougie 63% (success = access within 3 attempts or 3 min) |
 | `airwayapp_fona` | background | Airway App registry as quoted in the Cric-Guide review (Dundee): scalpel-bougie was the commonest eFONA technique (45/99) with an 18% first-attempt failure rate |

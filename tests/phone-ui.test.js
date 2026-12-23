@@ -9,11 +9,13 @@ import { Renderer, PHONE_TIER } from '../src/web/gl/renderer.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'web');
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
+/** both stylesheets, in the order the page loads them */
+const sheet = () => read('styles.css') + read('phone.css');
 const sources = () => [...fs.readdirSync(WEB).filter(f => f.endsWith('.js')), ...fs.readdirSync(path.join(WEB, 'gl')).filter(f => f.endsWith('.js')).map(f => 'gl/' + f)];
 
 /** classes the stylesheet lays out as a window of their own (fixed or absolute, stretched, or with their own rows) */
 function components() {
-  const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, ''), out = new Set();
+  const css = sheet().replace(/\/\*[\s\S]*?\*\//g, ''), out = new Set();
   for (const m of css.matchAll(/(^|[}\s,])\.([a-zA-Z][\w-]*)\s*\{([^}]*)\}/g)) if (/position:\s*(fixed|absolute)|inset:\s*\d/.test(m[3])) out.add(m[2]);
   return out;
 }
@@ -33,7 +35,7 @@ test('no state class added to an element is also the name of a full-screen compo
 
 test('the instrument table marks its ready tiles with its own class, and the smoke test looks for it', () => {
   assert.match(read('ui.js'), /'pw-table' \+ \(live \? ' ready' : ''\)/);
-  assert.match(read('styles.css'), /\.pw-table\.ready \.pw-tool/);
+  assert.match(sheet(), /\.pw-table\.ready \.pw-tool/);
   assert.match(fs.readFileSync(path.join(WEB, '..', '..', 'scripts', 'smoke.js'), 'utf8'), /\.pw-table\.ready \.pw-tool/);
 });
 
@@ -66,7 +68,7 @@ test('portrait close-ups are pulled back much less than the overview', () => {
 });
 
 test('while an instrument is held, a phone hides the panel and keeps the hint on one line', () => {
-  const css = read('styles.css'), ho = read('handson.js');
+  const css = sheet(), ho = read('handson.js');
   assert.match(ho, /classList\.add\('ho-on'\)/); assert.match(ho, /classList\.remove\('ho-on'\)/);
   assert.match(css, /\.ho-on \.hud-left, \.ho-on \.hud-panel/);
   assert.match(css, /\.ho-chip \{ width: max-content; max-width: calc\(100vw - 24px\); \}/);
@@ -93,7 +95,7 @@ test('Home Screen web app: manifest, icons and iPhone meta tags are in place and
 });
 
 test('iOS 26 Safari toolbars: the app root carries the dark background they are tinted from', () => {
-  assert.match(read('styles.css'), /\.app \{ background-color: var\(--bg\); \}/);
+  assert.match(sheet(), /\.app \{ background-color: var\(--bg\); \}/);
 });
 
 test('a lost 3D context saves the case and, once returned, reloads to offer the resume', () => {

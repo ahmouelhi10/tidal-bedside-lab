@@ -34,8 +34,8 @@ export function expertRun(p, id) {
       if (p.airway.intubated) vent(p);
       return p.run(p.scenario.durationS - p.t);
     }
-    case 'hemorrhage':
-      runScript(p, [[5, { type: 'iv.access' }], [20, { type: 'thermal.cover', factor: 0.5 }], [45, { type: 'bleed.control' }],
+    case 'hemorrhage':                                                                                // pressure, tranexamic acid, blood (not crystalloid), warm
+      runScript(p, [[5, { type: 'iv.access' }], [20, { type: 'thermal.cover', factor: 0.5 }], [45, { type: 'bleed.control' }], [50, { type: 'drug.bolus', drug: 'tranexamicAcid', amount: 1000 }],
         [60, { type: 'blood.transfuse', kind: 'prbc' }], [75, { type: 'blood.transfuse', kind: 'prbc' }], [90, { type: 'blood.transfuse', kind: 'prbc' }], [105, { type: 'blood.transfuse', kind: 'ffp' }]], 600);
       return p.run(p.scenario.durationS - p.t);
     case 'tension_ptx':

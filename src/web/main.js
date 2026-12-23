@@ -17,9 +17,9 @@ import { LiveLink } from './live.js';
 initLang();
 const root = document.getElementById('app');
 const glCanvas = Object.assign(document.createElement('canvas'), { id: 'gl', tabIndex: 0 });
-glCanvas.setAttribute('aria-label', '3D patient bedside view');
+glCanvas.setAttribute('aria-label', t('aria_stage'));
 const monCanvas = Object.assign(document.createElement('canvas'), { id: 'monitor' });
-monCanvas.setAttribute('aria-label', 'Patient monitor');
+monCanvas.setAttribute('aria-label', t('aria_monitor'));
 
 const sim = new Sim();
 const sound = new MonitorSound();
@@ -81,7 +81,7 @@ ui.onStart = async (setup) => {
   ui.bronch.stop(); ui.echoLab.stop(); ui.liveLink.stop();
   try { await sim.start({ scenarioId: setup.scenarioId, spec: setup.spec, learner: setup.learner }); }
   catch (e) { ui.toast(e?.bodyField ? t('body_' + e.bodyField) : String(e?.message || e), true); return; }   // a body outside the tested range never starts
-  ui.liveTone = setup.tone; sim.meta = { tone: setup.tone, mode: ui._mode ?? null }; sim.save();   // kept with the case, for a resume after a reload
+  ui.liveTone = setup.tone; sim.meta = { tone: setup.tone, mode: ui._mode ?? null, team: !!ui.teamMode }; sim.save();   // kept with the case, for a resume after a reload
   scene.setPatient(sim.session.spec, setup.tone);
   scene.setCamera('default');
   ui.onSessionStart();
@@ -90,8 +90,9 @@ ui.onStart = async (setup) => {
   glCanvas.focus();
 };
 ui.onFinish = async () => {
-  if (!sim.patient || sim.finished) return;
-  ui.bronch.stop(); ui.echoLab.stop(); ui.liveLink.stop();
+  if (!sim.patient) return;
+  if (sim.finished) { if (ui.lastDebrief) document.body.append(ui.lastDebrief); return; }   // the debrief was closed: open it again, with the reflections already typed
+  ui.bronch.stop(); ui.echoLab.stop(); ui.liveLink.stop(); ui.handsOn?.end();
   sim.setSpeed(0);
   const done = { scenarioId: sim.scenarioId, patient: sim.patient, session: sim.session };   // the case being ended, whatever opens next
   ui.finishing = true;
@@ -109,11 +110,18 @@ ui.onLang = () => { if (noGl) ui.dom.noGl.hidden = false; };
 
 // keyboard: C = one manual compression, Space = pause/resume, 1-5 = speed, Esc closes the debrief, the panel or the menu
 window.addEventListener('keydown', (e) => {
-  if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName) && e.key !== 'Escape') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;                  // Ctrl+C copies, Ctrl+2 is the browser's: a shortcut here never takes them
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+  if (e.key === 'Escape') {
+    if (typing) { e.target.blur(); return; }                       // Escape in a text field leaves the field; what was typed stays
+    const m = document.querySelector('.modal'); if (m) (m._close || (() => m.remove()))(); else ui.escape();   // a modal that someone waits on closes through its own answer
+    return;
+  }
+  if (typing || /^(BUTTON|SUMMARY)$/.test(e.target.tagName)) return;   // Space presses the focused button or opens the settings
+  if (ui.menuOpen || document.querySelector('.modal')) return;         // the case menu and dialogs own the keyboard
   if (e.key === 'c' || e.key === 'C') { ui.manualCompress(); e.preventDefault(); }
   else if (e.key === ' ') { sim.setSpeed(sim.speed === 0 ? 1 : 0); e.preventDefault(); }
   else if (/^[1-5]$/.test(e.key)) sim.setSpeed([1, 2, 5, 10, 30][Number(e.key) - 1]);
-  else if (e.key === 'Escape') { const m = document.querySelector('.modal'); if (m) (m._close || (() => m.remove()))(); else ui.escape(); }   // a modal that someone waits on closes through its own answer
 });
 
 let last = performance.now(), uiAcc = 0, alarmCheck = 0, insetAcc = 0;
@@ -148,7 +156,7 @@ async function resumeOffer() {
   if (ans === 'new') { sim.forgetSaved(); return; }
   if (ans !== 'resume' || sim.patient) return;                  // Escape: decide later (the case stays saved); a case started meanwhile wins
   try { sim.restore(c); } catch (e) { console.warn('resume failed:', e && e.message); sim.forgetSaved(); ui.toast(t('rs_failed'), true); return; }
-  ui._mode = c.meta?.mode ?? undefined; ui.liveTone = c.meta?.tone ?? ui.liveTone;
+  ui._mode = c.meta?.mode ?? undefined; ui.liveTone = c.meta?.tone ?? ui.liveTone; ui.teamMode = !!c.meta?.team;   // team mode is part of the case, not of the tab
   scene.setPatient(sim.session.spec, ui.liveTone); scene.setCamera('default');
   ui.onSessionStart(true); sim.setSpeed(0); scene.loadHands();                     // paused: the learner finds their bearings first
   ui.toast(t('rs_done', { at: mmss(c.t) }));

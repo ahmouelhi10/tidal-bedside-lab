@@ -21,6 +21,7 @@ export const DOCK_OF = Object.freeze({
   dka_tests: O, se_glucose: O, copd_gas: O, hk_recheck: O, hy_cbg: O, hy_recheck: O, na_measure: O, na_recheck: O,
   // drugs
   epi_timing: D, naloxone: D, induction: D, ana_adrenaline: D, mh_dantrolene: D, last_lipid: D, hb_analgesia: D, tdp_mg: D, tdp_rate: D,
+  txa: D,
   dka_insulin: D, dka_potassium: D, dka_glucose10: D, se_benzo: D, se_second: D, copd_bronchodilator: D, copd_steroid: D, svt_adenosine: D,
   hk_calcium: D, hk_insulin: D, hk_salbutamol: D, hy_treat: D, hy_sustain: D, mb_atropine: D, mb_support: D, mb_analgesia: D,
   po_nitrate: D, po_diuretic: D, ht_drug: D, vb_terlipressin: D, vb_antibiotic: D, sp_vaso: D, hs_vaso: D, hs_brady: D, hs_sedation: D, pacu_rescue: D,
@@ -166,7 +167,7 @@ export const CRITERION_EVENT = Object.freeze({
   dka_tests: { type: 'lab.order', kind: 'ketones' }, se_glucose: { type: 'lab.order', kind: 'cbg' }, hy_cbg: { type: 'lab.order', kind: 'cbg' }, hy_recheck: { type: 'lab.order', kind: 'cbg' },
   copd_gas: { type: 'lab.order', kind: 'abg' }, hk_recheck: { type: 'lab.order', kind: 'abg' }, na_measure: { type: 'lab.order', kind: 'abg' }, na_recheck: { type: 'lab.order', kind: 'abg' },   // the blood gas gives Na and K in 3 min (the chemistry panel takes 45)
   epi_timing: DB('epinephrine'), naloxone: DB('naloxone'), induction: DB('propofol'), ana_adrenaline: { ...DB('epinephrine'), route: 'im' }, mh_dantrolene: DB('dantrolene'), last_lipid: DB('lipid'),
-  hb_analgesia: DB('fentanyl'), tdp_mg: DB('magnesium'), tdp_rate: DI('isoprenaline'), dka_insulin: DI('insulin'), dka_potassium: DB('potassiumChloride'), dka_glucose10: DI('glucose'),
+  hb_analgesia: DB('fentanyl'), txa: DB('tranexamicAcid'), tdp_mg: DB('magnesium'), tdp_rate: DI('isoprenaline'), dka_insulin: DI('insulin'), dka_potassium: DB('potassiumChloride'), dka_glucose10: DI('glucose'),
   se_benzo: { ...DB('lorazepam'), set: [['.drug[data-drug="lorazepam"] .dline input', 4, 'mg']] }, se_second: DB('levetiracetam'), copd_bronchodilator: DB('salbutamol'), copd_steroid: DB('prednisolone'), svt_adenosine: DB('adenosine'),
   hk_calcium: DB('calciumGluconate'), hk_insulin: DB('insulin'), hk_salbutamol: { ...DB('salbutamol'), set: [['.drug[data-drug="salbutamol"] .dline input', 10, 'mg']] }, hy_treat: DB('glucose'), hy_sustain: DI('glucose'), mb_atropine: DB('atropine'),
   mb_support: DI('isoprenaline'), mb_analgesia: DB('fentanyl'), po_nitrate: DI('nitroglycerin'), po_diuretic: DB('furosemide'), ht_drug: DB('labetalol'), ht_target: DB('labetalol'), vb_terlipressin: DB('terlipressin'),

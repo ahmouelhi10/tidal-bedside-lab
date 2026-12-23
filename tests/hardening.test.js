@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { createServer } from '../src/server/server.js';
+import { createServer, LIMITS } from '../src/server/server.js';
 import { csvCell } from '../src/server/research.js';
 import { LIVE_LIMITS } from '../src/server/live.js';
 import { Patient } from '../src/engine/patient.js';
@@ -58,14 +58,15 @@ test('live channel: learner tabs are capped, wrong join codes are limited, and t
 });
 
 test('rate-limit key behind a proxy: invented header values are ignored; with TRUST_PROXY_HOPS the proxy-added entry is used', async () => {
-  const burst = async (base, hdr) => { let last; for (let i = 0; i <= 120; i++) last = (await fetch(base + '/api/scenarios', { headers: { 'x-forwarded-for': hdr(i) } })).status; return last; };
-  await withServer({ trustProxy: true }, async (base) => {
+  const RPM = 20, lim = { perAddress: { ratePerMinute: RPM } };   // the same check with a low limit: 600 requests a server made this slow and flaky on a busy machine
+  const burst = async (base, hdr) => { let last; for (let i = 0; i <= RPM; i++) last = (await fetch(base + '/api/scenarios', { headers: { 'x-forwarded-for': hdr(i) } })).status; return last; };   // one request past the limit
+  await withServer({ trustProxy: true, ...lim }, async (base) => {
     assert.equal(await burst(base, i => `not-an-ip-${i}`), 429, 'non-IP values fall back to the socket address');
   });
-  await withServer({ trustProxy: true, trustProxyHops: 1 }, async (base) => {
+  await withServer({ trustProxy: true, trustProxyHops: 1, ...lim }, async (base) => {
     assert.equal(await burst(base, i => `198.51.100.${i % 250}, 203.0.113.5`), 429, 'a rotated first entry does not escape the limit');
   });
-  await withServer({ trustProxy: true }, async (base) => {
+  await withServer({ trustProxy: true, ...lim }, async (base) => {
     assert.equal(await burst(base, i => `198.51.100.${i % 250}`), 200, 'default: the first entry is the client (a replacing proxy), as before');
   });
 });
