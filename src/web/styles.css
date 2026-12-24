@@ -753,7 +753,8 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .mo.sev4, .mo.sev3 { border-left: 3px solid var(--bad); } .mo.sev2 { border-left: 3px solid var(--warn); } .mo.sev1 { border-left: 3px solid var(--line-2); }
 .mo-head { display: flex; align-items: center; gap: 8px; } .mo-go { margin-left: auto; min-height: 26px; padding: 2px 8px; font-size: 12px; }
 .mo-q { margin: 4px 0 0; font-style: italic; color: var(--text-2); }
-@media (max-width: 600px) { .pl-tabs { grid-template-columns: 1fr 1fr; } .sa-row { grid-template-columns: 1fr; } .sa-row .seg { grid-column: auto; } }
+/* on a phone the four phase tabs take two rows: sticky, they would cover the practice buttons that scroll under them */
+@media (max-width: 600px) { .pl-tabs { grid-template-columns: 1fr 1fr; position: static; } .sa-row { grid-template-columns: 1fr; } .sa-row .seg { grid-column: auto; } }
 
 /* ================================================================ live instructor console */
 .live-chip { font: 650 12px var(--mono); letter-spacing: .04em; }
