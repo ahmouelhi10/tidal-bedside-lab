@@ -22,6 +22,10 @@ const neg = (v) => [-v[0], -v[1], -v[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const HEAD = [1, 0, 0], FOOT = [-1, 0, 0];
 const REACH = 0.15;                                        // m: how far out a hand starts its approach
+// Syringe (instruments.glb, 10 mL): the bung sits 50 mm above the needle tip and the barrel floor is at 13 mm, so emptying it
+// drives the plunger 36 mm home. The glove's thumb morph reaches 14 mm of that; past there the whole hand follows the plunger,
+// as a hand really does on a long bolus, so the thumb never parts from the plunger disc.
+export const PLUNGER = 0.036, THUMB = 0.014;               // m: the whole plunger stroke, and how much of it the thumb alone covers
 
 export class Gestures {
   constructor() { this.list = []; this.hold = {}; this.marks = []; }
@@ -162,8 +166,10 @@ export class Gestures {
   _insert(c, name, p, dir, inside, away, roll = 0, g = null, t = 0, opts) { const q = this._pose(p, dir, inside, away, roll, g, t); c.inst(name, q.tip, neg(q.d), q.r, { toward: g?.op, ...opts }); }
   /** Syringe with a moving plunger: the hand holds the barrel by its flange and the thumb pushes the plunger `push` metres toward the tip. */
   _syringeAt(c, q, push) {
-    c.inst('syringe', q.tip, neg(q.d), q.r, { skip: ['white_plastic', 'black_rubber'], toward: q.op, act: Math.min(1, Math.max(0, push / 0.011)) });   // drawing back (push < 0): the thumb stays
-    c.inst('syringe', add(q.tip, q.d, push), neg(q.d), q.r, { noHand: true, only: ['white_plastic', 'black_rubber'], toward: q.op });
+    const thumb = Math.min(1, Math.max(0, push / THUMB)), slide = Math.max(0, push - THUMB);   // drawing back (push < 0): the thumb stays
+    c.inst('syringe', add(q.tip, q.d, slide), neg(q.d), q.r, { only: [], toward: q.op, act: thumb });                                    // the gloved hand alone: the thumb goes in first, then the hand follows
+    c.inst('syringe', q.tip, neg(q.d), q.r, { noHand: true, skip: ['white_plastic', 'black_rubber'], toward: q.op });                    // the barrel stays where the needle is
+    c.inst('syringe', add(q.tip, q.d, push), neg(q.d), q.r, { noHand: true, only: ['white_plastic', 'black_rubber'], toward: q.op });     // the plunger goes down the barrel as it empties
   }
   _mark(c, m, t) {
     const k = Math.min(1, Math.max(0, (t - m.t0) / m.grow)); if (k <= 0) return;
@@ -180,7 +186,7 @@ export class Gestures {
   _syringe(c, g, u, t) {
     const f = g.f, dir = norm(add(neg(f.n), g.arm, 1.6));                       // shallow, along the forearm, into the cannula port
     const q = this._pose(add(f.p, f.n, 0.02), dir, 0, 0.18 * (1 - seg01(u, 0, 0.3)) + 0.18 * seg01(u, 0.82, 1), 0, g, t);
-    this._syringeAt(c, q, 0.011 * seg01(u, 0.36, 0.74));                         // a slow, steady push
+    this._syringeAt(c, q, PLUNGER * seg01(u, 0.36, 0.74));                       // a slow, steady push
   }
   /** IV injection through the cannula port, in phases (seconds, g.ph): the other hand steadies the forearm; an alcohol swab
    *  scrubs the needle-free port; the syringe comes in along the arm and twists on (Luer); the thumb pushes the plunger at an even
@@ -197,13 +203,13 @@ export class Gestures {
     const conn = at('connect'), twist = 0.9 * seg01(conn, 0.6, 1);
     if (s < P.flush[0] || !g.plan.flushMl) {                                   // the drug syringe: in, twist on, push (and off when there is no flush)
       const leave = g.plan.flushMl ? 0 : at('leave'), away = 0.18 * (1 - seg01(conn, 0, 0.7)) + 0.18 * seg01(leave, 0, 1);
-      const q = this._pose(port, dir, 0, away, twist, g, t), push = g.plan.pump ? 0 : 0.011 * at('push');   // an even rate: linear, not eased
+      const q = this._pose(port, dir, 0, away, twist, g, t), push = g.plan.pump ? 0 : PLUNGER * at('push');   // an even rate: linear, not eased
       if (!(g.plan.pump && s > P.connect[1] + 0.4)) this._syringeAt(c, q, push);   // on a driver: the hand lets go once it is connected
       return;
     }
     const fl = at('flush'), lv = at('leave');                                  // saline flush: the drug syringe off, the flush on, a quick push, off
     const away = fl < 0.25 ? 0.18 * seg01(fl, 0, 0.25) : fl < 0.45 ? 0.18 * (1 - seg01(fl, 0.25, 0.45)) : 0.18 * seg01(lv, 0, 1);
-    this._syringeAt(c, this._pose(port, dir, 0, away, twist, g, t), fl < 0.25 ? 0.011 : 0.011 * seg01(fl, 0.45, 1));
+    this._syringeAt(c, this._pose(port, dir, 0, away, twist, g, t), fl < 0.25 ? PLUNGER : PLUNGER * seg01(fl, 0.45, 1));
   }
   /** IM (anterolateral thigh) or a regional block: the needle in at 90 degrees to its depth, a short draw-back, the push, out. */
   _injectIm(c, g, u, t) {
@@ -211,7 +217,7 @@ export class Gestures {
     if (s < P.swab[1]) return this._swab(c, g, at('swab') * 0.9 + 0.05, t);
     const inn = at('connect'), out = at('leave'), depth = g.plan.route === 'im' ? 0.025 : 0.03;
     const away = 0.14 * (1 - seg01(inn, 0, 0.6)) + 0.14 * seg01(out, 0.2, 1), inside = depth * seg01(inn, 0.6, 1) * (1 - seg01(out, 0, 0.2));
-    this._syringeAt(c, this._pose(f.p, neg(f.n), inside, away, 0, g, t), s < P.push[0] ? -0.002 * seg01(inn, 0.85, 1) : 0.011 * at('push'));
+    this._syringeAt(c, this._pose(f.p, neg(f.n), inside, away, 0, g, t), s < P.push[0] ? -0.002 * seg01(inn, 0.85, 1) : PLUNGER * at('push'));
   }
   _cannula(c, g, u, t) {
     const f = g.f, dir = norm(add(neg(f.n), g.arm, g.steep || 2.7));            // IV: 15-20 degrees to the skin; arterial line (steep 1.7): 30 degrees

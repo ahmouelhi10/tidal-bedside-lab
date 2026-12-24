@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseGlb, blendMorphs, splitGlb } from '../src/web/gl/gltf.js';
 import { morphWeights, buildGlbBody } from '../src/web/gl/patient-glb.js';
 import { prepare, rayMesh } from '../src/web/gl/pick.js';
+import { PLUNGER, THUMB } from '../src/web/gestures.js';
 
 const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'web', 'assets');
 const ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -66,6 +67,14 @@ test('patient asset: size budget and expected content', { skip: !have && 'patien
   const sy = hands.meshes.hand_syringe.prims, glovePr = sy.find(p => /glove/.test(p.material?.name)), sleevePr = sy.find(p => /sleeve/.test(p.material?.name));
   const mx = (pr, k) => { const d = pr.targets[pr.targetNames.indexOf(k)]?.pos; let m = 0; if (d) for (let i = 0; i < d.length; i += 3) m = Math.max(m, Math.hypot(d[i], d[i + 1], d[i + 2])); return m; };
   assert.ok(mx(glovePr, 'act') > 0.008 && mx(glovePr, 'act') < 0.03 && mx(sleevePr, 'act') < 1e-6, `syringe thumb ${mx(glovePr, 'act')}`);
+  // the stroke the gestures push must empty THIS syringe: from the bung's face down to the barrel floor, and no further
+  const syr = ins.meshes.syringe.prims, part = (re) => syr.find(p => re.test(p.material?.name || ''));
+  let bung = Infinity; { const q = part(/rubber/).pos; for (let i = 1; i < q.length; i += 3) bung = Math.min(bung, q[i]); }   // the bung's face at rest
+  let floor = Infinity; { const q = part(/clear/).pos; for (let i = 0; i < q.length; i += 3) if (Math.hypot(q[i], q[i + 2]) > 0.006) floor = Math.min(floor, q[i + 1]); }   // the barrel body, above the needle hub
+  const column = bung - floor;
+  assert.ok(PLUNGER > 0.8 * column && PLUNGER <= column, `plunger stroke ${PLUNGER} m against a ${column.toFixed(3)} m fluid column`);
+  let reach = 0; { const d = glovePr.targets[glovePr.targetNames.indexOf('act')].pos; for (let i = 1; i < d.length; i += 3) reach = Math.max(reach, -d[i]); }   // how far the thumb morph pushes toward the needle
+  assert.ok(THUMB <= reach + 1e-4 && THUMB > 0.5 * reach, `thumb ${THUMB} m against a ${reach.toFixed(4)} m morph`);
   for (const k of ['hand_press', 'hand_pressL']) assert.ok(mx(hands.meshes[k].prims.find(p => /glove/.test(p.material?.name)), 'relax') > 0.01, k + ' relaxes');
   assert.deepEqual(g.meshes.patient_body.targetNames, ['female', 'heavy', 'thin', 'old', 'female_heavy', 'female_thin', 'female_old', 'face_blink', 'face_jaw', 'face_pain', 'face_gaze']);
   // face expressions are stored sparse: they must decode to real movement on the face and none elsewhere
