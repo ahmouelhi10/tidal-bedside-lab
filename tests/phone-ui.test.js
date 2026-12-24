@@ -94,6 +94,21 @@ test('Home Screen web app: manifest, icons and iPhone meta tags are in place and
   assert.match(server, /'\.webmanifest': 'application\/manifest\+json'/); assert.match(server, /'\.png': 'image\/png'/);
 });
 
+test("a phone on its side: the patient's words sit beside the monitor, with Safari's toolbars or without them", () => {
+  const css = sheet(), covers = [];
+  for (const m of css.matchAll(/@media([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {           // the blocks that take .say out of the middle of the screen
+    if (!/\.say\s*\{[^}]*\bright:/.test(m[2])) continue;
+    const h = /max-height:\s*(\d+)px/.exec(m[1]), w = /min-width:\s*(\d+)px/.exec(m[1]);
+    if (h && w) covers.push({ maxH: +h[1], minW: +w[1] });
+  }
+  assert.ok(covers.length, 'some rule moves the patient\'s words aside on a phone on its side');
+  // centred, the bubble lies across the panel and the monitor and is sliced by both. Safari leaves 260-360 px of height;
+  // added to the Home Screen there are no toolbars, so the same phones are 375-430 px tall.
+  for (const [phone, w, h] of [['iPhone X / 11', 812, 375], ['iPhone 15 Pro', 852, 393], ['iPhone 15 Pro Max', 932, 430],
+    ['iPhone 15 in Safari', 852, 342], ['iPhone SE in Safari', 667, 325], ['iOS 26 Safari', 760, 269]])
+    assert.ok(covers.some(c => h <= c.maxH && w >= c.minW), `${phone} on its side (${w}x${h}) leaves the words centred over the panel and the monitor`);
+});
+
 test('iOS 26 Safari toolbars: the app root carries the dark background they are tinted from', () => {
   assert.match(sheet(), /\.app \{ background-color: var\(--bg\); \}/);
 });

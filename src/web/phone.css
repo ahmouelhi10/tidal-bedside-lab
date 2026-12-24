@@ -64,8 +64,14 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
 }
 /* instructor code: the words go on small screens, the code stays (its tooltip still explains it) */
 @media (max-width: 600px), (max-height: 520px) { .lv-w { display: none; } }
-/* phones on their side (Safari leaves them 260-360 px of height): one top-bar row, a two-column dock with full-size buttons,
-   the patient's words between the panel and the monitor, and the monitor kept clear of Safari's side toolbar */
+/* A phone on its side is 375-430 px tall with no browser toolbars (a Home Screen app: index.html asks for one) and 260-360 px
+   with Safari's. Either way the patient's words belong under the monitor: centred, they lie across the panel and the monitor
+   and are sliced by both, which an agitated patient does every few seconds. */
+@media (max-height: 520px) and (min-width: 601px) {
+  .say { top: auto; bottom: calc(26px + env(safe-area-inset-bottom)); left: auto; right: calc(18px + env(safe-area-inset-right)); transform: none; max-width: min(28vw, 230px); }
+}
+/* and with Safari's toolbars on top of that (260-360 px): one top-bar row, a two-column dock with full-size buttons,
+   smaller type in the patient's words, and the monitor kept clear of Safari's side toolbar */
 @media (max-height: 360px) and (min-width: 601px) {
   .hud-top { gap: 4px; row-gap: 4px; padding-top: calc(5px + env(safe-area-inset-top)); padding-bottom: 6px; }   /* one row where it fits (a 760 px wide iPhone), two on the narrowest */
   .hud-top .clock { font-size: 12px; padding: 3px 8px; }
@@ -75,7 +81,7 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .hud-dock { top: var(--toph, 44px); display: grid; grid-template-columns: repeat(2, 40px); gap: 3px; max-height: calc(100% - var(--toph, 44px) - 26px); }
   .hud-dock .dockbtn { width: 40px; height: 38px; padding: 4px; }
   .hud-left { left: calc(104px + env(safe-area-inset-left)); top: var(--toph, 44px); bottom: 26px; max-height: none; max-width: calc(100vw - 104px - min(28vw, 230px) - 44px - env(safe-area-inset-left) - env(safe-area-inset-right)); }   /* stops short of the monitor */
-  .say { top: auto; bottom: 28px; left: auto; right: calc(18px + env(safe-area-inset-right)); transform: none; max-width: min(28vw, 230px); padding: 5px 9px; font-size: 11.5px; }   /* under the monitor */
+  .say { bottom: 28px; padding: 5px 9px; font-size: 11.5px; }   /* under the monitor, tighter again on the shortest screens */
   .hud-right { right: calc(18px + env(safe-area-inset-right)); width: min(28vw, 230px); }
 }
 /* portrait phones: the patient's words start under the top bar, not over its settings button */
