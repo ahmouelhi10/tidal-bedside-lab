@@ -722,7 +722,7 @@ export class UI {
     sex.addEventListener('change', () => { this.updateBmi(); this.queuePreview(); });
     const tone = el('select', { id: 'selTone', onchange: () => { this.scene.tone = Number(tone.value); this.queuePreview(); } }, ...SKIN_TONES.map((c, i) => el('option', { value: i, text: String(i + 1), selected: i === 2, style: `background:rgb(${c.map(x => Math.round(x * 255)).join(',')})` }))); this.inputs.tone = tone;
     this.dom.bmi = el('div', { class: 'bmi' });
-    this.inputs.arousal = { value: 'calm' };
+    this.inputs.arousal = { value: this._arousal || 'calm' };                 // the learner's choice survives rebuilding the panel, like the learner id
     this.dom.arBtns = ['calm', 'agitated', 'asleep'].map(v => el('button', { type: 'button', dataset: { arousal: v }, onclick: () => this.setArousal(v) }, t('ar_' + v)));
     this.dom.info = el('div', { class: 'info' });
     // who is the patient: sex buttons and body-shape presets first, exact values below
@@ -745,10 +745,10 @@ export class UI {
   }
   syncSpecInputs() {
     const id = this.inputs.scenario.value, sc = this.scenarios.find(s => s.id === id), sp = sc ? sc.spec : { sex: 'M', age: 45, heightCm: 175, weightKg: 80 };
-    this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.setArousal(sp.arousal); this.updateBmi(); this.queuePreview();
+    this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.setArousal(sp.arousal ?? this.inputs.arousal.value); this.updateBmi(); this.queuePreview();   // the case sets the body; the patient state stays the learner's choice unless the case names one
   }
   setArousal(v) {
-    this.inputs.arousal.value = ['calm', 'agitated', 'asleep'].includes(v) ? v : 'calm';
+    this._arousal = this.inputs.arousal.value = ['calm', 'agitated', 'asleep'].includes(v) ? v : 'calm';
     for (const x of this.dom.arBtns || []) { const on = x.dataset.arousal === this.inputs.arousal.value; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }
   }
   updateBmi() {

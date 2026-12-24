@@ -124,6 +124,14 @@ test('the log sheet and the settings pop-over are never both over the view', () 
   assert.match(src, /d\.addEventListener\('toggle', \(\) => \{ if \(d\.open\) this\.toggleLog\(false\); \}\);/);
 });
 
+test('the patient state the learner picked survives choosing a case and switching section', () => {
+  const src = read('src/web/ui.js');
+  assert.match(src, /this\.setArousal\(sp\.arousal \?\? this\.inputs\.arousal\.value\)/, 'a case that names no state leaves the choice alone');
+  assert.match(src, /this\.inputs\.arousal = \{ value: this\._arousal \|\| 'calm' \}/, 'and it survives the setup panel being rebuilt');
+  assert.match(src, /this\._arousal = this\.inputs\.arousal\.value =/, 'setArousal is the one place that remembers it');
+  assert.match(src, /arousal: this\.inputs\.arousal\.value/, 'and that is what the case is started with');
+});
+
 test('the page loads the phone stylesheet after the main one', () => {
   const html = read('src/web/index.html');
   assert.ok(html.indexOf('/styles.css') < html.indexOf('/phone.css'), 'phone.css overrides styles.css, so it comes second');
