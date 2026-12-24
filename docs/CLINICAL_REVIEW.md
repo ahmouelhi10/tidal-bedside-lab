@@ -168,11 +168,16 @@ Two references were brought up to date and the engine changed with them. What wa
 - **Local anaesthetic toxicity** (`erc2025_spec` added): the `last_block` case now scores the size of the adrenaline bolus (`last_adrenaline`, full marks at 1 mcg/kg or less, 0.4 up to 2 mcg/kg, zero above; not applicable when no adrenaline is given). The checklist and the teaching text now say 1.5 mL/kg of lipid over 1 min, then 0.25 mL/kg/min, 12 mL/kg at most.
 - **Sepsis** (`ssc2021` -> `ssc2026`): the six infectiology criteria are unchanged in substance; the 30 mL/kg initial crystalloid is now taken on adjusted body weight above BMI 30 (`fluidVolumeMl`, `src/engine/infection.js`), which lowers it from 4200 to 3050 mL for a 140 kg patient.
 
+- **Difficult airway** (`das2015` -> `das2025`): the five algorithm figures published by the Difficult Airway Society were read (the BJA full text is blocked to automated reading). Plan A is now a videolaryngoscope for every intubation, 3+1 attempts; Plan B at most three attempts at a second-generation supraglottic airway; Plan C one final facemask attempt; Plan D scalpel size 10, bougie, 6.0 mm tube, confirmed with waveform capnography. The engine now takes a laryngoscope with the intubation attempt (`scope: 'direct' | 'video'`), a videolaryngoscope leaves 60 % of the first-attempt failures (**UNVERIFIED** design value between DEVICE and the 2025 meta-analysis), and both airway cases score `vl_first`. The attempt limit now gives full marks up to three attempts and 0.8 for a fourth, since the simulator cannot see whether a more experienced operator took over.
+
 | Question for the reviewer | Accept / Change / Remove |
 |---|---|
 | Is 1 mcg/kg the cap you teach for an adrenaline bolus in local anaesthetic toxicity, and should 1-2 mcg/kg keep part of the mark (0.4, a design choice) or none? | |
 | Above BMI 30, should the 30 mL/kg be taken on adjusted body weight (as now) or on ideal body weight, and should the figure be shown with the weight basis named? | |
 | The 2026 sepsis guideline also asks for capillary refill as an adjunct, prolonged beta-lactam infusion after a loading dose, peripheral vasopressors before central access, and MAP 60-65 from age 65. None is modelled. Which matter for teaching? | |
+| Is "a videolaryngoscope leaves 60 % of the first-attempt failures" the right size of effect for teaching (DEVICE halved them in critically ill adults, the meta-analysis suggests about 70 % remain)? | |
+| Should a fourth laryngoscopy attempt keep 0.8 of the mark (DAS 2025 allows 3+1, but only a more experienced operator may make the fourth, which the simulator cannot check)? | |
+| DAS 2025 Plan A verifies the tube with a two-point check (waveform capnography and visual confirmation). The app scores capnography only. Is that enough? | |
 
 ## 6. Beyond the items above
 

@@ -141,6 +141,11 @@ export const criteria = {
     if (!p.airway.intubated) return { frac: 0, detail: 'not intubated' };
     const fails = p.failedAttempts || 0; return { frac: (fails === 0 ? 1 : fails === 1 ? 0.6 : 0.3) * (p.flags.capnography ? 1 : 0.6), detail: `${p.attempts || 1} attempt(s), capnography ${p.flags.capnography ? 'on' : 'off'}` };
   }),
+  /** DAS 2025 Plan A asks for a videolaryngoscope for every intubation, not only after a difficult one (REF das2025). */
+  videolaryngoscope: () => C('vl_first', 'Videolaryngoscope for the first intubation attempt', 8, 'das2025', p => {
+    const first = acts(p).find(e => e.type === 'airway.intubate'); if (!first) return null;        // nothing to judge until an attempt is made
+    return first.scope === 'video' ? { frac: 1, detail: 'videolaryngoscope' } : { frac: 0, detail: 'direct laryngoscope' };
+  }),
   noHypoxia: () => C('spo2_nadir', 'SpO2 never below 90% (nadir)', 14, 'weingart2012', p => {
     if (!inducted(p)) return { frac: 0, detail: 'induction not performed' };
     const n = p.minSpo2 ?? 100; return { frac: lerpScore(100 - n, 10, 40), detail: `nadir ${n.toFixed(0)}%` };
@@ -200,20 +205,21 @@ export const criteria = {
   }),
   spo2Nadir: (ref = 'atls') => C('spo2_nadir_live', 'SpO2 nadir (90% full marks, below 60% none)', 10, ref, p => { const n = p.minSpo2 ?? 100; return { frac: lerpScore(100 - n, 10, 40), detail: `nadir ${n.toFixed(0)}%` }; }),
   mapNadir: () => C('map_nadir_live', 'MAP nadir (>= 65 mmHg full marks, below 40 none)', 10, 'design', p => { const n = p.minMap ?? 100; return { frac: clamp((n - 40) / 25, 0, 1), detail: `MAP nadir ${n.toFixed(0)}` }; }),
-  declareCico: () => C('declare_cico', "Declare 'can't intubate, can't oxygenate' and call for help within 2 min of the desaturation", 8, 'das2015', p => {
+  declareCico: () => C('declare_cico', "Declare 'can't intubate, can't oxygenate' and call for help within 2 min of the desaturation", 8, 'das2025', p => {
     const o = orderT(p, 'declare_cico'); if (o === null) return { frac: 0, detail: 'never declared' };
     const d0 = p.cicoDesatT ?? 0; return { frac: lerpScore(o - d0, 120, 300), detail: `at ${o.toFixed(0)} s` };
   }),
-  limitAttempts: () => C('limit_attempts', 'Limit laryngoscopy attempts (max 3 incl. one by the most experienced), then move on', 8, 'das2015', p => {
+  limitAttempts: () => C('limit_attempts', 'Limit laryngoscopy attempts: 3, and one more only by a more experienced operator (3+1)', 8, 'das2025', p => {
     if (!p.airway.intubated) return { frac: 0, detail: 'airway never secured' };
-    const n = p.attempts || 0; return { frac: n <= 3 ? 1 : n === 4 ? 0.6 : 0.2, detail: `${n} laryngoscopy attempt(s)` };
+    // DAS 2025 allows a fourth attempt only when a more experienced operator takes over, which the simulator cannot check (REF design)
+    const n = p.attempts || 0; return { frac: n <= 3 ? 1 : n === 4 ? 0.8 : n === 5 ? 0.4 : 0.2, detail: `${n} laryngoscopy attempt(s)` };
   }),
-  fonaTiming: () => C('fona_timing', 'Front-of-neck access started within 60 s of the SpO2 falling below 90% (zero after 4 min)', 20, 'das2015', p => {
+  fonaTiming: () => C('fona_timing', 'Front-of-neck access started within 60 s of the SpO2 falling below 90% (zero after 4 min)', 20, 'das2025', p => {
     const s = p.fonaStartT;
     if (s == null) return { frac: 0, detail: 'no front-of-neck access' };
     const d = s - (p.cicoDesatT ?? s); return { frac: lerpScore(d, 60, 240), detail: `started ${d.toFixed(0)} s after SpO2 < 90%` };
   }),
-  fonaTechnique: () => C('fona_technique', 'Scalpel-bougie-tube (vertical incision when the landmarks are impalpable)', 14, 'das2015', p => {
+  fonaTechnique: () => C('fona_technique', 'Scalpel (size 10), bougie, 6.0 mm tube; vertical incision when the landmarks are impalpable', 14, 'das2025', p => {
     const first = acts(p).find(x => x.type === 'procedure.cricothyroidotomy'); if (!first) return { frac: 0, detail: 'none performed' };
     const tech = first.technique ?? 'scalpel_bougie', app = first.approach ?? 'palpate', pal = p.neck.palpable || p.neck.marked;
     let frac = tech === 'scalpel_bougie' ? 1 : 0.5;      // REF umek2020, nap4 (cannula fails often); rees2019 shows the opposite in novices, so not a zero
@@ -337,7 +343,7 @@ export const SCENARIOS = {
       p.minSpo2 = Math.min(p.minSpo2 ?? 100, p.resp.sao2 * 100); p.minMap = Math.min(p.minMap ?? 999, p.circ.mapArt);
       if (p.o2 && p.o2.fio2 >= 0.9 && !p.airway.intubating) p.preoxEtO2Max = Math.max(p.preoxEtO2Max ?? 0, p.resp.etO2);
     },
-    score: () => [criteria.preoxygenation(), criteria.induction(), criteria.intubation(), criteria.noHypoxia(), criteria.hemodynamics(), criteria.airwayVent(), criteria.survival('Ventilating and haemodynamically stable at end', { requireIntubated: true }), criteria.demarche('rsi')],
+    score: () => [criteria.preoxygenation(), criteria.induction(), criteria.videolaryngoscope(), criteria.intubation(), criteria.noHypoxia(), criteria.hemodynamics(), criteria.airwayVent(), criteria.survival('Ventilating and haemodynamically stable at end', { requireIntubated: true }), criteria.demarche('rsi')],
     learning: ['Head-up 25-30 deg, FiO2 ~1.0 for 3+ min (or until ETO2 >= 0.9); consider apnoeic oxygenation.', 'Dose hypnotics to lean body mass; expect a shorter time to desaturation as BMI rises.', 'After intubation: ventilate with PEEP to recruit atelectatic lung.'],
   },
   hemorrhage: {
@@ -396,9 +402,9 @@ SCENARIOS.cico = {
     if (p.cicoDesatT == null && p.resp.sao2 < 0.9) p.cicoDesatT = p.t;
     if (p.fonaStartT == null) { const f = acts(p).find(x => x.type === 'procedure.cricothyroidotomy'); if (f) p.fonaStartT = f.t; }
   },
-  score: () => [criteria.declareCico(), criteria.limitAttempts(), criteria.fonaTiming(), criteria.fonaTechnique(), criteria.fonaAchieved(), criteria.noHypoxia(), criteria.airwayVent(), criteria.survival('Oxygenating and stable at end (secured airway)', { requireIntubated: true }), criteria.demarche('fona')],
-  learning: ["Plan A-B-C-D (DAS 2015): maximum three attempts at laryngoscopy, one supraglottic device, optimise the mask, then declare CICO and go to the neck - do not keep trying the mouth while the SpO2 falls.",
-    'Scalpel-bougie-tube: transverse stab through the cricothyroid membrane, rotate the blade, slide the bougie, railroad a 6.0 cuffed tube. If you cannot feel the landmarks: 8-10 cm vertical midline incision, blunt dissection, then the membrane.',
+  score: () => [criteria.videolaryngoscope(), criteria.declareCico(), criteria.limitAttempts(), criteria.fonaTiming(), criteria.fonaTechnique(), criteria.fonaAchieved(), criteria.noHypoxia(), criteria.airwayVent(), criteria.survival('Oxygenating and stable at end (secured airway)', { requireIntubated: true }), criteria.demarche('fona')],
+  learning: ['Plan A-B-C-D (DAS 2025): Plan A is a videolaryngoscope, three attempts and one more only from a more experienced operator; Plan B at most three attempts at a second-generation supraglottic airway; Plan C one final mask attempt with adjuncts and two people; then declare CICO aloud and go to the neck - do not keep trying the mouth while the SpO2 falls.',
+    'Scalpel (size 10), bougie, 6.0 mm tube: maximal neck extension, full paralysis, suction ready; stab through the cricothyroid membrane, rotate the blade, slide the bougie, railroad the tube, then confirm with waveform capnography. If you cannot feel the landmarks: a vertical midline incision first, blunt dissection, then the membrane. If it fails: a smaller tube, extend the incision, change position or operator.',
     'Landmark palpation finds the cricothyroid membrane in only about 4 of 10 obese women: mark it with ultrasound before induction when you expect a difficult airway.',
     'A narrow cannula needs a high-pressure source and an expiratory path; with a completely obstructed upper airway it risks barotrauma (tension pneumothorax).'],
 };

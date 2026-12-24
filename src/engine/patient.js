@@ -39,6 +39,10 @@ export const EVENT_TYPES = Object.freeze(['drug.bolus', 'bicarb.bolus', 'drug.in
 /** calcium gluconate carries a third of the calcium of the same mass of calcium chloride (2.2 vs 6.8 mmol/g, REF textbook) */
 /** HCO3- lowered by the chloride of 0.9 % saline: ~0.11 mmol/L per mL/kg (60 mL/kg over 2 h -> base excess ~ -6.5, REF scheingraber1999) */
 const SALINE_HCO3_PER_MLKG = 0.11;
+/** Fraction of the first-attempt failures that remain when a videolaryngoscope is used instead of a direct laryngoscope.
+ *  REF design, between device2023 (failure 29.2 % -> 14.9 %, a ratio of 0.51) and vlmeta2025 (RR 1.12 on first-attempt
+ *  success, a ratio near 0.70). DAS 2025 Plan A asks for a videolaryngoscope for every intubation (REF das2025). */
+const VL_FAIL = 0.6;
 export const INJECTS = Object.freeze(['vf', 'pea', 'asystole', 'svt', 'af', 'brady', 'avblock3', 'bleed', 'bleed_stop', 'tension_ptx', 'hyperkalaemia', 'airway_obstruction', 'anaphylaxis', 'bronchospasm', 'mh', 'hypoglycaemia', 'torsades', 'flutter', 'avblock1', 'avblock2', 'wenckebach', 'lbbb', 'rbbb', 'bbb_off', 'seizure', 'ecg_wpw', 'ecg_lvh', 'ecg_lahb', 'ecg_nstemi', 'ecg_pericarditis', 'ecg_wellens', 'ecg_bigeminy', 'ecg_clear', 'ponv', 'high_spinal', 'agitation', 'calm', 'sleep', 'marker']);
 
 const NUMERIC_EVENT_PARAMS = ['amount', 'rate', 'volumeL', 'minutes', 'mlPerMin', 'c', 'factor', 'energy', 'mEq', 'target', 'maxWatts', 'fio2', 'seal', 'eff', 'depth', 'needleMm', 'fr', 'depthCm', 'cm', 'quality', 'value', 'hours', 'percent', 'volumeMl'];
@@ -135,7 +139,9 @@ function validateEventShape(ev) {
       return null;
     }
     case 'exam.neck': return ev.method == null || ['palpation', 'ultrasound'].includes(ev.method) ? null : 'invalid method';
-    case 'airway.intubate': return ev.depthCm == null || (isNum(ev.depthCm) && ev.depthCm >= 12 && ev.depthCm <= 32) ? null : 'invalid tube depth';
+    case 'airway.intubate':
+      if (ev.scope != null && !['direct', 'video'].includes(ev.scope)) return 'scope must be direct or video';
+      return ev.depthCm == null || (isNum(ev.depthCm) && ev.depthCm >= 12 && ev.depthCm <= 32) ? null : 'invalid tube depth';
     case 'airway.tube_adjust': return isNum(ev.cm) && ev.cm !== 0 && Math.abs(ev.cm) <= 5 ? null : 'cm must be a non-zero number in [-5, 5]';
     case 'bronch.suction': return SEGMENTS.includes(ev.where) ? null : 'invalid suction site';
     case 'order': return typeof ev.what === 'string' && ev.what.length <= 40 ? null : 'invalid order';
@@ -332,7 +338,7 @@ export class Patient {
         this.airway.device = d; this.airway.intubated = d === 'ett'; this.airway.patency = AIRWAYS[d]; if (d !== 'ett') this.tube.remove(); else if (!this.tube.placed) this.tube.place(); return { ok: true };
       }
       case 'position.set': this.headUp = !!ev.headUp; return { ok: true };
-      case 'airway.intubate': return this._intubate(ev.depthCm);
+      case 'airway.intubate': return this._intubate(ev);
       case 'airway.tube_adjust': { if (this.airway.device !== 'ett' || !this.tube.placed) return { ok: false, error: 'no tracheal tube' }; const d = this.tube.adjust(ev.cm); return { ok: true, depthCm: d, ...this.tube.findings() }; }
       case 'bronch.insert': if (this.airway.device !== 'ett' || !this.tube.placed) return { ok: false, error: 'bronchoscopy needs a tracheal tube' }; this.tube.scopeIn = true; return { ok: true, ...this.tube.findings() };
       case 'bronch.suction': return this.tube.suction(ev.where);
@@ -524,17 +530,20 @@ export class Patient {
     this.notes.push({ t, text: `front-of-neck access started (${technique}, ${approach})` });
     return { ok: true, willTakeS: +plan.dur.toFixed(1) };
   }
-  _intubate(depthCm) {
+  _intubate({ depthCm, scope = 'direct' } = {}) {
     if (this.airway.intubating) return { ok: false, error: 'attempt in progress' };
     if (this.airway.device === 'fona') return { ok: false, error: 'surgical airway in place' };
     const eff = this.drugs.effects({ inArrest: this.arrest.arrested });
     const t = this.t, relaxed = (eff.loc && eff.nmb > 0.9) || this.arrest.arrested;
     if (!relaxed) { this.notes.push({ t, text: 'intubation attempted on a patient who is not paralysed/unconscious' }); this.failedAttempts = (this.failedAttempts || 0) + 1; return { ok: false, attempted: true, error: 'patient not relaxed: laryngospasm / bucking' }; }
-    const obes = clamp((this.body.bmi - 30) / 20, 0, 1), pOk = Math.min(clamp(0.92 - 0.18 * obes - 0.05 * (this.headUp ? -1 : 0), 0.4, 0.97), this.hard?.ett ?? 1);
+    const obes = clamp((this.body.bmi - 30) / 20, 0, 1), video = scope === 'video';
+    let pFirst = clamp(0.92 - 0.18 * obes - 0.05 * (this.headUp ? -1 : 0), 0.4, 0.97);
+    if (video) pFirst = 1 - (1 - pFirst) * VL_FAIL;                                     // a videolaryngoscope leaves a fraction of the failures (REF das2025, device2023, vlmeta2025)
+    const pOk = Math.min(pFirst, this.hard?.ett ?? 1);                                  // the scenario's ceiling still holds: no device rescues an airway written to fail
     const dur = 22 + 8 * this.rng.next() + 8 * obes;
     this.airway.intubating = true; this.attempts = (this.attempts || 0) + 1;
     const ok = this.rng.chance(pOk);
-    this.pendingEvents.push({ at: t + dur, run: p => { p.airway.intubating = false; if (ok) { p.airway.device = 'ett'; p.airway.intubated = true; p.airway.patency = 1; p.tube.place(depthCm); p.notes.push({ t: p.t, text: `intubated, tube at ${p.tube.depth} cm` }); } else { p.failedAttempts = (p.failedAttempts || 0) + 1; p.notes.push({ t: p.t, text: 'intubation attempt failed' }); } } });
+    this.pendingEvents.push({ at: t + dur, run: p => { p.airway.intubating = false; if (ok) { p.airway.device = 'ett'; p.airway.intubated = true; p.airway.patency = 1; p.tube.place(depthCm); p.notes.push({ t: p.t, text: `intubated with a ${video ? 'videolaryngoscope' : 'direct laryngoscope'}, tube at ${p.tube.depth} cm` }); } else { p.failedAttempts = (p.failedAttempts || 0) + 1; p.notes.push({ t: p.t, text: `intubation attempt failed (${video ? 'videolaryngoscope' : 'direct laryngoscope'})` }); } } });
     return { ok: true, willTakeS: +dur.toFixed(1), success: ok };
   }
   _adenosine(mg) {

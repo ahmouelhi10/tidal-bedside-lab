@@ -82,6 +82,37 @@ test('local anaesthetic toxicity: the adrenaline dose is scored only when adrena
   assert.match(play(1000).r.detail, /mcg\/kg/);
 });
 
+test('videolaryngoscope: more first-attempt successes than direct laryngoscopy in a difficult airway, and no device rescues an airway the case writes as impossible', () => {
+  const attempt = (scope, seed) => {
+    const p = mk({ sex: 'M', age: 41, heightCm: 172, weightKg: 135 }, { seed });            // BMI 46, the rapid-sequence case's body
+    p.dispatch({ type: 'iv.access' }); p.dispatch({ type: 'drug.bolus', drug: 'propofol', amount: 200 }); p.dispatch({ type: 'drug.bolus', drug: 'rocuronium', amount: 120 });
+    p.run(70); p.dispatch({ type: 'airway.intubate', scope }); p.run(45);
+    return p.airway.intubated;
+  };
+  const N = 200; let dl = 0, vl = 0;
+  for (let s = 1; s <= N; s++) { if (attempt('direct', s)) dl++; if (attempt('video', s)) vl++; }
+  const pDl = 100 * dl / N, gain = 100 * vl / N - pDl;
+  assert.ok(pDl >= 55 && pDl <= 90, `direct laryngoscopy ${pDl.toFixed(0)} % first-attempt success in a BMI 46 airway`);
+  assert.ok(gain >= 5 && gain <= 20, `videolaryngoscope +${gain.toFixed(1)} points (DEVICE +14.3, meta-analysis RR 1.12 ~ +8)`);
+  let secured = 0;                                                                          // the CICO case is written to be unintubatable
+  for (let s = 1; s <= 30; s++) { const p = scen('cico', s); p.run(30); p.dispatch({ type: 'airway.intubate', scope: 'video' }); p.run(60); if (p.airway.intubated) secured++; }
+  assert.equal(secured, 0, `${secured}/30 intubated with a videolaryngoscope in the CICO case`);
+  const q = mk(); assert.equal(q.dispatch({ type: 'airway.intubate', scope: 'camera' }).ok, false, 'an unknown laryngoscope is refused');
+});
+
+test('the first laryngoscope is scored: videolaryngoscope full marks, direct none, nothing to judge before an attempt', () => {
+  const crit = SCENARIOS.obese_rsi.score().find(c => c.id === 'vl_first');
+  const play = (scope) => {
+    const p = scen('obese_rsi', 2);
+    p.dispatch({ type: 'drug.bolus', drug: 'propofol', amount: 200 }); p.dispatch({ type: 'drug.bolus', drug: 'rocuronium', amount: 120 }); p.run(70);
+    if (scope) p.dispatch({ type: 'airway.intubate', scope });
+    return crit.eval(p);
+  };
+  assert.equal(play(null), null);
+  assert.equal(play('video').frac, 1);
+  assert.equal(play('direct').frac, 0);
+});
+
 test('complete heart block: transcutaneous pacing captures above the threshold and needs pads', () => {
   const p = mk({}, { seed: 2 }); p.dispatch({ type: 'instructor.inject', what: 'avblock3' }); p.run(60);
   assert.ok(p.circ.hr < 45);

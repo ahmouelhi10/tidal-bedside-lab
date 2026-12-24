@@ -28,7 +28,7 @@ export const DOCK_OF = Object.freeze({
   // fluids and blood
   bleed_control: F, blood_vs_crystalloid: F, resus_target: F, ana_fluids: F, dka_fluid: F, na_hypertonic: F, sp_fluid: F, vb_transfusion: F,
   // airway, oxygen, ventilation, position
-  airway_vent: A, early_vent: A, cause_hypoxia: A, preox: A, intubation: A, fio2_first: A, last_airway: A, mh_trigger_off: A, mh_vent: A,
+  airway_vent: A, early_vent: A, cause_hypoxia: A, preox: A, intubation: A, vl_first: A, fio2_first: A, last_airway: A, mh_trigger_off: A, mh_vent: A,
   se_oxygen: A, copd_target: A, copd_niv: A, po_upright: A, po_cpap: A, hs_vent: A, hs_airway: A, pacu_o2: A, post_rosc: A,
   bronch_look: G, tube_reposition: G, tube_depth_final: G, secretions: G,   // done in the scope window: the guided bronchoscopy leads there
   // CPR, defibrillator, pacing
@@ -106,7 +106,7 @@ export function controlOf(ev) {
     case 'apox.set': return lab('aw_apox');
     case 'vent.set': return lab(ev.settings?.mode === 'spont' ? 'aw_vent_stop' : ev.adjust ? 'aw_set' : 'aw_bvm_start');   // adjust: the settings row (FiO2, rate)
     case 'airway.set': return { chin_lift: lab('aw_chin'), jaw_thrust: lab('aw_jaw'), opa: lab('aw_opa'), sga: lab('aw_sga'), none: lab('aw_none') }[ev.device] || null;
-    case 'airway.intubate': return lab('aw_intubate');
+    case 'airway.intubate': return lab(ev.scope === 'direct' ? 'aw_intubate_dl' : 'aw_intubate_vl');   // the guideline points at the videolaryngoscope (REF das2025)
     case 'position.set': return lab(ev.headUp === false ? 'aw_flat' : 'aw_headup');
     case 'niv.set': return lab(ev.mode === 'off' ? 'niv_off' : 'niv_start');
     case 'vaporizer.set': return lab(ev.percent === 0 ? 'va_off' : 'va_set');
@@ -174,7 +174,7 @@ export const CRITERION_EVENT = Object.freeze({
   vb_antibiotic: DB('ceftriaxone'), sp_vaso: DB('phenylephrine'), sp_nadir: DB('phenylephrine'), hs_vaso: DB('phenylephrine'), hs_brady: DB('atropine'), hs_sedation: DB('propofol'), pacu_rescue: DB('ondansetron'),
   bleed_control: { type: 'bleed.control' }, blood_vs_crystalloid: { type: 'blood.transfuse', kind: 'prbc' }, resus_target: { type: 'blood.transfuse', kind: 'prbc' },
   ana_fluids: FB('balanced', 1000, 15), dka_fluid: FB('saline', 1000, 60), na_hypertonic: FB('saline3', 150, 20), na_rise: FB('saline3', 150, 20), sp_fluid: FB('balanced', 500, 15), vb_transfusion: { type: 'blood.transfuse', kind: 'prbc' },
-  airway_vent: { type: 'vent.set' }, early_vent: { type: 'vent.set' }, cause_hypoxia: { type: 'vent.set' }, preox: O2('fm100'), intubation: { type: 'airway.intubate' },
+  airway_vent: { type: 'vent.set' }, early_vent: { type: 'vent.set' }, cause_hypoxia: { type: 'vent.set' }, preox: O2('fm100'), intubation: { type: 'airway.intubate' }, vl_first: { type: 'airway.intubate', scope: 'video' },
   fio2_first: O2('nrb'), last_airway: O2('nrb'), mh_trigger_off: { type: 'vaporizer.set', percent: 0 }, mh_vent: { type: 'vent.set', adjust: true, set: [['#inVr', 20, '/min']] }, se_oxygen: O2('nrb'),
   copd_target: O2('v28'), copd_niv: { type: 'niv.set', set: [['#nivMode', 'bipap'], ['#nivFio2', 0.28]] }, po_upright: { type: 'position.set', headUp: true }, po_cpap: { type: 'niv.set' }, hs_vent: { type: 'vent.set' },
   hs_airway: { type: 'airway.intubate' }, pacu_o2: O2('nc'), post_rosc: { type: 'vent.set' },

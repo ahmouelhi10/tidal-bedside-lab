@@ -153,7 +153,7 @@ export function fonaPlan(neck, technique, approach, body, rng) {
   const known = neck.palpable || neck.marked;
   let p, dur;
   if (technique === 'scalpel_bougie') {
-    p = known ? 0.90 : approach === 'vertical' ? 0.80 : 0.45;                         // REF umek2020 (device placement 92%), airwayapp_fona (18% first-attempt failure), das2015 (vertical incision when impalpable)
+    p = known ? 0.90 : approach === 'vertical' ? 0.80 : 0.45;                         // REF umek2020 (device placement 92%), airwayapp_fona (18% first-attempt failure), das2025 (scalpel size 10, bougie, 6.0 mm tube; vertical incision when impalpable)
     dur = 90 + (approach === 'vertical' && !known ? 20 : 0);                          // REF umek2020 (median 90 s)
   } else {
     p = known ? 0.75 : 0.35; if (neck.depthMm > 30) p *= 0.7;                          // REF umek2020 (73%); design for the penalties

@@ -28,7 +28,7 @@ export function expertRun(p, id) {
       p.dispatch({ type: 'drug.bolus', drug: 'rocuronium', amount: 100 });        // ~1.5 mg/kg ideal body weight
       for (let k = 0; k < 20 && !(p.drugs.effects({ inArrest: false }).nmb > 0.9); k++) p.run(10);   // wait for relaxation (train-of-four equivalent)
       for (let a = 0; a < 3 && !p.airway.intubated; a++) {
-        const r = p.dispatch({ type: 'airway.intubate' });
+        const r = p.dispatch({ type: 'airway.intubate', scope: 'video' });
         p.run((r.willTakeS || 30) + 2);                                           // an operator re-attempts after a failed pass
       }
       if (p.airway.intubated) vent(p);
@@ -47,7 +47,7 @@ export function expertRun(p, id) {
     case 'cico': {
       runScript(p, [[3, { type: 'order', what: 'call_help' }], [8, { type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: 450, fio2: 1.0, peep: 5, seal: 0.95 } }]], 40);
       for (let k = 0; k < 20 && !(p.drugs.effects({ inArrest: false }).nmb > 0.9); k++) p.run(5);
-      const r = p.dispatch({ type: 'airway.intubate' }); p.run((r.willTakeS || 30) + 1);             // one laryngoscopy attempt (fails: grade 4 view)
+      const r = p.dispatch({ type: 'airway.intubate', scope: 'video' }); p.run((r.willTakeS || 30) + 1);             // one laryngoscopy attempt (fails: grade 4 view)
       p.dispatch({ type: 'airway.set', device: 'sga' }); p.run(8);                                    // one supraglottic attempt (does not ventilate)
       p.dispatch({ type: 'order', what: 'declare_cico' });
       p.dispatch({ type: 'exam.neck', method: 'palpation' });                                        // laryngeal handshake before the incision
@@ -184,7 +184,7 @@ export function expertRun(p, id) {
       let next = 0, vent = false, tube = false;
       while (p.t < 1200) { p.run(10);
         if (!vent && (p.neuraxial.seg < 5.5 || p.resp.spo2 < 92)) { vent = true; p.dispatch({ type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: 550, fio2: 1.0, peep: 5, seal: 0.9 } }); p.dispatch({ type: 'drug.bolus', drug: 'ketamine', amount: 50 }); p.dispatch({ type: 'drug.bolus', drug: 'rocuronium', amount: 85 }); tube = p.t + 70; }
-        if (tube && p.t >= tube && !p.airway.intubated) { const r = p.dispatch({ type: 'airway.intubate' }); if (r.ok) p.run(30), p.dispatch({ type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: 550, fio2: 0.6, peep: 5, seal: 0.97 } }); }
+        if (tube && p.t >= tube && !p.airway.intubated) { const r = p.dispatch({ type: 'airway.intubate', scope: 'video' }); if (r.ok) p.run(30), p.dispatch({ type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: 550, fio2: 0.6, peep: 5, seal: 0.97 } }); }
         if (p.t >= next) { const r = p.circ.mapArt / (p.mapRef ?? p.circ.MAP0);
           if (p.circ.hr < 50) { p.dispatch({ type: 'drug.bolus', drug: 'atropine', amount: 600 }); next = p.t + 60; }
           else if (r < 0.85) { p.dispatch(p.circ.hr < 65 ? { type: 'drug.bolus', drug: 'ephedrine', amount: 9 } : { type: 'drug.bolus', drug: 'phenylephrine', amount: 100 }); next = p.t + 45; } } }

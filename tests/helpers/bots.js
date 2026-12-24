@@ -54,7 +54,7 @@ export function aclsTeam(p, { endT = 1200, reaction = 10, depth = 5.5, rate = 11
       if (shocksThisArrest >= 3 && !p.drugs.log.some(d => d.key === 'amiodarone')) p.dispatch({ type: 'drug.bolus', drug: 'amiodarone', amount: 300 });
       if (airway && !airwayDone && sinceStart >= 90) {
         airwayDone = true;
-        const r = p.dispatch({ type: 'airway.intubate' });
+        const r = p.dispatch({ type: 'airway.intubate', scope: 'video' });
         ventAt = p.t + (r.willTakeS || 30) + 1;                 // the bot waits for the tube, then sets the ventilator from its own loop: a closure pushed into p.pendingEvents cannot be rebuilt by a replay, which made the verification hash differ now and then
         if (!r.ok) airwayDone = false;
       }
