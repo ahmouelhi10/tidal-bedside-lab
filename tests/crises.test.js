@@ -1,7 +1,7 @@
 // Anaesthesia and emergency crises and their treatments: clinical target bands, replay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mk } from './helpers/bots.js';
+import { mk, scen } from './helpers/bots.js';
 import { replay } from '../src/engine/patient.js';
 import { SCENARIOS } from '../src/engine/scenarios.js';
 import { paceThreshold } from '../src/engine/crises.js';
@@ -64,6 +64,22 @@ test('local anaesthetic toxicity: an IV bupivacaine bolus stops the heart, the s
   const r = mk(); r.dispatch({ type: 'drug.bolus', drug: 'bupivacaine', amount: 150, route: 'regional' }); let mx = 0;
   for (let i = 0; i < 90; i++) { r.run(60); mx = Math.max(mx, r.drugs.cp('bupivacaine')); }
   assert.ok(mx > 0.5 && mx < 2.5 && !r.arrest.arrested, `block peak ${mx.toFixed(2)} mg/L`);
+});
+
+test('local anaesthetic toxicity: the adrenaline dose is scored only when adrenaline is given, 1 mcg/kg keeps the point, 1 mg loses it', () => {
+  const crit = SCENARIOS.last_block.score().find(c => c.id === 'last_adrenaline');
+  const play = (amount) => {
+    const p = scen('last_block', 4);
+    p.dispatch({ type: 'iv.access' }); p.run(120);
+    if (amount !== null) p.dispatch({ type: 'drug.bolus', drug: 'epinephrine', amount });
+    return { p, r: crit.eval(p) };
+  };
+  const w = SCENARIOS.last_block.spec.weightKg;
+  assert.equal(play(null).r, null, 'no adrenaline: not applicable');
+  assert.equal(play(Math.round(1 * w)).r.frac, 1, '1 mcg/kg: full');          // ERC 2025 / ASRA: <= 1 mcg/kg per bolus
+  assert.ok(play(Math.round(1.8 * w)).r.frac < 1, 'nearly twice the dose: partial');
+  assert.equal(play(1000).r.frac, 0, '1 mg IV: the classic error');
+  assert.match(play(1000).r.detail, /mcg\/kg/);
 });
 
 test('complete heart block: transcutaneous pacing captures above the threshold and needs pads', () => {

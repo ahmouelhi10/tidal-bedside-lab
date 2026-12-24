@@ -178,8 +178,9 @@ export function doseFor(drug, route, level, body) {
   if (a.loadingPerKg) out.loadingMg = Math.min(a.loadingMaxMg, Math.round(a.loadingPerKg * w / 250) * 250);    // REF rybak2020 (loading 20-35 mg/kg actual body weight, max 3 g; 20-25 mg/kg when obese)
   return out;
 }
-/** Initial crystalloid volume for sepsis-induced hypoperfusion: at least 30 mL/kg in the first 3 h. REF ssc2021 */
-export const fluidVolumeMl = (body) => Math.round(30 * body.weightKg / 50) * 50;
+/** Initial crystalloid volume for sepsis-induced hypoperfusion: at least 30 mL/kg in the first 3 h, on actual body weight,
+ *  or on adjusted body weight when BMI is above 30 (so a very heavy patient is not given an unreasonable volume). REF ssc2026 */
+export const fluidVolumeMl = (body) => Math.round(30 * (body.bmi > 30 ? body.abw : body.weightKg) / 50) * 50;
 
 // ------------------------------------------------------------------ microbiology
 export const SAMPLE_KINDS = ['blood', 'urine', 'sputum', 'uag'];

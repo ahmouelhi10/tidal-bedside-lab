@@ -476,17 +476,17 @@ const fullyActive = (w, r) => { const c = categorize(w.iso, r.drug, r.route).cat
 const regimenAt = (w, h) => w.courses.filter(r => r.startH <= h && (r.stopH === null || r.stopH > h));
 const daysTxt = d => `${d.toFixed(1)} days`;
 export const infCriteria = {
-  cultures: () => C('inf_cultures', 'Blood cultures (2 sets) and a sample of the suspected source before the first antibiotic', 12, 'ssc2021', p => {
+  cultures: () => C('inf_cultures', 'Blood cultures (2 sets) and a sample of the suspected source before the first antibiotic', 12, 'ssc2026', p => {
     const w = p.ward, pre = w.samples.filter(x => x.preAbx), nb = Math.min(2, pre.filter(x => x.kind === 'blood').length), src = w.def.source ? pre.some(x => x.kind === w.def.source) : null;
     if (!w.samples.length) return { frac: 0, detail: 'no sample taken' };
     const frac = src === null ? nb / 2 : 0.7 * nb / 2 + (src ? 0.3 : 0);
     return { frac, detail: `${nb} blood culture set(s) before antibiotics` + (src === null ? '' : `, ${w.def.source} ${src ? 'sampled first' : 'not sampled before antibiotics'}`) };
   }),
-  timing: (targetH) => C('inf_abx_time', `First antibiotic dose within ${targetH} h of recognition`, 12, 'ssc2021', p => {
+  timing: (targetH) => C('inf_abx_time', `First antibiotic dose within ${targetH} h of recognition`, 12, 'ssc2026', p => {
     const h = p.ward.firstAbxH; if (h === null) return { frac: 0, detail: 'no antibiotic given' };
     return { frac: lerpScore(h, targetH, targetH * 4), detail: `at ${h} h` };
   }),
-  empiric: () => C('inf_empiric', 'Empirical regimen active against the pathogen, without cover the risk profile does not call for (MRSA, double Gram-negative)', 14, 'ssc2021', p => {
+  empiric: () => C('inf_empiric', 'Empirical regimen active against the pathogen, without cover the risk profile does not call for (MRSA, double Gram-negative)', 14, 'ssc2026', p => {
     const w = p.ward, d = w.def; if (w.firstAbxH === null) return { frac: 0, detail: 'no antibiotic given' };
     const reg = w.courses.filter(r => r.startH <= w.firstAbxH + 2);
     const active = reg.some(r => fullyActive(w, r)), atyp = d.need !== 'atyp' || reg.some(r => ABX[r.drug].atyp);
@@ -496,7 +496,7 @@ export const infCriteria = {
     const why = [active ? 'active' : 'NOT active on the isolate', d.need === 'atyp' ? (atyp ? 'atypical cover' : 'no atypical cover') : null, mrsa ? 'unneeded MRSA cover' : null, dbl ? 'unneeded double Gram-negative cover' : null, broad ? 'broader than the risk profile needs' : null].filter(Boolean);
     return { frac, detail: `${reg.map(r => r.drug + ' ' + r.route).join(' + ')}: ${why.join(', ')}` };
   }),
-  deescalate: () => C('inf_deesc', 'Regimen narrowed to a targeted active agent within 24 h of the antibiogram', 16, 'ssc2021', p => {
+  deescalate: () => C('inf_deesc', 'Regimen narrowed to a targeted active agent within 24 h of the antibiogram', 16, 'ssc2026', p => {
     const w = p.ward, ast = w.milestones().ast; if (ast === null) return null;
     for (let h = ast; h <= w.h; h++) {
       const reg = regimenAt(w, h);
@@ -543,10 +543,10 @@ export const infCriteria = {
     return { frac: ok ? 1 : 0.5, detail: later.map(x => `${x.h - fp} h`).join(', ') + ' after the first positive set' };
   }),
   echo: () => C('inf_tte', 'Transthoracic echocardiography for S. aureus bacteraemia', 6, 'idsa_sab2026', p => (p.ward.orders.some(o => o.what === 'tte') ? { frac: 1, detail: 'done' } : { frac: 0, detail: 'not done' })),
-  fluids: () => C('inf_fluids', 'At least 30 mL/kg crystalloid within 3 h for sepsis-induced hypoperfusion', 8, 'ssc2021', p => {
+  fluids: () => C('inf_fluids', 'At least 30 mL/kg crystalloid within 3 h for sepsis-induced hypoperfusion', 8, 'ssc2026', p => {
     const o = p.ward.orders.find(x => x.what === 'fluids30'); return o ? { frac: lerpScore(o.h, 3, 9), detail: `at ${o.h} h` } : { frac: 0, detail: 'not given' };
   }),
-  lactate: () => C('inf_lactate', 'Lactate measured', 4, 'ssc2021', p => (p.ward.orders.some(x => x.what === 'lactate' || x.what === 'labs') ? { frac: 1, detail: 'measured' } : { frac: 0, detail: 'not measured' })),
+  lactate: () => C('inf_lactate', 'Lactate measured', 4, 'ssc2026', p => (p.ward.orders.some(x => x.what === 'lactate' || x.what === 'labs') ? { frac: 1, detail: 'measured' } : { frac: 0, detail: 'not measured' })),
   esblAgent: () => C('inf_esbl_agent', 'ESBL-producing isolate in the blood: a carbapenem as definitive therapy (piperacillin-tazobactam is not a preferred agent)', 8, 'idsa_amr2026', p => {
     const w = p.ward, ast = w.milestones().ast; if (ast === null) return null;
     const reg = regimenAt(w, Math.min(w.h, ast + 24)).concat(w.rx);
@@ -739,10 +739,15 @@ SCENARIOS.last_block = {
     timedCrit('last_lipid', 'Lipid emulsion 20 %, 1.5 mL/kg, within 1 min of the first sign', 35, 'neal2018', ['lipid'], p => p.lastSignT, 60, 300,
       (d, p) => { const perKg = d.amount / p.body.weightKg; return perKg >= 1.2 ? { frac: 1, note: ` (${perKg.toFixed(1)} mL/kg)` } : { frac: 0.4, note: ` (only ${perKg.toFixed(1)} mL/kg, the bolus is 1.5 mL/kg)` }; }),
     C('last_airway', 'Oxygen / airway support', 15, 'neal2018', p => ({ frac: acts(p).some(e => ['o2.mask', 'airway.set', 'airway.intubate', 'vent.set'].includes(e.type)) ? 1 : 0, detail: '' })),
+    C('last_adrenaline', 'If adrenaline is given: small boluses (1 mcg/kg or less), not 1 mg', 15, 'erc2025_spec', p => {
+      const doses = drugsGiven(p, 'epinephrine'); if (!doses.length) return null;                 // not applicable until adrenaline is used
+      const w = p.body.weightKg, worst = Math.max(...doses.map(d => d.amount)), perKg = worst / w; // REF erc2025_spec (<= 1 mcg/kg instead of 1 mg), neal2018 (reduce individual boluses)
+      return { frac: perKg <= 1 ? 1 : perKg <= 2 ? 0.4 : 0, detail: `largest bolus ${worst} mcg = ${perKg.toFixed(1)} mcg/kg (${Math.round(w)} mcg is 1 mcg/kg)` };
+    }),
     C('last_no_vaso', 'No vasopressin (avoid in LAST)', 10, 'neal2018', p => ({ frac: drugsGiven(p, 'vasopressin').length ? 0 : 1, detail: '' })),
     criteria.survival(),
   ],
-  learning: ['Confusion, seizures, then arrhythmias and cardiovascular collapse shortly after a local anaesthetic: think LAST.', 'Stop injecting, call for help, oxygenate, treat seizures, and give lipid emulsion 20 %: 1.5 mL/kg over 2-3 min, then 0.25 mL/kg/min.', 'In cardiac arrest use smaller adrenaline doses (< 1 mcg/kg), avoid vasopressin, and keep CPR going: recovery can take long.'],
+  learning: ['Confusion, seizures, then arrhythmias and cardiovascular collapse shortly after a local anaesthetic: think LAST.', 'Stop injecting, call for help, oxygenate, treat seizures, and give lipid emulsion 20 %: 1.5 mL/kg over 1 min, then 0.25 mL/kg/min, up to 12 mL/kg in all.', 'In cardiac arrest give adrenaline in small boluses (1 mcg/kg or less, not 1 mg), avoid vasopressin, and keep CPR going: recovery can take long.'],
 };
 
 SCENARIOS.heart_block = {

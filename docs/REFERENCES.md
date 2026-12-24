@@ -1,6 +1,6 @@
 # References
 
-Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 224.
+Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 226.
 
 Every engine constant that is not a pure convention carries a `REF <id>` tag in code, tests or docs; `tests/references.test.js` fails if a cited id is missing from the registry or an entry is never used. Status meanings:
 
@@ -8,7 +8,7 @@ Every engine constant that is not a pure convention carries a `REF <id>` tag in 
 - **SECONDARY** - taken from a review, a software library or a teaching page; the primary paper was not read.
 - **UNVERIFIED** - a design value or textbook recollection. A clinician or physiologist must review it before any educational claim relies on it (see VALIDATION.md).
 
-## Verified (75)
+## Verified (77)
 
 Primary source or two concordant independent sources.
 
@@ -63,6 +63,7 @@ Primary source or two concordant independent sources.
 | `aha2025_part9` | cited in code/tests | AHA 2025 Guidelines Part 9 Adult Advanced Life Support (epinephrine 1 mg q3-5 min; amiodarone 300/150; lidocaine 1-1.5/0.5-0.75 mg/kg; vasopressin, routine calcium and bicarbonate Class 3) <https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/adult-advanced-life-support> |
 | `aha2025_part11` | cited in code/tests | AHA 2025 Guidelines Part 11 Post-Cardiac Arrest Care (SpO2 90-98, PaCO2 35-45, MAP >=65, glucose 70-180, TTM >=36 h) <https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/post-cardiac-arrest-care> |
 | `aha2025_algo` | cited in code/tests | AHA 2025 Adult Cardiac Arrest Algorithm description (250725 ed.) |
+| `erc2025_spec` | cited in code/tests | European Resuscitation Council Guidelines 2025: Special Circumstances in Resuscitation. Resuscitation 2025;215:110753 (key-message and algorithm text read: local anaesthetic toxicity - a lower adrenaline dose (<= 1 mcg/kg) instead of a 1 mg IV bolus, 20 % lipid emulsion 1.5 mL/kg over 1 min then 0.25 mL/kg/min, cumulative maximum 12 mL/kg, double the infusion rate and up to two further boluses at 5 min intervals until ROSC, consider resuscitation beyond 1 h; anaphylaxis - IM adrenaline 0.5 mg at first suspicion, repeat after 5 min, early IV crystalloid, against routine corticosteroids; malignant hyperthermia - dantrolene 2.5 mg/kg; hyperkalaemic arrest - 10 mL calcium chloride 10 % and 50 mmol sodium bicarbonate, insulin 10 U with 25 g glucose, nebulised salbutamol 10-20 mg) <https://www.erc.edu/media/wwufbysp/gl2025-06-spec-circ-e.pdf> |
 | `ilcor2025` | background | ILCOR 2025 CoSTR Executive Summary <https://www.ilcor.org/uploads/Executive-Summary-2025-COSTR.pdf> |
 | `cares2024` | cited in code/tests | CARES 2024 National Non-Traumatic OHCA Survival Report (ROSC 25.3%; shockable ROSC 43.7%, non-shockable 21.2%) |
 | `paradis1990` | cited in code/tests | Paradis NA et al. Coronary perfusion pressure and the return of spontaneous circulation in human cardiopulmonary resuscitation. JAMA 1990;263:1106 (CPP >= 15 mmHg necessary) |
@@ -87,6 +88,7 @@ Primary source or two concordant independent sources.
 | `eucast_dosage_v16` | cited in code/tests | EUCAST breakpoint tables v16.1, sheet "Dosages used to define breakpoints" (standard and high dosages; gentamicin 6-7 mg/kg x 1, amikacin 25-30 mg/kg x 1, vancomycin weight-based with drug monitoring). EUCAST states the table is not clinical dosing guidance <https://www.eucast.org/clinical_breakpoints> |
 | `eucast_sir` | cited in code/tests | EUCAST. Definitions of S, I and R: S susceptible at standard dosing; I susceptible at increased exposure (dose, interval, infusion or concentration at the site); R resistant even at increased exposure; "-" in the tables: report R <https://www.eucast.org/bacteria/clinical-breakpoints-and-interpretation/definition-of-s-i-and-r/> |
 | `ssc2021` | cited in code/tests | Evans L et al. Surviving Sepsis Campaign: international guidelines for management of sepsis and septic shock 2021. Crit Care Med 2021;49:e1063 / Intensive Care Med 2021;47:1181 (read: antimicrobials within 1 h for possible shock or high likelihood of sepsis, within 3 h if concern persists without shock; cultures before antimicrobials if no substantial delay; MRSA cover only with high MRSA risk; two Gram-negative agents only with high MDR risk and not once susceptibilities are known; daily de-escalation assessment; shorter over longer courses; lactate measurement; >= 30 mL/kg crystalloid in 3 h; MAP 65 mmHg) <https://pmc.ncbi.nlm.nih.gov/articles/PMC8486643/> |
+| `ssc2026` | cited in code/tests | Surviving Sepsis Campaign: international guidelines for management of sepsis and septic shock 2026, fifth revision, 129 statements of which 46 are new, superseding ssc2021 (its own recommendations page was read, not the full paper: antimicrobials immediately and within 1 h for probable or definite sepsis and for any septic shock, within 3 h of the first suspicion when infection is still a concern without shock; blood cultures as soon as possible and before antimicrobials; lactate measured and repeated; at least 30 mL/kg crystalloid in the first 3 h for sepsis-induced hypoperfusion, on actual body weight or on adjusted or ideal weight above BMI 30; balanced crystalloids over 0.9 % saline; MAP 65 mmHg, 60-65 from age 65; norepinephrine first and started peripherally rather than waiting for central access; capillary refill as an adjunct; prolonged beta-lactam infusion after a loading dose; de-escalation once the pathogen and its susceptibilities are known; shorter courses with source control) <https://survivingsepsis.org/guidelines/adult-patients> |
 | `barlam2016` | cited in code/tests | Barlam TF et al. Implementing an antibiotic stewardship program: guidelines by IDSA and SHEA. Clin Infect Dis 2016;62:e51 (read: preauthorisation and/or prospective audit and feedback; timely IV-to-oral transition; shortest effective duration; aminoglycoside PK monitoring; selective and cascade reporting) <https://academic.oup.com/cid/article/62/10/e51/2462846> |
 | `idsa_sab2026` | cited in code/tests | IDSA/ESCMID 2026 consensus statements on Staphylococcus aureus bacteremia, part 1 (page read: TTE in all adults with SAB; at least 2 sets of follow-up blood cultures 48 h after the first positive one; prompt removal of central venous catheters; 14 days for low-risk SAB without foci, counted from the day of blood culture clearance) <https://www.idsociety.org/practice-guideline/staphylococcus-aureus-bacteremia/> |
 

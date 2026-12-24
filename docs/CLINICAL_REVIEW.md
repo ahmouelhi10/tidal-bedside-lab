@@ -138,7 +138,7 @@ Reviewer: an infectious-diseases physician or clinical microbiologist, ideally w
 - **INF-1 Breakpoints**: compare `BREAKPOINTS` in `src/engine/infection.js` with EUCAST v16.1 (Enterobacterales, S. aureus, S. pneumoniae rows used) and the inference rules in `categorize()` (cefoxitin for staphylococcal beta-lactams with MSSA cephalosporins reported I, pneumococcal penicillin screen, "-" reported R).
 - **INF-2 Doses**: the `ABX` catalogue shows the EUCAST v16.1 standard/high dosages, gentamicin 6-7 mg/kg and amikacin 25-30 mg/kg of actual weight, vancomycin loading 25 mg/kg (max 3 g). Decide whether an adjusted body weight should be shown in obesity and whether renal dose adjustment must be modelled.
 - **INF-3 Cases**: the four isolates' MICs are invented. Check that each antibiogram is plausible and that the expected management is what you would teach (pyelonephritis with bacteraemia, severe CAP, line-related MSSA bacteraemia, ESBL urosepsis with shock).
-- **INF-4 Scoring**: criteria in `infCriteria` (`src/engine/scenarios.js`): cultures before antibiotics, time to first dose (1 h / 3 h), empirical activity and unneeded MRSA / double Gram-negative cover, narrowing within 24 h of the antibiogram, oral switch once stable, duration bands (7 days BALANCE, >= 5 days CAP, 14 days from clearance for SAB), line removal, follow-up cultures, TTE, 30 mL/kg fluids, lactate, carbapenem for ESBL bacteraemia.
+- **INF-4 Scoring**: criteria in `infCriteria` (`src/engine/scenarios.js`): cultures before antibiotics, time to first dose (1 h / 3 h), empirical activity and unneeded MRSA / double Gram-negative cover, narrowing within 24 h of the antibiogram, oral switch once stable, duration bands (7 days BALANCE, >= 5 days CAP, 14 days from clearance for SAB), line removal, follow-up cultures, TTE, 30 mL/kg fluids (actual weight, or adjusted body weight above BMI 30), lactate, carbapenem for ESBL bacteraemia.
 - **INF-5 Course model**: the host-course constants listed in VALIDATION section 2 (stability within 1-4 days on active therapy, ICU within 3 days untreated, relapse after 3 days of therapy).
 - **INF-6 Not covered**: AWaRe categories (source not retrievable), allergy, drug toxicity and levels, C. difficile, local resistance rates.
 
@@ -160,6 +160,19 @@ In the `last_block` case (70-year-old woman, 158 cm, 55 kg), when the toxicity c
 |---|---|
 | Should untreated severe hypoglycaemia progress within the length of a case: seizures, then falling consciousness and breathing, then arrest? If so, over what time course at 1.5-2 mmol/L? | |
 | Should compressions on a beating heart do anything in the model (for example lower cardiac output, or trigger an arrhythmia), or is scoring them enough for teaching? | |
+
+## 5e. Guideline updates applied (2026-12-24)
+
+Two references were brought up to date and the engine changed with them. What was read, and what is still open, is in `docs/CLINICAL_REVIEW_NOTES.md`.
+
+- **Local anaesthetic toxicity** (`erc2025_spec` added): the `last_block` case now scores the size of the adrenaline bolus (`last_adrenaline`, full marks at 1 mcg/kg or less, 0.4 up to 2 mcg/kg, zero above; not applicable when no adrenaline is given). The checklist and the teaching text now say 1.5 mL/kg of lipid over 1 min, then 0.25 mL/kg/min, 12 mL/kg at most.
+- **Sepsis** (`ssc2021` -> `ssc2026`): the six infectiology criteria are unchanged in substance; the 30 mL/kg initial crystalloid is now taken on adjusted body weight above BMI 30 (`fluidVolumeMl`, `src/engine/infection.js`), which lowers it from 4200 to 3050 mL for a 140 kg patient.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Is 1 mcg/kg the cap you teach for an adrenaline bolus in local anaesthetic toxicity, and should 1-2 mcg/kg keep part of the mark (0.4, a design choice) or none? | |
+| Above BMI 30, should the 30 mL/kg be taken on adjusted body weight (as now) or on ideal body weight, and should the figure be shown with the weight basis named? | |
+| The 2026 sepsis guideline also asks for capillary refill as an adjunct, prolonged beta-lactam infusion after a loading dose, peripheral vasopressors before central access, and MAP 60-65 from age 65. None is modelled. Which matter for teaching? | |
 
 ## 6. Beyond the items above
 

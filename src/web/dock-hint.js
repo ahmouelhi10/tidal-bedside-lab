@@ -41,7 +41,7 @@ export const DOCK_OF = Object.freeze({
   tdp_quiet: null, tdp_no_amio: null, dka_ketones: null, se_two_benzo: null, se_stopped: null, copd_no_high_o2: null, copd_ph: null,
   svt_converted: null, svt_no_early_shock: null, hk_no_hypo: null, na_rise: F, na_limit: null, na_no_hypotonic: null,
   po_no_fluid: null, po_spo2: null, ht_target: D, ht_no_crash: null, vb_no_txa: null, vb_controlled: null, sp_nadir: D,
-  sp_nausea: null, pacu_settled: null, pacu_temp: null, avoid_class3: null, last_no_vaso: null, nitro_safe: null,
+  sp_nausea: null, pacu_settled: null, pacu_temp: null, avoid_class3: null, last_no_vaso: null, last_adrenaline: null, nitro_safe: null,
   no_routine_o2: null, limit_attempts: null, no_cpr_pulse: null,
 });
 
@@ -415,7 +415,7 @@ export function dockTarget(s) {
       if (lb.length && lb.length < 3 && p.t - lb[lb.length - 1].t >= 300) return at('tab_drugs', 'last_bolus', T('dh_lipid', 'LAST: lipid emulsion running, bolus repeated twice'), { ...DB('lipid'), again: true });
     }
     if ((!shockable || shocks.length >= 2) && (!epi || p.t - epi.t >= 180)) {
-      const dose = last_ ? [['.drug[data-drug="epinephrine"]:not([data-route]) .dline input', Math.max(10, Math.min(100, Math.round(w / 10) * 10)), 'mcg']] : [['.drug[data-drug="epinephrine"]:not([data-route]) .dline input', 1000, 'mcg']];   // LAST: at most 1 mcg/kg
+      const dose = last_ ? [['.drug[data-drug="epinephrine"]:not([data-route]) .dline input', Math.max(10, Math.min(100, Math.floor(w / 10) * 10)), 'mcg']] : [['.drug[data-drug="epinephrine"]:not([data-route]) .dline input', 1000, 'mcg']];   // LAST: at most 1 mcg/kg, so the filled dose is rounded down (REF erc2025_spec), scored by last_adrenaline mcg/kg
       return line ? at('tab_drugs', 'acls_epi', last_ ? T('dh_epi_last', 'LAST: adrenaline at most 1 mcg/kg') : T('dh_epi', 'Adrenaline 1 mg IV, every 3-5 min'), { ...DB('epinephrine'), set: dose }) : at('tab_proc', 'acls_line', T('dh_epi', 'Adrenaline 1 mg IV, every 3-5 min'), { type: 'io.access' });
     }
   }

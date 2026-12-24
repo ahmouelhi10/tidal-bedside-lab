@@ -22,6 +22,14 @@ Two of the points above were engineering problems and have been changed in the c
 - **Item 9 (done):** calcium is carried as mmol of elemental calcium in the engine, the event log and the UI for both salts. The strengths and default doses are set in one place, `CALCIUM` in `src/engine/drugs.js`, and keep the earlier behaviour (chloride 0.68 mmol/mL, 6.8 mmol; gluconate 0.22 mmol/mL, 6.6 mmol). A bolus above 30 mmol is rejected as a unit error. Still open: which strength and default dose to use.
 - **Items 21, 23, 27, INF-1 / INF-2:** not changed.
 
+## Guideline updates applied (2026-12-24)
+
+- **Local anaesthetic toxicity.** ERC Guidelines 2025 Special Circumstances (Resuscitation 2025;215:110753) were read from the guideline PDF: a lower adrenaline dose (<= 1 mcg/kg instead of a 1 mg IV bolus), lipid emulsion 20 % 1.5 mL/kg over 1 min then 0.25 mL/kg/min, 12 mL/kg cumulative maximum, the infusion rate doubled and up to two further boluses at 5 min intervals until ROSC. Registered as `erc2025_spec`. The app said the right thing in its teaching text but never scored the adrenaline dose; it now does (`last_adrenaline`). The French name of the lipid criterion said "3 min" where the English said 1 min: corrected.
+- **Sepsis.** The Surviving Sepsis Campaign 2026 adult guideline (fifth revision, 129 statements) replaces `ssc2021` as `ssc2026` on the six infectiology criteria and on the fluid volume. Only the guideline's own recommendations page was read, not the full paper. The recommendations the criteria rest on (cultures before antimicrobials, 1 h / 3 h to the first dose, lactate, de-escalation, shorter courses, >= 30 mL/kg in 3 h) are unchanged; the weight basis is new, and the engine now uses adjusted body weight above BMI 30.
+- **Found while making the change:** the senior hint that fills the adrenaline dose in a toxicity arrest rounded the weight to the nearest 10 kg, so it filled 60 mcg for the 55 kg patient of the case, 1.09 mcg/kg, which its own new criterion would have marked down. It now rounds down (50 mcg), and a test checks that following the hint scores full marks at 35, 55, 70, 100 and 250 kg.
+- **Not modelled from the 2026 sepsis guideline:** capillary refill as an adjunct, prolonged beta-lactam infusion after a loading dose, peripheral vasopressors before central access, MAP 60-65 from age 65, HFNC below P/F 200.
+- **Still superseded in the registry, not yet re-read:** `das2015` (DAS 2025, item 27 above), `baveno7` (Baveno VIII, J Hepatol 2026), `esc_hf2021` (ESC 2026 heart failure), `esc_htn2018`, `gold2024`. The publishers of the DAS 2025 and Baveno VIII papers block automated reading, so their full text has not been seen.
+
 ## Not covered
 
 All other items (drug models, doses, timings, physiological targets, scenarios) are left for the clinical reviewers. No values are proposed here.

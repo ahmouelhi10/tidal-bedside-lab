@@ -174,6 +174,22 @@ test('anaphylaxis: the pointer goes to the IM adrenaline row, not the 1 mg IV on
   assert.ok(controlOf({ type: 'drug.bolus', drug: 'propofol' }).sel.includes(':not([data-route])'));
 });
 
+test('local anaesthetic toxicity in arrest: the adrenaline the pointer fills is at most 1 mcg/kg, the dose the case scores', () => {
+  const crit = SCENARIOS.last_block.score().find(c => c.id === 'last_adrenaline');
+  for (const [weightKg, heightCm] of [[35, 150], [55, 158], [70, 175], [100, 170], [250, 200]]) {
+    const p = scen('last_block', 1, { weightKg, heightCm });
+    p.dispatch({ type: 'iv.access' }); p.run(60);                                  // the scripted bupivacaine block is in the log
+    p.dispatch({ type: 'drug.bolus', drug: 'lipid', amount: Math.round(1.5 * weightKg) });
+    p.dispatch({ type: 'drug.infusion', drug: 'lipid', rate: 0.25 * weightKg });
+    p.arrest.arrested = true; p.arrest.setRhythm('PEA', p.t); p.dispatch({ type: 'cpr.start', mode: 'auto' }); p.run(2);
+    const d = dockTarget(state(p, 'last_block', { p }));
+    assert.equal(d?.id, 'acls_epi', `${weightKg} kg: points at ${d?.id}`);
+    const mcg = d.act.set[0][1];
+    p.dispatch({ type: 'drug.bolus', drug: 'epinephrine', amount: mcg });
+    assert.equal(crit.eval(p).frac, 1, `${weightKg} kg: the hint fills ${mcg} mcg = ${(mcg / weightKg).toFixed(2)} mcg/kg`);
+  }
+});
+
 test('defibrillation: pads, charge, wait while it charges, shock; a refused shock is not a shock; still in VF two minutes later, shock again', async () => {
   const { criterionAction } = await import('../src/web/dock-hint.js');
   const p = scen('witnessed_vf', 1); p.run(40); assert.ok(p.arrest.arrested); p.dispatch({ type: 'cpr.start', mode: 'auto' });

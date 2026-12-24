@@ -64,7 +64,10 @@ test('weight-based doses: gentamicin 6-7 mg/kg and vancomycin loading 25 mg/kg (
   assert.ok(doseFor('gentamicin', 'iv', 'std', big).mg[0] > 2.5 * doseFor('gentamicin', 'iv', 'std', thin).mg[0]);
   assert.equal(doseFor('vancomycin', 'iv', 'std', thin).loadingMg, 1250);
   assert.equal(doseFor('vancomycin', 'iv', 'std', big).loadingMg, 3000);                      // capped
-  assert.equal(fluidVolumeMl(thin), 1550);
+  assert.equal(fluidVolumeMl(thin), 1550);                                                     // BMI 21: 30 mL/kg of actual weight
+  const ibw = 50 + 0.91 * (180 - 152.4);                                                      // REF ssc2026: above BMI 30 the 30 mL/kg is taken on adjusted or ideal weight
+  assert.ok(fluidVolumeMl(big) >= 30 * ibw && fluidVolumeMl(big) < 30 * 140,
+    `${fluidVolumeMl(big)} mL for 140 kg: between 30 mL/kg of ideal (${Math.round(30 * ibw)}) and of actual weight (4200)`);
   assert.equal(doseFor('ertapenem', 'iv', 'high', thin).level, 'std');                        // no high dose listed: falls back to standard
   assert.equal(doseFor('amoxicillin', 'po', 'high', thin).text, '0.75-1 g x 3');
 });
