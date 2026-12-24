@@ -37,7 +37,7 @@ Use the live site on mobile data, not Wi-Fi, once in portrait and once in landsc
 
 Before picking up the phone, run `npm run phone` on a computer: it checks every screen at seven iPhone sizes in EN and FR and leaves screenshots in `dist/phone-check/`. The real phone is still needed for what it cannot emulate (Safari's WebKit engine, the moving toolbar, the notch, touch drag, heat).
 
-1. The start screen loads in under 10 s; the three sections are readable without zooming.
+1. The start screen loads in under 10 s; the section list is readable without zooming, disclaimer strip included.
 2. Start a physiology case: the 3D patient appears (or the "3D disabled" notice on an old phone), and the monitor shows moving curves.
 3. Open the monitor button: it fits on screen, and the numbers are readable.
 4. Give one drug and one fluid from the dock; the vital signs respond within the simulated minute.
@@ -49,5 +49,6 @@ Before picking up the phone, run `npm run phone` on a computer: it checks every 
 10. Switch to French: no raw text keys such as `ui.something` anywhere.
 11. Instructor: on a laptop, follow the phone's case with its code; send one change; the phone shows it.
 12. Rotate the phone during a case: nothing is cut off and nothing scrolls sideways.
+13. With a thumb, not a fingertip: the dock tabs, the dose steppers, the drug names and the time-skip buttons all take the tap at the first try (every control is at least 32 px high; `npm run phone` warns about any that is not).
 
 Write down the phone model, OS and browser version with any failure.

@@ -71,9 +71,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input[type=number] { -moz-appearance: textfield; appearance: textfield; text-align: center; }
 /* number stepper: [-][ value ][+] (built by ui.js around every numeric field) */
-.stp { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; align-items: stretch; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--well); overflow: hidden; }
+.stp { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: stretch; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--well); overflow: hidden; }
 .stp:focus-within { border-color: var(--accent); }
-.stp input[type=number] { border: 0; border-radius: 0; background: transparent; padding: 6px 2px; min-width: 0; }
+.stp input[type=number] { border: 0; border-radius: 0; background: transparent; padding: 6px 0; min-width: 0; }
 .stp button { min-height: 32px; padding: 0; border: 0; border-radius: 0; background: rgba(255, 255, 255, .04); color: var(--text-2); font-size: 16px; font-weight: 600; }
 .stp button:hover { background: rgba(255, 255, 255, .1); color: var(--text); }
 
@@ -317,7 +317,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
   .scen { max-height: 44vh; }
   .hud-dock { bottom: 46px; max-width: 98vw; overflow-x: auto; }
   .dockbtn { width: 56px; } .dockbtn span { display: none; }
-  .foot { font-size: 10px; bottom: 4px; }
+  .foot { font-size: 11px; bottom: 4px; }
   .mon-attach { inset: 6px; padding: 4px 6px; } .mon-attach b { font-size: 14px; } .mon-attach .small { display: none; }   /* the small monitor: the title only (the list is in its label and tooltip) */
   .toast { bottom: 176px; border-radius: var(--r-lg); }
   .menu { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: min-content; overflow-y: auto; pointer-events: auto; padding: 56px 12px 64px; gap: 12px; background: rgba(5, 8, 11, .6); }
@@ -361,7 +361,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .br-head .x { margin-left: auto; }
 .br-vit { display: flex; gap: 6px; flex-wrap: wrap; }
 .br-v { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--line); font: 700 16px var(--font); font-variant-numeric: tabular-nums; }
-.br-v i { font-size: 10px; font-weight: 650; font-style: normal; color: var(--muted); letter-spacing: .04em; }
+.br-v i { font-size: 11px; font-weight: 650; font-style: normal; color: var(--muted); letter-spacing: .04em; }
 .br-v.hr b { color: var(--v-hr); } .br-v.sp b { color: var(--v-spo2); } .br-v.co b { color: var(--v-co2); } .br-v.rr b { color: var(--v-rr); }
 .br-body { display: grid; grid-template-columns: 160px 1fr 190px; gap: 16px; padding: 16px; align-items: start; }
 .br-pad p { margin: 10px 0 0; line-height: 1.45; }
@@ -502,7 +502,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 /* the action panel adapts to its own width (it can be resized): narrow panels put the number steppers two per row */
 .hud-panel > .panel { container-type: inline-size; }
 @container (max-width: 420px) { .row4 { grid-template-columns: 1fr 1fr; } }
-@container (max-width: 300px) { .row3 { grid-template-columns: 1fr 1fr; } .row3 > :nth-child(3) { grid-column: 1 / -1; } }
+@container (max-width: 320px) { .row3 { grid-template-columns: 1fr 1fr; } .row3 > :nth-child(3) { grid-column: 1 / -1; } }
 /* short windows (a side pane, a landscape tablet): the dock becomes a column on the left so the panel keeps the full height */
 @media (max-height: 560px) and (min-width: 601px) {
   .hud-dock { left: 8px; top: 64px; bottom: auto; transform: none; flex-direction: column; max-height: calc(100vh - 100px); max-width: none; overflow-x: hidden; overflow-y: auto; padding: 4px; scrollbar-width: none; }
@@ -568,7 +568,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .ec-probe { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--well); }
 .ec-side { display: flex; flex-direction: column; min-height: 0; }
 .ec-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-.ec-tab { flex: 1; min-height: 30px; }
+.ec-tab { flex: 1; min-height: 34px; }
 .ec-tab.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .ec-tabbody { overflow-y: auto; min-height: 0; flex: 1; padding-right: 2px; }
 .ec-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -863,9 +863,8 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .dtime { margin-top: 2px; padding: 0; background: none; font-size: 11px; gap: 0 8px; }
 .dtime .dt-mon { flex-basis: auto; }
 .dline { margin-top: 4px; gap: 4px 6px; flex-wrap: nowrap; }
-.dline .dl { flex: 0 0 56px; font-size: 10px; }
-.dline .stp { flex: 0 1 112px; min-width: 88px; }
-.dline .stp button { min-height: 28px; }
+.dline .dl { flex: 0 0 60px; font-size: 10.5px; }
+.dline .stp button { min-height: 32px; }   /* a finger, not a cursor: no control under 32 px (WCAG 2.2 success criterion 2.5.8 asks 24, Apple asks 44) */
 .dline .stp input[type=number] { padding: 4px 2px; }
 .dbtns { margin-top: 4px; gap: 6px; }
 .dbtns .act { min-height: 28px; padding: 3px 8px; }
@@ -918,9 +917,9 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
   .pg-chip { padding: 5px 10px; font-size: 13px; }
 }
 @media (max-width: 600px) {
-  .panel button, .panel select, .panel input { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+  .panel button, .panel select, .panel input { min-height: 34px; padding-top: 4px; padding-bottom: 4px; }   /* tapped with a finger: the padding gets denser, the target does not */
   .panel h4 { margin: 6px 0 4px; }
-  .panel .dtog, .panel .dhead .dgive { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
+  .panel .dtog, .panel .dhead .dgive { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
   .panel .pg > p.muted.small { font-size: 11.5px; margin: 0 0 4px; }
   .hud-panel .phead { padding-top: 8px; padding-bottom: 8px; }
   .panel .pg .stack { gap: 4px; margin: 4px 0; }

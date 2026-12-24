@@ -4,8 +4,8 @@
 // every dock section, the log, the settings, a guided procedure, the self-assessment and the debrief, skills training,
 // the infectiology ward and the echo lab. On each screen it checks:
 //  - fails: the page scrolls sideways; a control is off-screen and cannot be scrolled to; a control is covered by another
-//    layer (a dialog over everything and the echo window over the dock are by design); button text is cut; a field under
-//    16 px (Safari zooms the whole page into it); a raw translation key or "null" on screen; any console error;
+//    layer (a dialog over everything and the echo window over the dock are by design); button text, the number in a field or the disclaimer is cut;
+//    a field under 16 px (Safari zooms the whole page into it); a raw translation key or "null" on screen; any console error;
 //  - warns: a control under 32 px; text under 10.5 px.
 // Sizes: se 375x553, i15 393x659, max 430x739 (portrait), i15L 852x342, seL 667x325 (landscape); each size runs in its
 // own Chrome, in parallel. Screenshots of every screen go to dist/phone-check/ (look at them: a check cannot see taste).
@@ -28,7 +28,7 @@ const VPS = [
 ].filter(v => !ONLY || ONLY.split(',').includes(v.id));
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const AUDIT = `(() => {
-  const W = innerWidth, H = innerHeight, out = [], small = [], tiny = new Set(), zoom = [];
+  const W = innerWidth, H = innerHeight, out = [], small = [], tiny = new Set(), zoom = [], pen = document.createElement('canvas').getContext('2d');
   const de = document.documentElement; if (de.scrollWidth > W + 1) out.push('page scrolls sideways (' + de.scrollWidth + ' px)');
   if (document.body.scrollWidth > W + 1) out.push('body scrolls sideways (' + document.body.scrollWidth + ' px)');
   const shown = (e) => { for (let a = e; a; a = a.parentElement) { if (a.hidden) return false; if (a.tagName === 'DETAILS' && !a.open && a !== e && !(e.tagName === 'SUMMARY' && e.parentElement === a)) return false; const s = getComputedStyle(a); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false; } const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -51,9 +51,11 @@ const AUDIT = `(() => {
     const layer = top && top.closest('.modal, .echo'); if (layer && !layer.contains(e) && (layer.classList.contains('modal') || e.closest('.hud-dock'))) continue;   // a dialog, or the echo window over the dock: by design
     if (top && top !== e && !e.contains(top) && !top.contains(e) && !(e.labels && [...e.labels].some(l => l.contains(top)))) out.push('covered: ' + nm(e) + ' under ' + nm(top));
     if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).textOverflow !== 'ellipsis') out.push('button text cut: ' + nm(e) + ' (' + e.scrollWidth + ' > ' + e.clientWidth + ')');
+    if (e.type === 'number') { const s = getComputedStyle(e), room = e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); pen.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; const need = pen.measureText(e.value).width; if (need > room + 0.5) out.push('number cut: ' + nm(e) + ' (' + Math.round(need) + ' > ' + Math.round(room) + ')'); }
     if ((r.width < 32 || r.height < 32) && e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'range') small.push(nm(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && parseFloat(getComputedStyle(e).fontSize) < 16 && !['checkbox', 'range', 'radio'].includes(e.type)) zoom.push(nm(e));
   }
+  const foot = document.querySelector('.foot'); if (foot && shown(foot)) { const g = document.createRange(); g.selectNodeContents(foot); const b = Math.min(foot.getBoundingClientRect().bottom, H), t = g.getBoundingClientRect().bottom; if (t > b + 1) out.push('disclaimer cut by ' + Math.round(t - b) + ' px'); }
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
   while ((n = w.nextNode())) { const s = n.nodeValue.trim(); if (!s || !n.parentElement) continue; const p = n.parentElement; if (!shown(p)) continue; const fs = parseFloat(getComputedStyle(p).fontSize); if (fs < 10.5) tiny.add(Math.round(fs * 10) / 10 + 'px "' + s.slice(0, 24) + '"'); }
   const KEY = /^[a-z]{1,6}_[a-z0-9_]{2,}$/, w2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), raw = [];
@@ -127,13 +129,13 @@ try {
     const closeModals = () => ev(`document.querySelectorAll('.modal').forEach(m => (m._close ? m._close() : m.remove()))`);
     const U = 'window.__tbl.ui', S = 'window.__tbl.sim';
     await snap('menu-home');
-    await ev(`${U}.dom.menu.scrollTop = 1e5; document.querySelectorAll('.menu, .menuL, .menuBody').forEach(e => e.scrollTop = 1e5)`); await snap('menu-home-bottom');
+    await ev(`${U}.dom.menu.scrollTop = 1e5; document.querySelectorAll('.menu, .menuL, .menuR, .menuBody').forEach(e => e.scrollTop = 1e5)`); await snap('menu-home-bottom');
     for (const v of ['lab', 'skills', 'resus', 'chal', 'infect', 'echo', 'progress', 'instructor']) {
-      await ev(`document.querySelectorAll('.menu, .menuL, .menuBody').forEach(e => e.scrollTop = 0); ${U}.menuView('${v}')`);
+      await ev(`document.querySelectorAll('.menu, .menuL, .menuR, .menuBody').forEach(e => e.scrollTop = 0); ${U}.menuView('${v}')`);
       if (v === 'resus') await snap('menu-resus-level');
       if (['resus', 'chal', 'infect', 'echo', 'skills'].includes(v)) await ev(`${U}._step === 'level' && ${U}.menuView('${v}', 'list')`);
       await snap('menu-' + v);
-      if (['skills', 'resus', 'lab'].includes(v)) { await ev(`document.querySelectorAll('.menu, .menuL, .menuBody').forEach(e => e.scrollTop = 1e5)`); await snap('menu-' + v + '-bottom'); }
+      if (['skills', 'resus', 'lab'].includes(v)) { await ev(`document.querySelectorAll('.menu, .menuL, .menuR, .menuBody').forEach(e => e.scrollTop = 1e5)`); await snap('menu-' + v + '-bottom'); }
     }
     // a resuscitation case: pre-brief, the case, every dock tab, the log, settings, the guided central line
     await ev(`${U}.menuView('resus', 'list')`);
@@ -144,6 +146,7 @@ try {
     for (const k of ['tab_guide', 'tab_drugs', 'tab_fluids', 'tab_airway', 'tab_circ', 'tab_proc', 'tab_orders']) {
       await ev(`${U}.panelOpen && ${U}.tab === '${k}' || ${U}.toggleTab('${k}')`); await snap(k);
       await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } return false; })()`) && await snap(k + '-bottom');
+      if (k === 'tab_drugs') { await ev(`(() => { const b = document.querySelector('.panel .dtog'); b.click(); b.scrollIntoView({ block: 'start' }); })()`); await snap('drug-open'); }
       await ev(`${U}.closePanel ? ${U}.closePanel() : ${U}.toggleTab('${k}')`);
     }
     await ev(`${U}.openTab('tab_guide'); [...document.querySelectorAll('.panel .pg-chip')].pop()?.click()`); await snap('checklists');

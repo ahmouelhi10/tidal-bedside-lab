@@ -70,8 +70,8 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .hud-top { gap: 4px; row-gap: 4px; padding-top: calc(5px + env(safe-area-inset-top)); padding-bottom: 6px; }   /* one row where it fits (a 760 px wide iPhone), two on the narrowest */
   .hud-top .clock { font-size: 12px; padding: 3px 8px; }
   .hud-top .clk-l, .hud-top .clk-p, .hud-top > .spacer { display: none; }
-  .hud-top > button, .hud-top .seg button { min-height: 30px; padding: 2px 8px; font-size: 12px; }
-  .hud-top .opts summary { width: 30px; height: 30px; font-size: 15px; }
+  .hud-top > button, .hud-top .seg button { min-height: 32px; padding: 2px 8px; font-size: 12px; }
+  .hud-top .opts summary { width: 32px; height: 32px; font-size: 15px; }
   .hud-dock { top: var(--toph, 44px); display: grid; grid-template-columns: repeat(2, 40px); gap: 3px; max-height: calc(100% - var(--toph, 44px) - 26px); }
   .hud-dock .dockbtn { width: 40px; height: 38px; padding: 4px; }
   .hud-left { left: calc(104px + env(safe-area-inset-left)); top: var(--toph, 44px); bottom: 26px; max-height: none; max-width: calc(100vw - 104px - min(28vw, 230px) - 44px - env(safe-area-inset-left) - env(safe-area-inset-right)); }   /* stops short of the monitor */
@@ -127,11 +127,17 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
 .menu-head h3 { margin-top: var(--s2); }
 .seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .setup .row4.vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.setup .row4.vals input { padding-left: 2px; padding-right: 2px; }
+.setup .row4.vals input { padding-left: 0; padding-right: 0; }
+/* age, height, weight in a narrow column (a phone on its side, a small window): - and + go under the number, which was cut between them */
+.setup .row4.vals { container-type: inline-size; }
+@container (max-width: 310px) {
+  .setup .vals .stp { grid-template-columns: 1fr 1fr; }
+  .setup .vals .stp input { grid-row: 1; grid-column: 1 / -1; }
+}
 @media (max-width: 600px), (max-height: 520px) {
-  :root { --mhead: calc(46px + env(safe-area-inset-top)); --mfoot: calc(22px + env(safe-area-inset-bottom)); }
+  :root { --mhead: calc(46px + env(safe-area-inset-top)); --mfoot: calc(30px + env(safe-area-inset-bottom)); }
   body:has(.menu:not([hidden])) .hud-top { justify-content: flex-end; padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 6px; background: none; }
-  body:has(.menu:not([hidden])) .foot { height: var(--mfoot); box-sizing: border-box; padding: 3px 10px 0; font-size: 10px; line-height: 1.2; white-space: normal; overflow: hidden; background: #05080b; }   /* two lines: the sentence is read whole, not cut with an ellipsis */
+  body:has(.menu:not([hidden])) .foot { height: var(--mfoot); box-sizing: border-box; padding: 3px 10px 0; font-size: 10.5px; line-height: 1.2; white-space: normal; overflow: hidden; background: #05080b; }   /* two lines, and --mfoot holds both: the sentence is read whole */
   .menu { inset: var(--mhead) 0 var(--mfoot); padding-top: 10px; padding-bottom: 12px; background: rgba(5, 8, 11, .84); }
   .menuL > h1, .menu-head { position: fixed; z-index: 1; top: 0; left: 0; right: 0; height: var(--mhead); box-sizing: border-box; margin: 0; padding: env(safe-area-inset-top) calc(54px + env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 10px; background: #05080b; border-bottom: 1px solid var(--line); }
   .menuL > h1 { font-size: 19px; }
@@ -150,7 +156,7 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
 @media (max-width: 600px) {
   .menu:has(.menuR:not([hidden])) { bottom: calc(var(--mfoot) + 60px); }
   .menuR #btnStart { position: fixed; z-index: 1; left: 12px; right: 12px; bottom: calc(var(--mfoot) + 7px); width: auto; min-height: 46px; margin: 0; }
-  body:has(.menu:not([hidden]) .menuR:not([hidden])) .foot { height: calc(var(--mfoot) + 60px); padding-top: 65px; }
+  body:has(.menu:not([hidden]) .menuR:not([hidden])) .foot { height: calc(var(--mfoot) + 60px); padding-top: 63px; }
   .sect { padding: 9px 12px 9px 16px; gap: 12px; } .sects { gap: 7px; overflow: visible; }
   .sect-ic { width: 38px; height: 38px; }
 }
