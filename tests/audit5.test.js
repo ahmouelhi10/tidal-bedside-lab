@@ -200,11 +200,13 @@ test('a class whose old cases are still open can still open a live one', async (
 
 test('closing the server lets a request being answered finish, instead of cutting the learner off', async () => {
   // a deploy or a restart used to close every socket at once, so a submit being replayed never got its answer
-  const slowBody = (ms) => new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"spec":{"age":50,')); setTimeout(() => { c.enqueue(new TextEncoder().encode('"heightCm":175,"weightKg":80,"sex":"M"}}')); c.close(); }, ms); } });
+  let sendRest;                                                        // the end of the body leaves only once the server holds the request, however slow the machine is
+  const body = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"spec":{"age":50,')); sendRest = () => { c.enqueue(new TextEncoder().encode('"heightCm":175,"weightKg":80,"sex":"M"}}')); c.close(); }; } });
   await withServer({}, async (base, s) => {
-    const req = fetch(base + '/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: slowBody(400), duplex: 'half' });
-    await new Promise(r => setTimeout(r, 120));
+    const req = fetch(base + '/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body, duplex: 'half' });
+    for (let i = 0; i < 400 && s.openRequests() < 1; i++) await new Promise(r => setTimeout(r, 25));
     assert.ok(s.openRequests() >= 1, 'the request is being answered');
+    setTimeout(sendRest, 400);
     const t0 = Date.now(); await s.close(10_000); const took = Date.now() - t0;
     const res = await req;
     assert.equal(res.status, 201, 'the learner got their answer');
