@@ -169,6 +169,7 @@ Two references were brought up to date and the engine changed with them. What wa
 - **Sepsis** (`ssc2021` -> `ssc2026`): the six infectiology criteria are unchanged in substance; the 30 mL/kg initial crystalloid is now taken on adjusted body weight above BMI 30 (`fluidVolumeMl`, `src/engine/infection.js`), which lowers it from 4200 to 3050 mL for a 140 kg patient.
 
 - **Difficult airway** (`das2015` -> `das2025`): the five algorithm figures published by the Difficult Airway Society were read (the BJA full text is blocked to automated reading). Plan A is now a videolaryngoscope for every intubation, 3+1 attempts; Plan B at most three attempts at a second-generation supraglottic airway; Plan C one final facemask attempt; Plan D scalpel size 10, bougie, 6.0 mm tube, confirmed with waveform capnography. The engine now takes a laryngoscope with the intubation attempt (`scope: 'direct' | 'video'`), a videolaryngoscope leaves 60 % of the first-attempt failures (**UNVERIFIED** design value between DEVICE and the 2025 meta-analysis), and both airway cases score `vl_first`. The attempt limit now gives full marks up to three attempts and 0.8 for a fourth, since the simulator cannot see whether a more experienced operator took over.
+- **Variceal bleeding** (`baveno7` -> `baveno8` on the five criteria): nothing changes in the scoring. The teaching text now says that antibiotics start on arrival, that a Child-Pugh A patient may need a shorter course or none, and that plasma given for the INR adds volume and can raise the portal pressure. The statements were read as search-engine passages, not in the full paper, which is blocked to automated reading.
 
 | Question for the reviewer | Accept / Change / Remove |
 |---|---|
@@ -178,6 +179,8 @@ Two references were brought up to date and the engine changed with them. What wa
 | Is "a videolaryngoscope leaves 60 % of the first-attempt failures" the right size of effect for teaching (DEVICE halved them in critically ill adults, the meta-analysis suggests about 70 % remain)? | |
 | Should a fourth laryngoscopy attempt keep 0.8 of the mark (DAS 2025 allows 3+1, but only a more experienced operator may make the fourth, which the simulator cannot check)? | |
 | DAS 2025 Plan A verifies the tube with a two-point check (waveform capnography and visual confirmation). The app scores capnography only. Is that enough? | |
+| Do the five variceal-bleeding criteria match the published Baveno VIII statements (only passages of them were read here)? | |
+| Baveno VIII adds erythromycin 250 mg IV before endoscopy (weak recommendation) and its algorithm shows intubation for haematemesis or altered consciousness. Neither is scored. Should the case score the airway? | |
 
 ## 6. Beyond the items above
 

@@ -1,5 +1,5 @@
 // Sodium balance and hypertonic saline, 12-lead patterns, pulmonary oedema, titratable antihypertensives, variceal bleeding:
-// clinical target bands (REF adrogue2000, spasovski2014, surawicz2009, thygesen2018, esc_hf2021, esc_htn2018, baveno7, villanueva2013), replay.
+// clinical target bands (REF adrogue2000, spasovski2014, surawicz2009, thygesen2018, esc_hf2021, esc_htn2018, baveno8, villanueva2013), replay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mk, scen } from './helpers/bots.js';

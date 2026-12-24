@@ -1116,18 +1116,18 @@ SCENARIOS.variceal_bleed = {
   timeline: [],
   track(p) { if (p.vol.totalBlood > 0) p.maxHbTx = Math.max(p.maxHbTx ?? 0, p.vol.hb); },
   score: () => [
-    C('vb_terlipressin', 'Vasoactive drug (terlipressin 2 mg) within 15 min', 20, 'baveno7', p => { const d = drugsGiven(p, 'terlipressin')[0]; return { frac: d ? lerpScore(d.t, 900, 1800) : 0, detail: d ? `${d.amount} mg at ${Math.round(d.t / 60)} min` : 'none' }; }),
-    C('vb_antibiotic', 'Antibiotic prophylaxis (ceftriaxone 1 g)', 10, 'baveno7', p => ({ frac: drugsGiven(p, 'ceftriaxone').length ? 1 : 0, detail: '' })),
+    C('vb_terlipressin', 'Vasoactive drug (terlipressin 2 mg) within 15 min', 20, 'baveno8', p => { const d = drugsGiven(p, 'terlipressin')[0]; return { frac: d ? lerpScore(d.t, 900, 1800) : 0, detail: d ? `${d.amount} mg at ${Math.round(d.t / 60)} min` : 'none' }; }),
+    C('vb_antibiotic', 'Antibiotic prophylaxis (ceftriaxone 1 g)', 10, 'baveno8', p => ({ frac: drugsGiven(p, 'ceftriaxone').length ? 1 : 0, detail: '' })),
     C('vb_transfusion', 'Restrictive transfusion (Hb kept near 7-8, never above 9.5 g/dL after transfusion)', 15, 'villanueva2013', p => {
       if (p.vol.totalBlood === 0) return { frac: p.vol.hb >= 7 ? 1 : 0.3, detail: `no transfusion, Hb ${p.vol.hb.toFixed(1)}` };
       return { frac: lerpScore(p.maxHbTx, 9.5, 11.5) * (p.vol.hb >= 6.5 ? 1 : 0.5), detail: `highest Hb after transfusion ${p.maxHbTx.toFixed(1)}, final ${p.vol.hb.toFixed(1)}` };
     }),
-    C('vb_endoscopy', 'Endoscopy with band ligation', 20, 'baveno7', p => { const e = acts(p).find(x => x.type === 'procedure.endoscopy'); return { frac: e ? lerpScore(e.t, 1500, 2700) : 0, detail: e ? `${Math.round(e.t / 60)} min` : 'not done' }; }),
-    C('vb_no_txa', 'No tranexamic acid', 5, 'baveno7', p => ({ frac: drugsGiven(p, 'tranexamicAcid').length ? 0 : 1, detail: '' })),
-    C('vb_controlled', 'Bleeding controlled', 15, 'baveno7', p => ({ frac: p.varix && p.varix.controlled ? 1 : 0, detail: p.varix && p.varix.controlled ? `at ${Math.round(p.bleedControlledAt / 60)} min` : 'still bleeding' })),
+    C('vb_endoscopy', 'Endoscopy with band ligation', 20, 'baveno8', p => { const e = acts(p).find(x => x.type === 'procedure.endoscopy'); return { frac: e ? lerpScore(e.t, 1500, 2700) : 0, detail: e ? `${Math.round(e.t / 60)} min` : 'not done' }; }),
+    C('vb_no_txa', 'No tranexamic acid', 5, 'baveno8', p => ({ frac: drugsGiven(p, 'tranexamicAcid').length ? 0 : 1, detail: '' })),
+    C('vb_controlled', 'Bleeding controlled', 15, 'baveno8', p => ({ frac: p.varix && p.varix.controlled ? 1 : 0, detail: p.varix && p.varix.controlled ? `at ${Math.round(p.bleedControlledAt / 60)} min` : 'still bleeding' })),
     criteria.survival(),
   ],
-  learning: ['Haematemesis in cirrhosis is variceal until proven otherwise. Two large IV lines, blood for group and crossmatch.', 'Start a vasoactive drug at once, before endoscopy (terlipressin 2 mg IV): it lowers the portal pressure. Give antibiotic prophylaxis (ceftriaxone 1 g).', 'Transfuse restrictively to a haemoglobin of 7-8 g/dL and do not over-fill: more volume means more portal pressure and more bleeding.', 'Endoscopic band ligation within 12 hours, sooner if unstable; protect the airway if he is drowsy or vomiting blood. Tranexamic acid does not help.'],
+  learning: ['Haematemesis in cirrhosis is variceal until proven otherwise. Two large IV lines, blood for group and crossmatch.', 'Start a vasoactive drug at once, before endoscopy (terlipressin 2 mg IV): it lowers the portal pressure. Give antibiotic prophylaxis on arrival (ceftriaxone 1 g); a well-compensated patient (Child-Pugh A) may need a shorter course or none.', 'Transfuse restrictively to a haemoglobin of 7-8 g/dL and do not over-fill: more volume means more portal pressure and more bleeding.', 'Endoscopic band ligation within 12 hours, as soon as possible if unstable; protect the airway if he is drowsy or vomiting blood. Tranexamic acid does not help, and plasma given for the INR adds volume and can raise the portal pressure.'],
 };
 
 
