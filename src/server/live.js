@@ -9,7 +9,7 @@ import { INJECTS } from '../engine/patient.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';            // no 0/O, 1/I: read aloud or typed from a screen
 export const LIVE_LIMITS = Object.freeze({ codeLen: 6, stateBytes: 8_000, minStateMs: 400, idleMs: 2 * 3600_000, heartbeatMs: 15_000, maxChannels: 500, maxWatchers: 8,
   maxLearners: 4, joinMissesPerMin: 20, maxBufferedBytes: 256_000,
-  maxCmds: 200, minCmdMs: 500,
+  maxCmds: 200, minCmdMs: 500, resendCmds: 50,
   maxChannelsPerAddress: 60, maxStreamsPerAddress: 150 });   // per client address, sized for a class behind one school address: one address cannot hold every live case or stream   // instructor changes kept per case, and at most one change every half second per case   // learner tabs per case; wrong join codes a minute per address; unsent bytes before a stream is dropped
 
 export function newCode() { let s = ''; for (let i = 0; i < LIVE_LIMITS.codeLen; i++) s += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]; return s; }
@@ -48,6 +48,9 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
   // never reads cannot grow server memory ('close' then removes it from its channel)
   const write = (res, text) => { try { if (res.writableLength > LIVE_LIMITS.maxBufferedBytes) { res.destroy(); return; } res.write(text); } catch { /* closed */ } };
   const emit = (res, event, data) => write(res, `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  // Instructor changes carry the server's sequence number as the SSE event id, so a stream that drops mid-case can ask
+  // for what it missed (Last-Event-ID) instead of the learner losing a change the server has already recorded as delivered.
+  const emitCmd = (res, c) => write(res, `id: ${c.seq}\nevent: cmd\ndata: ${JSON.stringify(c)}\n\n`);
   const touch = (ch) => { ch.seen = Date.now(); };
   const streamsBy = new Map();                                       // client address -> open streams (learners and instructors)
   /** Opens a stream for an address, or answers 429 when that address already holds maxStreamsPerAddress. */
@@ -125,8 +128,8 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
         // submit can require it in the log (checkInjects). Synchronous read and write: it cannot interleave with a submit,
         // and a submit in progress refuses changes (above).
         const delivered = ch.learners.size > 0;
-        if (delivered) store.put({ ...rec, instructor: [...(rec.instructor || []), v.cmd] });
-        for (const l of ch.learners) emit(l, 'cmd', c);
+        if (delivered) { store.put({ ...rec, instructor: [...(rec.instructor || []), v.cmd] }); ch.cmds.push(c); if (ch.cmds.length > LIVE_LIMITS.resendCmds) ch.cmds.shift(); }
+        for (const l of ch.learners) emitCmd(l, c);
         for (const w of ch.watchers) emit(w, 'sent', c);
         info('info', 'live command', { id: ch.id, what: c.what });
         send(res, 200, { ok: true, seq: c.seq, delivered }); return true;
@@ -153,7 +156,7 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
           byId.delete(idle.id); byCode.delete(idle.code);
         }
         let code; do code = newCode(); while (byCode.has(code));
-        ch = { id, code, ip, seq: 0, state: null, lastState: 0, lastCmd: 0, learners: new Set(), watchers: new Set(), watcherTokens: new Set(), seen: Date.now() };
+        ch = { id, code, ip, seq: 0, state: null, lastState: 0, lastCmd: 0, cmds: [], learners: new Set(), watchers: new Set(), watcherTokens: new Set(), seen: Date.now() };
         byId.set(id, ch); byCode.set(code, ch);
       }
       touch(ch); send(res, 200, { code: ch.code, watchers: ch.watchers.size }); return true;
@@ -163,6 +166,10 @@ export function createLive({ store, send, fail, readJson, info, authorised = () 
       if (ch.learners.size >= LIVE_LIMITS.maxLearners) { fail(res, 429, 'too many open tabs on this case'); return true; }
       if (!openStream(req, res, ip)) return true;
       ch.learners.add(res); touch(ch); emit(res, 'watchers', watchersMsg(ch));
+      // A reconnecting stream names the last change it saw: send the ones it missed, in order. A fresh page load sends no
+      // Last-Event-ID and gets nothing, since its restored log already holds the changes it applied before the reload.
+      const lastId = Number(req.headers['last-event-id'] ?? new URL(req.url, 'http://localhost').searchParams.get('last') ?? 0);
+      if (Number.isFinite(lastId) && lastId > 0) for (const c of ch.cmds) if (c.seq > lastId) emitCmd(res, c);
       for (const w of ch.watchers) emit(w, 'learner', { online: true });
       req.on('close', () => { ch.learners.delete(res); for (const w of ch.watchers) emit(w, 'learner', { online: ch.learners.size > 0 }); });
       return true;

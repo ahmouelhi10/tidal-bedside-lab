@@ -11,7 +11,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const SKIP = new Set(['note', 'nibp.cycle', 'instructor.inject']);
 
 export class LiveLink {
-  constructor({ sim, ui }) { this.sim = sim; this.ui = ui; this.es = null; this.timer = null; this.code = null; this.watchers = 0; this.acks = []; }
+  constructor({ sim, ui }) { this.sim = sim; this.ui = ui; this.es = null; this.timer = null; this.code = null; this.watchers = 0; this.acks = []; this.lastSeq = 0; }
   async start() {
     this.stop(); const token = this._token = {};                          // a newer start() supersedes this one
     const id = this.sim.session?.id; if (!id) return;                        // offline sessions have no live channel
@@ -26,9 +26,10 @@ export class LiveLink {
     this.timer = setInterval(() => this._push(id), 1000);
     this._chip();
   }
-  stop() { this.acks = []; this._token = null; this.es?.close(); this.es = null; clearInterval(this.timer); this.timer = null; this.code = null; this.watchers = 0; this._chip(); }
+  stop() { this.acks = []; this.lastSeq = 0; this._token = null; this.es?.close(); this.es = null; clearInterval(this.timer); this.timer = null; this.code = null; this.watchers = 0; this._chip(); }
   _apply(c) {
     const { seq, ...cmd } = c;
+    if (seq != null) { if (seq <= this.lastSeq) return; this.lastSeq = seq; }          // a dropped stream is resent what it missed: apply each change once, or the log stops matching
     if (!this.sim.patient || this.sim.finished) { this._ack(seq, { ok: false, error: 'no active session' }); return; }
     this._ack(seq, this.sim.act({ type: 'instructor.inject', ...cmd }));     // logged like any event: the session still replays
   }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createServer } from '../src/server/server.js';
 import { validateCommand, validCode, newCode } from '../src/server/live.js';
 import { Patient, replay, INJECTS } from '../src/engine/patient.js';
@@ -76,6 +77,31 @@ test('learner state reaches the instructor and the instructor change reaches the
   });
 });
 
+test('a learner stream that drops is given the changes it missed when it reconnects; a fresh page load is given none', async () => {
+  await withServer(async (base) => {
+    const sess = await (await post(base + '/api/sessions', { scenario: null })).json();
+    const open = await (await post(`${base}/api/live/${sess.id}/open`, {})).json();
+    const first = sseReader(await fetch(`${base}/api/live/${sess.id}/stream`)); await first.next('watchers');
+    assert.deepEqual(await (await post(`${base}/api/live/join/${open.code}/cmd`, { what: 'bleed', mlPerMin: 250 })).json(), { ok: true, seq: 1, delivered: true });
+    assert.deepEqual(await first.next('cmd'), { seq: 1, what: 'bleed', mlPerMin: 250 });
+    await new Promise(r => setTimeout(r, 600));                                   // LIVE_LIMITS.minCmdMs between changes
+    assert.equal((await post(`${base}/api/live/join/${open.code}/cmd`, { what: 'vf' })).status, 200, 'a second change, which this stream will not read');
+    first.close();
+    // the browser reconnects the same stream and names the last change it saw: only the ones after it come back
+    const again = sseReader(await fetch(`${base}/api/live/${sess.id}/stream`, { headers: { 'last-event-id': '1' } }));
+    assert.deepEqual(await again.next('cmd'), { seq: 2, what: 'vf' });
+    again.close();
+    // a fresh page load (no Last-Event-ID) is told nothing: its restored log already holds what it applied before
+    const fresh = sseReader(await fetch(`${base}/api/live/${sess.id}/stream`));
+    await fresh.next('watchers');
+    let resent = null; fresh.next('cmd').then(c => { resent = c; }, () => {});
+    assert.equal((await post(`${base}/api/live/${sess.id}/state`, { t: 1 })).status, 204);
+    await new Promise(r => setTimeout(r, 120));
+    assert.equal(resent, null, 'nothing is resent to a stream that did not ask');
+    fresh.close();
+  });
+});
+
 test('a delivered instructor change is kept on the session: the honest log verifies, a log without it does not', async () => {
   await withServer(async (base) => {
     const run = async (keep) => {
@@ -93,6 +119,29 @@ test('a delivered instructor change is kept on the session: the honest log verif
     const honest = await run(true); assert.equal(honest.verified, true, JSON.stringify(honest));
     const dropped = await run(false); assert.equal(dropped.verified, false); assert.ok(dropped.instructorMismatch);
   });
+});
+
+test('the learner applies each instructor change once, however often the stream delivers it', async () => {
+  globalThis.window ??= {}; window.addEventListener ??= () => {};
+  globalThis.document ??= {}; document.createElement ??= () => ({ className: '', textContent: '', style: {}, append() {}, setAttribute() {}, classList: { add() {}, remove() {}, toggle() {} } });
+  // the client module is written for the browser (it imports /engine/...), so it is loaded here with its imports pointed at the files on disk
+  const web = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'web');
+  const url = (f) => JSON.stringify(pathToFileURL(f).href);
+  const src = fs.readFileSync(path.join(web, 'live.js'), 'utf8')
+    .replace(/from '\/engine\/([^']+)'/g, (m, f) => `from ${url(path.join(web, '..', 'engine', f))}`)
+    .replace(/from '\.\/([^']+)'/g, (m, f) => `from ${url(path.join(web, f))}`);
+  const { LiveLink } = await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(src));
+  const applied = [];
+  const sim = () => ({ patient: {}, finished: false, act: (e) => { applied.push(e); return { ok: true }; } });
+  const link = new LiveLink({ sim: sim(), ui: { dom: {} } });
+  link._apply({ seq: 1, what: 'bleed', mlPerMin: 250 });
+  link._apply({ seq: 1, what: 'bleed', mlPerMin: 250 });            // the same change again, as a reconnected stream resends it
+  link._apply({ seq: 2, what: 'vf' });
+  link._apply({ seq: 2, what: 'vf' });
+  assert.deepEqual(applied, [{ type: 'instructor.inject', what: 'bleed', mlPerMin: 250 }, { type: 'instructor.inject', what: 'vf' }]);
+  link.stop(); link.sim = sim();                                    // a new case starts counting again
+  link._apply({ seq: 1, what: 'vf' });
+  assert.equal(applied.length, 3);
 });
 
 test('a session with instructor changes replays to the same hash, and the changes act on the physiology', () => {
