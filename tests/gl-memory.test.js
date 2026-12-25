@@ -1,0 +1,29 @@
+// The graphics card keeps what is not freed: a patient changed in the case menu, or the next case, must not leave the old one there.
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { Renderer } from '../src/web/gl/renderer.js';
+
+/** A stand-in for WebGL2 that only remembers which objects are alive. */
+function fakeGl() {
+  const alive = { buffer: new Set(), vao: new Set() }; let n = 0;
+  const known = {
+    createBuffer: () => { const o = { b: ++n }; alive.buffer.add(o); return o; }, deleteBuffer: (o) => alive.buffer.delete(o),
+    createVertexArray: () => { const o = { v: ++n }; alive.vao.add(o); return o; }, deleteVertexArray: (o) => alive.vao.delete(o),
+  };
+  return { alive, gl: new Proxy(known, { get: (t, k) => t[k] ?? (/^[A-Z_0-9]+$/.test(String(k)) ? 1 : () => null) }) };
+}
+const mesh = (full) => ({ pos: new Float32Array(9), nrm: new Float32Array(9), w: new Float32Array(6), idx: new Uint16Array([0, 1, 2]), ...(full ? { tint: new Float32Array(9), uv: new Float32Array(6), jw: new Float32Array(9), face: [new Float32Array(9), null, new Float32Array(9), null] } : {}) });
+
+test('releasing a mesh frees everything it put on the graphics card, whatever it carried', () => {
+  for (const full of [false, true]) {
+    const { alive, gl } = fakeGl(), r = Object.assign(Object.create(Renderer.prototype), { gl });
+    const kept = r.upload(mesh(full)), before = alive.buffer.size;
+    for (let i = 0; i < 20; i++) { const g = r.upload(mesh(full)); assert.ok(alive.buffer.size > before, 'the mesh is on the card'); r.release(g); }
+    assert.equal(alive.buffer.size, before, 'twenty patients later, only the one on screen is left'); assert.equal(alive.vao.size, 1);
+    r.release(kept); assert.equal(alive.buffer.size, 0); assert.equal(alive.vao.size, 0);
+  }
+});
+
+test('releasing twice, or nothing at all, is harmless', () => {
+  const { alive, gl } = fakeGl(), r = Object.assign(Object.create(Renderer.prototype), { gl }), g = r.upload(mesh(true));
+  r.release(g); r.release(g); r.release(null); r.release(undefined); assert.equal(alive.buffer.size, 0);
+});

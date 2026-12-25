@@ -514,9 +514,9 @@ export class Renderer {
   }
 
   upload(mesh) {
-    const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const gl = this.gl, vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao);
     const mk = (data, loc, size) => {
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
     };
     mk(mesh.pos, 0, 3); mk(mesh.nrm, 1, 3); mk(mesh.w, 2, 2);
@@ -524,11 +524,15 @@ export class Renderer {
     if (mesh.uv) mk(mesh.uv, 4, 2); else gl.disableVertexAttribArray(4);
     for (let i = 0; i < 4; i++) { const d = mesh.face?.[i]; if (d) mk(d, 5 + i, 3); else { gl.disableVertexAttribArray(5 + i); gl.vertexAttrib3f(5 + i, 0, 0, 0); } }   // face expression deltas (patient)
     if (mesh.jw) mk(mesh.jw, 9, 3); else { gl.disableVertexAttribArray(9); gl.vertexAttrib3f(9, 0, 0, 0); }   // joint weights (waking movements)
-    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
+    const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { vao, count: mesh.idx.length, ref: mesh, hasTint: !!mesh.tint, hasUV: !!mesh.uv };
+    return { vao, bufs, count: mesh.idx.length, ref: mesh, hasTint: !!mesh.tint, hasUV: !!mesh.uv };
   }
-  release(gm) { if (gm && gm.vao) this.gl.deleteVertexArray(gm.vao); }
+  /** Frees a mesh for good: its buffers too, or every patient seen stays on the graphics card (an iPhone then takes the 3D context back). */
+  release(gm) {
+    if (!gm?.vao) return; const gl = this.gl;
+    gl.deleteVertexArray(gm.vao); for (const b of gm.bufs || []) gl.deleteBuffer(b); gm.vao = null; gm.bufs = [];
+  }
   _quad() {
     const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const pos = new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]);
