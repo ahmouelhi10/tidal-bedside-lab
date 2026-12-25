@@ -101,6 +101,7 @@ test('guided levels: beginner is led at every step (dock button, then the contro
   assert.deepEqual(at('beginner', 4, 'tab_drugs'), { tab: null, why: null, inside: 'control' }, 'next step in the same section: straight to its control');
   assert.deepEqual(at('beginner', 6), { tab: null, why: null, inside: 'tool' }, 'an instrument step: the instrument on the tray');
   assert.deepEqual(at('beginner', 6, 'tab_orders'), { tab: 'tab_guide', why: 'back', inside: null });
+  assert.deepEqual([at('beginner', 1, null), at('beginner', 6, null)].map(x => x.tab), ['tab_guide', 'tab_guide'], 'nothing open (a phone puts the panel away to see the patient): back to the guide');
   assert.deepEqual(tabs.map((_, i) => at('intermediate', i)?.tab ?? null), ['tab_orders', null, 'tab_airway', 'tab_drugs', null, null, null]);
   assert.ok(tabs.every((_, i) => at('expert', i) === null && at('expert', i, 'tab_drugs') === null));
   assert.equal(guideTarget({ level: 'beginner', tabs, hands, i: 7, open: null, finished: false }), null, 'past the last step');

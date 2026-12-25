@@ -1,6 +1,7 @@
 // Patient monitor: synthesises ECG / pleth / arterial / capnography waveforms from engine state and draws them as a sweeping
 // bedside monitor. Waveforms run in real time (not sim time) so fast-forward does not turn them into noise.
 import { t as tr } from './i18n.js';
+import { vitalAlarms } from './vitals-strip.js';
 
 const TAU = Math.PI * 2;
 // Same vital-sign colours as the --v-* tokens in styles.css. Numerics use the system UI font with tabular figures, like current monitors.
@@ -91,19 +92,37 @@ export class Monitor {
     this.onBeat = null;
     // a canvas shadow under every trace, redrawn each frame, is what a phone struggles with: the glow is for mice and big screens
     this.glow = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+    this.strip = null;                                                          // { cv }: a second, small canvas that shows the ECG alone (the phone's vital signs strip, phone.js)
   }
   setSound(s) { this.sound = s; }
   shockFlash() { this.shock = 0.18; }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2), c = this.cv, w = Math.max(200, Math.floor(c.clientWidth * dpr)), h = Math.max(120, Math.floor(c.clientHeight * dpr));
+    // not on screen (the case menu, a phone showing the strip): the 3D bedside screen still copies this canvas, so it keeps a readable size
+    const c = this.cv, shown = c.clientWidth > 0, dpr = shown ? Math.min(window.devicePixelRatio || 1, 2) : 1, w = Math.max(200, Math.floor((shown ? c.clientWidth : 320) * dpr)), h = Math.max(120, Math.floor((shown ? c.clientHeight : 200) * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.trace.x = [0, 0, 0, 0]; this.trace.y = [null, null, null, null]; this.ctx.fillStyle = COL.bg; this.ctx.fillRect(0, 0, w, h); this.dpr = dpr; this._layout = null; }
     this.dpr = dpr;
   }
 
+  /** The strip's canvas at its size on screen, or null while it is not shown. */
+  _stripSize() {
+    const S = this.strip, c = S?.cv; if (!c || !c.clientWidth) return null;
+    const d = Math.min(window.devicePixelRatio || 1, 2), w = Math.floor(c.clientWidth * d), h = Math.floor(c.clientHeight * d);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; S.ctx = c.getContext('2d'); S.x = 0; S.y = null; }
+    S.d = d; return S;
+  }
+  /** One step of the strip's ECG: the same samples as the first row of the monitor, on the same sweep. */
+  _stripStep(S, h, e, on) {
+    const { ctx, d } = S, W = S.cv.width, H = S.cv.height, x0 = S.x, x1 = (x0 + h * this.pxPerSec * 0.6 * d) % W, y = H * (0.6 - (on ? e : 0) * 0.36);
+    ctx.fillStyle = COL.bg; ctx.fillRect(x1, 0, 10 * d, H);
+    ctx.strokeStyle = on ? COL.hr : COL.off; ctx.lineWidth = 1.6 * d; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (S.y !== null && x1 >= x0) { ctx.beginPath(); ctx.moveTo(x0, S.y); ctx.lineTo(x1, y); ctx.stroke(); }
+    S.x = x1; S.y = x1 >= x0 ? y : null;
+  }
+
   /** Advance waveform time by realDt (s) and draw. sim: Sim; p: Patient. */
   update(realDt, p) {
-    this.resize(); const ctx = this.ctx, W = this.cv.width, H = this.cv.height, d = this.dpr;
+    this.resize(); const ctx = this.ctx, W = this.cv.width, H = this.cv.height, d = this.dpr, S = this._stripSize();
     const m = p.monitor, f = p.flags, arrested = p.arrest.arrested, key = f.ecgLeads ? p.arrest.key : null;
     const compact = H / d < 150, numW = Math.floor(W * (compact ? 0.36 : 0.3)), trW = W - numW - Math.round(2 * d), rowH = H / 4, gridStep = 20 * d;
     const dt = clamp(realDt, 0, 0.1), step = 1 / 240; let rem = dt;
@@ -150,6 +169,7 @@ export class Monitor {
         co2V = ph < 0.38 ? 0 : ph < 0.38 + L ? a * (1 - Math.exp(-3 * (ph - 0.38) / L)) / (1 - Math.exp(-3)) : a + (1 - a) * (ph - 0.38 - L) / (0.62 - L);
         co2V *= etco2;
       }
+      if (S) this._stripStep(S, h, e, f.ecgLeads);
       const vals = [e, plethV, abpV, co2V];
       const scales = [(v) => -v * 0.30, (v) => -(v - 0.0) * 0.5 + 0.18, (v) => -((v - 0) / 140) * 0.8 + 0.4, (v) => -(v / 60) * 0.8 + 0.4];
       for (let i = 0; i < 4; i++) {
@@ -197,10 +217,7 @@ export class Monitor {
 
   _numerics(ctx, x0, w, H, d, m, p, rows) {
     x0 += 1 * d; w -= 1 * d;
-    const alarm = {
-      hr: m.hr !== null && (m.hr < 50 || m.hr > 120), spo2: m.spo2 !== null && m.spo2 < 90, map: m.map !== null && m.map < 65,
-      etco2: m.etco2 !== null && (m.etco2 > 50 || (m.etco2 < 25 && !p.arrest.arrested)),
-    };
+    const alarm = vitalAlarms(m, p.arrest.arrested);
     const blink = Math.floor(this.t * 2) % 2 === 0, gap = 2 * d, pad = 9 * d;
     const tiles = [1.25, 1.05, 1.05, 1.05, 0.8], sum = tiles.reduce((a, b) => a + b, 0);
     let y = 0;

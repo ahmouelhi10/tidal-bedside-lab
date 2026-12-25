@@ -17,6 +17,7 @@ import { syringePumps, pumpScreen, SYRINGE_ML } from './syringe.js';
 import { injectionPlan } from './injection.js';
 import { t as tr, drugName } from './i18n.js';
 import { CamMove, moveDuration, handheld, handheldAmp, blocksView } from './camera-rig.js';
+import { crewParts, clearView, bodyInWay } from './crew-view.js';
 import { Renderer, mat4, vec3 } from './gl/renderer.js';
 import { box, sphere, cylinder } from './gl/geometry.js';
 import { morphology, buildBody, supineMatrix, SKIN_TONES, skinColor, localToWorld } from './gl/body.js';
@@ -43,7 +44,7 @@ const RESCUER_LOOK = {
   brows: { color: [1, 1, 1], spec: 0.05, alphaCut: -1, cull: false, depthWrite: false, noShadow: true },
   lashes: { color: [1, 1, 1], spec: 0.05, alphaCut: -1, cull: false, depthWrite: false, noShadow: true },
 };
-const BAGGER_GOWN = [0.36, 0.62, 0.46];
+const BAGGER_GOWN = [0.36, 0.62, 0.46], UPRIGHT = { trunk: 0, head: 0, sway: 0 };
 const BAGGER_TINT = { scrubs: [0.62, 0.95, 0.72], skin: [0.74, 0.58, 0.47], hair: [2.4, 2.3, 2.15], brows: [2.0, 1.9, 1.8] };   // the third rescuer reuses a compressor's model: another skin tone and grey hair so they are not twins   // the third rescuer's gown sleeves (hands.glb), matching the tinted scrubs
 const smooth01 = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 const HAND_KEYS = ['act', 'relax'];
@@ -128,7 +129,7 @@ export class Scene {
     this.faceAnim = new FaceAnim(); this.wakeAnim = new WakeAnim(); this.bedAnim = new BedAnim(); this._bedT = null; this.pupilAnim = new PupilAnim(); this.cprAnim = new CprAnim(); this.bodyAnim = new BodyAnim(); this.skinAnim = new SkinAnim();
     this.camVel = { yaw: 0, pitch: 0, dist: 0, target: [0, 0, 0] }; this.hh = 0;   // camera velocity (per s) and hand-held strength (camera-rig.js)
     this.reduceMotion = typeof matchMedia === 'function' && !!matchMedia('(prefers-reduced-motion: reduce)')?.matches;
-    this.gest = new Gestures(); this.rescuerHands = true; this.rescuerAnim = new RescuerAnim(); this.drip = new DripAnim(); this.pins = []; this._bindInput(canvas);
+    this.gest = new Gestures(); this.rescuerHands = true; this.rescuerAnim = new RescuerAnim(); this._crew = []; this._crewKey = ''; this._out = {}; this.drip = new DripAnim(); this.pins = []; this._bindInput(canvas);
   }
 
   /** Frame a named view. Close-ups follow the real landmarks of this patient (head, sternum, neck, IV arm, groin) so they stay centred for any body. */
@@ -143,21 +144,38 @@ export class Scene {
       else if (name === 'groin') { c.target = at(w.femoral, 0); }
     }
     this.auto = false; this.returnAt = null; this.view = name; this.dolly = null;
-    const to = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: c.target };
+    this._want = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: c.target }; this._siteN = null;
+    const to = this._clear(this._want);
     // smooth camera move on the orbit (shortest way round), carrying on from the current motion, swinging slightly out mid-way so it travels around the bed, not through it
     const from = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: [...this.target] };
     const dYaw = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw)), { span, dur } = moveDuration(from, to);
     this.tw = new CamMove(from, this.camVel, { ...to, yaw: from.yaw + dYaw }, dur, clamp(span * 0.18, 0, 0.45)); this.tw.t0 = this.t;
     this.goal = to;
   }
-  /** Frame a world point seen from direction `dir` (unit vector from the point toward the eye) at distance `dist`, and stay there. */
-  frameSite(p, dir, dist = 0.62, durS = null) {
-    const d = vec3.norm(dir), pitch = clamp(Math.asin(d[1]), 0.35, 1.45), yaw = Math.atan2(d[0], d[2]);
-    const from = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: [...this.target] }, dYaw = Math.atan2(Math.sin(yaw - from.yaw), Math.cos(yaw - from.yaw));
-    this.auto = false; this.returnAt = null; this.view = 'site';
-    const to = { yaw: from.yaw + dYaw, pitch, dist, target: [...p] };
+  /** Frame a world point seen from direction `dir` (unit vector from the point toward the eye) at distance `dist`, and stay there.
+   *  n: outward skin normal of the site, for when a rescuer is in the way and the camera must look from somewhere else. */
+  frameSite(p, dir, dist = 0.62, durS = null, n = null) {
+    const d = vec3.norm(dir); this.returnAt = null; this.view = 'site'; this.dolly = null;
+    this._want = { yaw: Math.atan2(d[0], d[2]), pitch: clamp(Math.asin(d[1]), 0.35, 1.45), dist, target: [...p] }; this._siteN = n;
+    this._glide(this._clear(this._want, n), durS);
+  }
+  /** Move the camera to a close framing. */
+  _glide(o, durS = null) {
+    const from = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: [...this.target] }, dYaw = Math.atan2(Math.sin(o.yaw - from.yaw), Math.cos(o.yaw - from.yaw));
+    const to = { yaw: from.yaw + dYaw, pitch: o.pitch, dist: o.dist, target: [...o.target] }; this.auto = false;
     this.tw = new CamMove(from, this.camVel, to, durS ?? Math.max(1.2, moveDuration(from, to).dur), 0.15); this.tw.t0 = this.t;
-    this.goal = { yaw, pitch, dist, target: [...p] }; this.dolly = null;
+    this.goal = { yaw: o.yaw, pitch: o.pitch, dist: o.dist, target: [...o.target] };
+  }
+  /** A close framing during CPR: from where the rescuers leave the site in view (crew-view.js). Otherwise the framing as it is. */
+  _clear(o, n = null) {
+    if (!this._crew.length || !(o.dist < 2)) return o;
+    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight), zoom = asp < 1.25 ? 1 + 0.35 * (Math.min(2.1, 1.25 / asp) - 1) : 1;   // portrait: draw() stands a little further back
+    return clearView(o, this._crew.flatMap(c => c.there), { n, zoom });
+  }
+  /** The rescuers arrived or changed places: if one of them now stands in the view being held, look from where the site is clear. */
+  _reframe() {
+    if (this.auto || !this.goal || !(this.goal.dist < 2) || this._clear(this.goal, this._siteN) === this.goal) return;
+    this._glide(this._clear(this._want, this._siteN));
   }
   /** World position and outward skin normal of a named site (landmark or chest site 'R_mal5'), realistic body only. */
   siteFrame(key) {
@@ -226,7 +244,7 @@ export class Scene {
     const f = this.siteFrame(key); if (!f) return false;
     const eye = this.operatorEye(key, f.p), d = vec3.sub(eye, f.p), L = Math.hypot(...d);
     const narrow = this.canvas.clientWidth < 600 ? 1.3 : 1;                    // phones: the free band is narrow, step back so the site keeps some context
-    this.frameSite(f.p, vec3.scale(d, 1 / L), Math.min(dist * narrow, L)); return true;
+    this.frameSite(f.p, vec3.scale(d, 1 / L), Math.min(dist * narrow, L), null, f.n); return true;
   }
   /** Site key of an engine event, for the operator's viewpoint during its gesture. */
   _eventSite(ev) {
@@ -285,7 +303,7 @@ export class Scene {
       const port = vec3.add(g.f.p, vec3.scale(g.f.n, 0.02)), back = vec3.norm(vec3.add(g.f.n, vec3.scale(g.arm, -1.6)));   // the syringe lies back from the port along the forearm
       const aim = vec3.add(port, vec3.scale(back, 0.05)), eye = this.operatorEye('rightArmIV', aim), d = vec3.sub(eye, aim), L = Math.hypot(...d), P = g.phs;   // aim at the middle of the syringe: port and plunger both in view
       const narrow = this.canvas.clientWidth < 600 ? 1.3 : 1, near = 0.5 * narrow, close = 0.34 * narrow;
-      this.frameSite(aim, vec3.scale(d, 1 / L), Math.min(near, L), 2.6);
+      this.frameSite(aim, vec3.scale(d, 1 / L), Math.min(near, L), 2.6, g.f.n);
       const T0 = Math.max(this.t, g.t0);                                         // a queued injection starts when the one before it ends
       if (!g.plan.pump && P.push[1] - P.push[0] > 1) this.dolly = { from: Math.min(near, L), to: Math.min(close, L), t0: T0 + P.push[0], t1: T0 + P.push[1] };
       this.calmUntil = T0 + g.dur; this.returnAt = T0 + g.dur + 0.6; this.slowReturn = true; return;
@@ -445,14 +463,24 @@ export class Scene {
       // arms on the chest (the 'cpr' model) or down (the 'idle' one): the two models cross-fade over 0.3 s instead of swapping in one frame
       this._armMix ??= []; this._armT ??= ra.t; const want = pushing ? 1 : 0, dtm = Math.max(0, Math.min(0.1, ra.t - this._armT));
       const mix = this._armMix[i] = this._armMix[i] == null ? want : this._armMix[i] + Math.sign(want - this._armMix[i]) * Math.min(Math.abs(want - this._armMix[i]), dtm / 0.3);
+      // where they stand now, and where they are going to stand (the camera keeps clear of that: _clear)
+      const there = crewParts(m, q.to === 'C' ? rescuerFlex(m, UPRIGHT) : F, mat4.multiply(mat4.translation(...Bq), mat4.rotationY(face(q.to, m))), q.to === 'C' ? cp : null);
+      this._crew.push({ to: q.to, there }); const seen = this._seen(i, crewParts(m, F, M)); if (seen < 0.02) return;
       const look = (pt, a) => ({ flex: F, ...RESCUER_LOOK[pt.part], ...(pt.part === 'skin' && m.skinTint ? { color: m.skinTint } : {}), ...(pt.albedo ? { albedo: pt.albedo } : {}), ...(pt.normal ? { normalMap: pt.normal } : {}), ...(a < 1 ? { alpha: a, noShadow: true } : {}) });
       // the new pose is drawn solid and the old one fades over it: where the two bodies overlap the old one is hidden behind the
       // solid surface, so only its arms are seen fading (a whole translucent body looked like a ghost)
       const [now, old, left] = want ? [who.cpr, who.idle, 1 - mix] : [who.idle, who.cpr, mix];
-      for (const pt of now) r.draw(pt.g, M, look(pt, 1));
-      if (left > 0.001) for (const pt of old) r.draw(pt.g, M, look(pt, left));
+      for (const pt of now) r.draw(pt.g, M, look(pt, seen));
+      if (left > 0.001) for (const pt of old) r.draw(pt.g, M, look(pt, left * seen));
     });
     this._armT = ra.t;
+  }
+  /** How much of a rescuer to draw: 1, or down to 0 (over a fifth of a second) while their body is in front of the lens. Their
+   *  shadow stays, and so do the gloved hands, which are drawn with the instruments. */
+  _seen(id, parts) {
+    if (this.r.mode !== 'main') return 1;
+    const o = this._out[id] ??= { out: false, a: 1, t: this.t }; o.out = bodyInWay(this._eye, this._tgt, parts, o.out ? 0.08 : 0);
+    o.a = clamp(o.a + (o.out ? -1 : 1) * clamp(this.t - o.t, 0, 0.1) / 0.2, 0, 1); o.t = this.t; return o.a;
   }
   /** The third rescuer (rescuer-anim.js bagger): standing at the head of the bed facing the feet, the elbows where the sleeves of
    *  the two gloved hands end (mask and bag), looking down at the chest, a green gown so the team can be told apart. */
@@ -463,7 +491,8 @@ export class Scene {
     const pose = posture(q, 0, el[2] - m.hip[2], t, 4.1), F = rescuerFlex(m, pose);
     if (pos[1] > 0.04) r.draw(this.g.ub, mat4.multiply(mat4.translation(pos[0], pos[1] / 2, pos[2]), mat4.scaling(0.36, pos[1], 0.5)), { color: [0.3, 0.32, 0.35], spec: 0.2 });   // a step if the bed is high
     const M = mat4.multiply(mat4.translation(...pos), mat4.multiply(mat4.rotationY(-Math.PI / 2), mat4.rotationZ(pose.sway)));
-    for (const pt of who.cpr) r.draw(pt.g, M, { flex: F, ...RESCUER_LOOK[pt.part], ...(BAGGER_TINT[pt.part] ? { color: BAGGER_TINT[pt.part] } : {}), ...(pt.albedo ? { albedo: pt.albedo } : {}), ...(pt.normal ? { normalMap: pt.normal } : {}) });
+    const parts = crewParts(m, F, M); this._crew.push({ to: 'head', there: parts }); const seen = this._seen('head', parts); if (seen < 0.02) return;
+    for (const pt of who.cpr) r.draw(pt.g, M, { flex: F, ...(seen < 1 ? { alpha: seen, noShadow: true } : {}), ...RESCUER_LOOK[pt.part], ...(BAGGER_TINT[pt.part] ? { color: BAGGER_TINT[pt.part] } : {}), ...(pt.albedo ? { albedo: pt.albedo } : {}), ...(pt.normal ? { normalMap: pt.normal } : {}) });
   }
   /** Draw one instrument with its working point at p, long axis along n, turned by angle about n. */
   _instrument(name, p, n, angle = 0, opts = {}) {
@@ -699,6 +728,7 @@ export class Scene {
     // camera rig (camera-rig.js): presets are reached by a velocity-matched minimum-jerk move (setCamera), an action frames its site and then glides back to the overview (focus),
     // a drag orbits the view and it drifts back to the framing a few seconds after release
     if (this.returnAt != null && this.t >= this.returnAt && !this.dragging) { this.setCamera('default'); if (this.slowReturn && this.tw) { this.tw.dur = Math.max(this.tw.dur, 2.6); } this.slowReturn = false; this.dolly = null; }
+    { const k = this._crew.map(c => c.to).join(); if (k !== this._crewKey) { this._crewKey = k; this._reframe(); } }
     let lift = 0;
     if (this.auto) {
       this.tw = null; const G = { yaw: -0.62 + 0.6 * Math.sin(this.t * 0.14), pitch: 0.34, dist: 3.6, target: [0.1, 0.92, 0] }, k = 1 - Math.exp(-realDt * 3);
@@ -726,7 +756,7 @@ export class Scene {
       const th = U[2] * bendWeight(tgt, U) * (1 - smooth01(0.9, 1.7, D)), tb = bendPoint(tgt, U), off = turnDir([eye[0] - tgt[0], eye[1] - tgt[1], eye[2] - tgt[2]], th);
       for (let i = 0; i < 3; i++) { eye[i] = tb[i] + off[i]; tgt[i] = tb[i]; } } }
     eye[0] = clamp(eye[0], ROOM.x0 + 0.15, ROOM.x1 - 0.15); eye[2] = clamp(eye[2], ROOM.z0 + 0.15, ROOM.z1 - 0.15); eye[1] = clamp(eye[1], 0.4, ROOM.h - 0.12);   // never leave the bay
-    const cam = { eye, target: tgt, fov: 0.85 };
+    const cam = { eye, target: tgt, fov: 0.85 }; this._eye = eye; this._tgt = tgt;
     this.outOfShot = { vent: blocksView(eye, tgt, TALL.vent), mon: blocksView(eye, tgt, TALL.mon) };
     { const W = Math.max(1, this.canvas.clientWidth), goal = clamp((this.inset.l - this.inset.r) / W, -0.5, 0.5); this.shift += (goal - this.shift) * (1 - Math.exp(-realDt * 5)); r.shiftX = this.shift;
       const H = Math.max(1, this.canvas.clientHeight), goalY = clamp(((this.inset.b || 0) - (this.inset.t || 0)) / H, -0.7, 0.7); this.shiftY += (goalY - this.shiftY) * (1 - Math.exp(-realDt * 5)); r.shiftY = this.shiftY; }
@@ -1059,6 +1089,7 @@ export class Scene {
     if (gh) { const n = gh.n, q = [gh.p[0] + n[0] * ((gh.lift || 0) - (gh.depth || 0)), gh.p[1] + n[1] * ((gh.lift || 0) - (gh.depth || 0)), gh.p[2] + n[2] * ((gh.lift || 0) - (gh.depth || 0))]; this._instrument(gh.tool, q, n, gh.angle || 0); }
     if (this.cut) { const c = this.cut, mid = c.a.map((v, i) => (v + c.b[i]) / 2), d = vec3.sub(c.b, c.a), L = Math.hypot(...d); if (L > 0.002) { const n = this.normalAt(mid); disc(vec3.add(mid, vec3.scale(n, 0.0014)), n, vec3.scale(d, 1 / L), L / 2, 0.0012, [0.32, 0.02, 0.03], { spec: 0.9 }); } }   // the incision opening as it is drawn
     r.bend = null;
+    this._crew = [];
     if (this._resc) this._drawRescuers(this._resc);
     if (this._bagR) this._drawBagger(this._bagR, this._resc.ra.t);
     // hotspot highlight

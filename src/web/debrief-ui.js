@@ -3,6 +3,7 @@
 import { t } from './i18n.js';
 import { PREBRIEF_ITEMS, ANTS_CATEGORIES, PEARLS_PHASES, debriefMoments, calibration } from '/engine/debrief.js';
 import { el } from './dom.js';
+import { PHONE } from './phone.js';
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
@@ -14,7 +15,7 @@ export function prebrief(caseText, team = false, missed = []) {
     if (store.get('tbl.skipPrebrief') === '1') { resolve({ team }); return; }
     document.querySelectorAll('.modal.pb').forEach(m => m.remove());   // a pre-brief left open by a case that was closed is not stacked under this one
     const ov = modal(t('pb_title'), 'pb'), skip = el('input', { type: 'checkbox', id: 'pbSkip' }), tm = el('input', { type: 'checkbox', id: 'pbTeam', checked: team });
-    const items = PREBRIEF_ITEMS.filter(k => k !== 'objectives').map(k => el('li', {}, el('b', { text: t('pb_h_' + k) }), el('span', { text: t('pb_' + k) })));
+    const items = PREBRIEF_ITEMS.filter(k => k !== 'objectives').map(k => el('li', {}, el('b', { text: t('pb_h_' + k) }), el('span', { text: t(k === 'orientation' && matchMedia(PHONE).matches ? 'pb_orientation_ph' : 'pb_' + k) })));   // a phone has its controls elsewhere
     const go = () => { if (skip.checked) store.set('tbl.skipPrebrief', '1'); ov.remove(); resolve({ team: tm.checked }); };
     ov._close = go;                                                    // Escape counts as "ready": the case clock does not stay paused
     ov.append(el('div', { class: 'box pb-box' },
@@ -25,7 +26,7 @@ export function prebrief(caseText, team = false, missed = []) {
       missed.length ? el('div', { class: 'pb-missed' }, el('h4', { text: t('rev_missed') }), el('ul', {}, missed.map(l => el('li', { text: l })))) : null,
       el('label', { class: 'chk pb-team' }, tm, el('span', {}, el('b', { text: ' ' + t('tm_mode') }), el('span', { class: 'small muted', text: ' · ' + t('tm_mode_t') }))),
       el('div', { class: 'db-actions' }, el('label', { class: 'small muted pb-skip' }, skip, ' ' + t('pb_skip')), el('button', { class: 'primary', onclick: go, text: t('pb_go') }))));
-    document.body.append(ov); ov.querySelector('button.primary')?.focus();
+    document.body.append(ov); ov.querySelector('button.primary')?.focus({ preventScroll: true });   // Enter starts the case, and a long briefing still opens at its first line
   });
 }
 

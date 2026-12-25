@@ -86,7 +86,7 @@ export function guideTarget(g) {
   const T = g.hands?.[g.i] ? null : g.tabs[g.i], H = !!g.hands?.[g.i];
   if (g.level === 'intermediate' && !(T && g.tabs.findIndex((k, j) => k === T && !g.hands?.[j]) === g.i)) return null;   // already shown earlier
   if (T) return g.open === T ? { tab: null, why: null, inside: 'control' } : { tab: T, why: 'where', inside: null };
-  if (g.open && g.open !== G) return { tab: G, why: 'back', inside: null };
+  if (g.open !== G) return { tab: G, why: 'back', inside: null };                     // another section, or nothing open: the instruments and the step button are in the guide's own panel
   return { tab: null, why: null, inside: H ? 'tool' : 'do' };
 }
 

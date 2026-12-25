@@ -496,7 +496,7 @@ Object.assign(FR, {
 });
 Object.assign(EN, {
   lv_chip: 'Instructor code {code}', lv_chip_t: 'Give this code to an instructor to follow and steer the case live (click to copy)', lv_watched: '{n} instructor(s) following this case live', lv_copied: 'Code {code} copied',
-  lv_join_title: 'Follow a case live', lv_join_t: 'Type the code shown at the top of the learner’s screen. You will see the true physiology and their actions, and can change the case.', lv_join: 'Follow', lv_code: 'Case code',
+  lv_join_title: 'Follow a case live', lv_join_t: 'Type the code shown at the top of the learner’s screen (on a phone: in the ☰ menu). You will see the true physiology and their actions, and can change the case.', lv_join: 'Follow', lv_code: 'Case code',
   lv_title: 'Live instructor console', lv_connecting: 'connecting…', lv_online: 'learner online', lv_learner_off: 'learner offline', lv_nocase: 'no live case with this code', lv_offline: 'The learner is not connected: the change was not delivered.',
   lv_rhythm: 'Rhythm', lv_events: 'Events', lv_vf: 'VF', lv_pea: 'PEA', lv_asys: 'Asystole', lv_svt: 'SVT', lv_af: 'AF', lv_bleed: 'Start bleeding', lv_bleed_stop: 'Stop bleeding',
   lv_ptx: 'Tension pneumothorax', lv_side: 'Side', lv_right: 'Right', lv_left: 'Left', lv_hyperk: 'Hyperkalaemia', lv_airway: 'Airway obstruction',
@@ -507,7 +507,7 @@ Object.assign(EN, {
 });
 Object.assign(FR, {
   lv_chip: 'Code formateur {code}', lv_chip_t: 'Donnez ce code à un formateur pour suivre et piloter le cas en direct (clic pour copier)', lv_watched: '{n} formateur(s) suivent ce cas en direct', lv_copied: 'Code {code} copié',
-  lv_join_title: 'Suivre un cas en direct', lv_join_t: "Saisissez le code affiché en haut de l'écran de l'apprenant. Vous verrez la physiologie réelle et ses actions, et pourrez modifier le cas.", lv_join: 'Suivre', lv_code: 'Code du cas',
+  lv_join_title: 'Suivre un cas en direct', lv_join_t: "Saisissez le code affiché en haut de l'écran de l'apprenant (sur téléphone : dans le menu ☰). Vous verrez la physiologie réelle et ses actions, et pourrez modifier le cas.", lv_join: 'Suivre', lv_code: 'Code du cas',
   lv_title: 'Console formateur en direct', lv_connecting: 'connexion…', lv_online: 'apprenant connecté', lv_learner_off: 'apprenant déconnecté', lv_nocase: 'aucun cas en direct avec ce code', lv_offline: "L'apprenant n'est pas connecté : la modification n'a pas été transmise.",
   lv_rhythm: 'Rythme', lv_events: 'Événements', lv_vf: 'FV', lv_pea: 'AESP', lv_asys: 'Asystolie', lv_svt: 'TSV', lv_af: 'FA', lv_bleed: 'Déclencher une hémorragie', lv_bleed_stop: "Arrêter l'hémorragie",
   lv_ptx: 'Pneumothorax compressif', lv_side: 'Côté', lv_right: 'Droit', lv_left: 'Gauche', lv_hyperk: 'Hyperkaliémie', lv_airway: 'Obstruction des voies aériennes',
@@ -740,7 +740,7 @@ Object.assign(FR, { g_hypnotics_s: 'Hypnotiques', g_opioids_s: 'Opioïdes', g_nm
 // short names for the page chips at the top of a section (the full title stays as the chip's tooltip)
 Object.assign(EN, { pg_sg_needle_h: 'Needle', pg_sg_tube_h: 'Chest drain', pg_sg_fona_h: 'Front of neck', pg_pr_other: 'Other', pg_px_title: 'Lines and tubes', pg_px_regional: 'Regional', pg_niv_title: 'NIV / high flow', pg_va_title: 'Volatile', pg_sc_title: 'Scores', pg_od_monitor: 'Monitoring', pg_aw_device: 'Device', pg_cp_cpr: 'Compressions', pg_pc_title: 'Pacing', pg_mech_title: 'Curves', g_resp_s: 'Other', g_resp: 'Respiratory, steroids and other' });
 Object.assign(FR, { pg_sg_needle_h: 'Aiguille', pg_sg_tube_h: 'Drain', pg_sg_fona_h: 'Cou', pg_pr_other: 'Autres', pg_px_title: 'Voies et sondes', pg_px_regional: 'ALR', pg_niv_title: 'VNI / haut débit', pg_va_title: 'Halogénés', pg_sc_title: 'Scores', pg_od_monitor: 'Monitorage', pg_aw_device: 'Dispositif', pg_cp_cpr: 'Compressions', pg_pc_title: 'Entraînement', pg_mech_title: 'Courbes', g_resp_s: 'Autres', g_resp: 'Respiratoire, corticoïdes et autres' });
-Object.assign(EN, { co_more: '{d} done · {l} for later: show all' }); Object.assign(FR, { co_more: '{d} faits · {l} pour plus tard : tout voir' });
+Object.assign(EN, { co_more: '{d} done · {l} for later: show all' }); Object.assign(FR, { co_more: '{d} fait(s) · {l} pour plus tard : tout voir' });
 Object.assign(EN, { pw_before: '{n} earlier steps', pw_after: '{n} more steps' }); Object.assign(FR, { pw_before: '{n} étapes avant', pw_after: '{n} étapes après' });
 Object.assign(EN, { dh_cycle: '2-minute rhythm check: still shockable, shock again', dh_wait_charge: 'Wait: the defibrillator is charging ({s} s), then shock' });
 Object.assign(FR, { dh_cycle: 'Contrôle du rythme à 2 min : toujours choquable, choquez à nouveau', dh_wait_charge: 'Attendez : le défibrillateur se charge ({s} s), puis choquez' });
@@ -942,3 +942,16 @@ Object.assign(FR, {
   cc_back: 'Toutes les listes', cc_note: 'Aide pédagogique, pas encore relue par un clinicien. En soins réels, suivez votre protocole local.', cc_used: 'Listes ouvertes : {x}.',
 });
 CRITERION_FR.txa = 'Acide tranexamique 1 g IV dans les 3 h (tôt de préférence)';
+// the phone screen (phone.js): short names under the dock's icons, the strip, the menu and the cards
+Object.assign(EN, {
+  ds_guide: 'Guided', ds_drugs: 'Drugs', ds_fluids: 'Fluids', ds_airway: 'Airway', ds_circ: 'CPR', ds_proc: 'Procedures', ds_orders: 'Orders', ds_ward: 'Ward',
+  ph_finish: 'Finish', ph_mon_open: 'Open the full monitor', ph_mon_fold: 'Fold the monitor', ph_senior: 'Ask the senior', ph_effects: 'Effects', ph_teach: 'True values',
+  ph_arrest: 'ARREST', ph_vf: 'VF', ph_vt: 'VT', ph_tdp: 'TdP', ph_pea: 'PEA', ph_asys: 'ASYSTOLE', pw_drag_s: 'Drag “{tool}” onto the marked spot.', ph_switch: 'Switch', ph_sure: 'End the case?',
+  pb_orientation_ph: 'Actions are in the icon bar: drugs, airway, CPR, procedures, orders. The vital signs are at the top: tap them to open the full monitor. ❚❚ pauses; ☰ holds the log, the briefing and the settings. The clock starts when you are ready.',
+});
+Object.assign(FR, {
+  ds_guide: 'Guidé', ds_drugs: 'Médic.', ds_fluids: 'Solutés', ds_airway: 'Voies aér.', ds_circ: 'RCP', ds_proc: 'Gestes', ds_orders: 'Scope', ds_ward: 'Service',
+  ph_finish: 'Terminer', ph_mon_open: 'Ouvrir le scope en entier', ph_mon_fold: 'Replier le scope', ph_senior: 'Avis du senior', ph_effects: 'Effets', ph_teach: 'Valeurs réelles',
+  ph_arrest: 'ARRÊT', ph_vf: 'FV', ph_vt: 'TV', ph_tdp: 'TdP', ph_pea: 'AESP', ph_asys: 'ASYSTOLIE', pw_drag_s: 'Glissez « {tool} » sur la zone indiquée.', ph_switch: 'Relais', ph_sure: 'Finir le cas ?',
+  pb_orientation_ph: "Les actions sont dans la barre d'icônes : médicaments, voies aériennes, RCP, gestes, prescriptions. Les constantes sont en haut : touchez-les pour ouvrir le scope en entier. ❚❚ met en pause ; ☰ contient le journal, le briefing et les réglages. Le chrono démarre quand vous êtes prêt.",
+});

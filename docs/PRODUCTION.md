@@ -39,7 +39,7 @@ Before picking up the phone, run `npm run phone` on a computer: it checks every 
 
 1. The start screen loads in under 10 s; the section list is readable without zooming, disclaimer strip included.
 2. Start a physiology case: the 3D patient appears (or the "3D disabled" notice on an old phone), and the monitor shows moving curves.
-3. Open the monitor button: it fits on screen, and the numbers are readable.
+3. The strip under the top bar first says "Connect the monitor": one tap connects it and the vital signs appear. Tap the strip again: the full monitor opens and the numbers are readable; one more tap folds it.
 4. Give one drug and one fluid from the dock; the vital signs respond within the simulated minute.
 5. Fast-forward 5 minutes: no freeze; the phone does not get hot within 5 minutes.
 6. Skills training: open one procedure, drag one instrument from the table onto the patient with a finger. The step is accepted.
@@ -48,7 +48,9 @@ Before picking up the phone, run `npm run phone` on a computer: it checks every 
 9. Finish a case: the self-assessment and the debrief open, and the score is marked verified (needs the network).
 10. Switch to French: no raw text keys such as `ui.something` anywhere.
 11. Instructor: on a laptop, follow the phone's case with its code; send one change; the phone shows it.
-12. Rotate the phone during a case: nothing is cut off and nothing scrolls sideways.
+12. Rotate the phone during a case, with a dock section open: nothing is cut off, nothing scrolls sideways, and the section is still open.
 13. With a thumb, not a fingertip: the dock tabs, the dose steppers, the drug names and the time-skip buttons all take the tap at the first try (every control is at least 32 px high; `npm run phone` warns about any that is not).
+14. Open two dock sections one after the other, then the ☰ menu: only one is open at a time, and the patient and the vital signs stay in view. Pull the handle of a section up, then down twice: tall, half height, closed.
+15. "Finish" asks for a second tap, so a slip of the thumb does not end the case.
 
 Write down the phone model, OS and browser version with any failure.

@@ -48,7 +48,7 @@ export class LiveLink {
     const c = this.ui.dom?.liveChip; if (!c) return;
     c.hidden = !this.code;
     if (!this.code) return;
-    c.replaceChildren((this.watchers ? '👁 ' : ''), Object.assign(document.createElement('span'), { className: 'lv-w', textContent: t('lv_chip', { code: '' }).trim() + ' ' }), this.code);   // phones show the code alone (styles.css)
+    c.replaceChildren((this.watchers ? '👁 ' : ''), Object.assign(document.createElement('span'), { className: 'lv-w', textContent: t('lv_chip', { code: '' }).trim() + ' ' }), this.code);   // on a phone this button is in the menu (phone.js)
     c.title = this.watchers ? t('lv_watched', { n: this.watchers }) : t('lv_chip_t');
     c.classList.toggle('on', this.watchers > 0);
   }

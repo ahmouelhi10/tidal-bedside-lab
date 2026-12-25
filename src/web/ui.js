@@ -28,6 +28,7 @@ import { ANTS_CATEGORIES } from '/engine/debrief.js';
 import { criterionWatcher, missedOf, backTo } from '/engine/practice.js';
 import { whyOf, sourceOf } from './why.js';
 import { CARDS, cardOf, cardText, cardsOpened, NOTE as CARD_NOTE } from './crisis-cards.js';
+import { measured, noteWords } from './note-text.js';
 import { LiveConsole } from './live.js';
 import { procExtra, pacingExtra, ordersExtra, scoresTick, fluidsExtra, showEcg12, vaporizerExtra, volTick, nivExtra, signsTick } from './panels2.js';
 import { TEAM_ACTS } from '/engine/team.js';
@@ -35,6 +36,7 @@ import { SBAR } from '/engine/debrief.js';
 import { AREAS, loadProgress, recordProgress, clearProgress, levelOf, profileOf, achievementsOf, dueOf, missedIn, missedLast } from './progress.js';
 import { pupilFinding, pupilTargets } from './pupils.js';
 import { cprBar, CQ, SCALE } from './cpr-bar.js';
+import { PhoneUI } from './phone.js';
 import { Speaker, auscultation } from './voice.js';
 import { BodySound } from './body-sound.js';
 import { scores as clinicalScores } from '/engine/clinical.js';
@@ -253,18 +255,18 @@ export class UI {
     if (this.panelOpen === undefined) this.panelOpen = false;
     if (this.level === undefined) this.level = loadLevel();   // learner level: beginner (coach), intermediate (senior on request), expert (no help)
     if (this.hints === undefined) this.hints = false;   // floating markers are opt-in (settings > Markers); hovering the patient or equipment still names it
-    const top = el('header', { class: 'hud-top' },
+    const top = this.dom.top = el('header', { class: 'hud-top' },
       this.dom.clock = el('div', { class: 'clock', 'aria-live': 'off' }),
       el('div', { class: 'spacer' }),
       this.dom.speed = this.speedBar(),
       this.dom.btnLog = el('button', { id: 'btnLog', class: 'ghost', 'aria-expanded': 'false', title: t('log'), onclick: () => this.toggleLog() }, t('log_btn'), this.dom.logBadge = el('span', { class: 'cnt', hidden: true })),
-      this.dom.btnBrief = el('button', { id: 'btnBrief', class: 'ghost', onclick: () => { this.dom.card.hidden = !this.dom.card.hidden; }, text: t('briefing') }),
+      this.dom.btnBrief = el('button', { id: 'btnBrief', class: 'ghost', onclick: () => this.toggleBrief(), text: t('briefing') }),
       this.dom.liveChip = el('button', { class: 'ghost live-chip', hidden: true, onclick: () => { const c = this.liveLink?.code; if (!c) return; navigator.clipboard?.writeText(c).catch(() => {}); this.toast(t('lv_copied', { code: c })); } }),
       this.dom.btnNew = el('button', { id: 'btnNew', class: 'ghost', onclick: () => this.openMenu(), text: t('new_case') }),
-      this.dom.btnFinish = el('button', { id: 'btnFinish', class: 'primary', onclick: () => this.onFinish?.(), text: t('finish') }),
+      this.dom.btnFinish = el('button', { id: 'btnFinish', class: 'primary', onclick: () => { if (!this.phone?.askFinish()) this.onFinish?.(); }, text: t('finish') }),
       this.dom.opts = this.buildOpts());
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {             // a narrow window wraps the top bar onto two rows: the side columns start below it
-      const b = Math.max(0, ...[...top.children].filter(c => c.getClientRects().length).map(c => c.getBoundingClientRect().bottom));
+      const b = Math.max(0, ...[...top.children].filter(c => c.getClientRects().length && getComputedStyle(c).position !== 'absolute').map(c => c.getBoundingClientRect().bottom));   // the monitor a phone on its side lets down from the bar takes no room of its own
       if (b) document.documentElement.style.setProperty('--toph', Math.round(b + 8) + 'px');
     }).observe(top);
     this.dom.noGl = el('div', { class: 'nogl', hidden: true, text: t('no_webgl') });
@@ -277,23 +279,25 @@ export class UI {
     this.dom.right = el('aside', { class: 'hud-right' });
     this.dom.tip = el('div', { class: 'tip', hidden: true });
     this.dom.toast = el('div', { class: 'toast', hidden: true, role: 'status' });
+    this.dom.band = el('div', { class: 'band' }, this.dom.cprBar, this.dom.say);   // what is said for a moment: in place on a large screen, one stack under the bar on a phone
     this._alarmMode = null;
     this.buildLeft(); this.buildRight();
-    r.append(el('div', { class: 'stage' }, this.glCanvas, this.dom.pins, this.dom.fx, this.dom.alarm, this.dom.cprBar, this.dom.say), top, this.dom.left, this.dom.right, this.buildDock(),
+    r.append(el('div', { class: 'stage' }, this.glCanvas, this.dom.pins, this.dom.fx, this.dom.alarm, this.dom.band), top, this.dom.left, this.dom.right, this.buildDock(),
       this.dom.hint = el('div', { class: 'hint', text: t('shortcuts') }), this.dom.logBox, el('footer', { class: 'foot', text: t('disclaimer') }), this.buildMenu(), this.dom.noGl, this.dom.tip, this.dom.toast);
+    (this.phone ??= new PhoneUI(this)).build();
     if (this.sim.patient) { this.refreshCard(); this.buildTabs(); this.syncSetupFromSession(); }
     this.syncPins(); this.syncChrome();
   }
   /** Settings pop-over: sound, markers, teaching overlay, language. */
   buildOpts() {
-    const box = el('div', { class: 'optsbox' },
+    const box = el('div', { class: 'optsbox' }, this.dom.optActs = el('div', { class: 'opt-acts', hidden: true }),   // a phone keeps the case buttons here (phone.js)
       el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkSound', checked: !!this.sound?.on, onchange: e => { this.sound.enable(e.target.checked); } }), ' ', t('sound')),   // the box is rebuilt on a language switch: it must show the sound that is actually on
       el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkHints', checked: this.hints, onchange: e => { this.hints = e.target.checked; } }), ' ', t('hints')),
       el('label', { class: 'chk', title: t('tm_mode_t') }, el('input', { type: 'checkbox', id: 'chkTeam', checked: !!this.teamMode, onchange: e => this.setTeam(e.target.checked) }), ' ', t('tm_mode')),
       el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'chkTeach', checked: this.teach, onchange: e => this.setTeach(e.target.checked) }), ' ', t('teaching')),
       el('label', { class: 'f' }, el('span', { text: t('language') }), el('select', { id: 'selLang', onchange: e => { setLang(e.target.value); this.init(); this.onLang?.(); } },
         el('option', { value: 'en', text: 'English', selected: getLang() === 'en' }), el('option', { value: 'fr', text: 'Français', selected: getLang() === 'fr' }))));
-    const d = el('details', { class: 'opts' }, el('summary', { title: t('settings'), 'aria-label': t('settings'), text: '⚙' }), box);
+    const d = el('details', { class: 'opts' }, el('summary', { title: t('settings'), 'aria-label': t('settings') }, this.dom.optIcon = el('span', { text: '⚙' })), box);
     d.addEventListener('toggle', () => { if (d.open) this.toggleLog(false); });
     if (!this._outside) { this._outside = true; document.addEventListener('pointerdown', e => { const o = this.dom?.opts; if (o && o.open && !o.contains(e.target)) o.open = false; }); }
     return d;
@@ -322,10 +326,11 @@ export class UI {
     d.btnBrief.hidden = !play || !this.scenarios.find(x => x.id === this.sim.scenarioId);
     if (d.liveChip) d.liveChip.hidden = !play || !this.liveLink?.code;
     if (!play && d.alarm) d.alarm.hidden = true; else this._alarmMode = null;
+    this.phone?.sync();
   }
   speedBar() {
     const w = el('div', { class: 'seg', role: 'group', 'aria-label': t('speed') });
-    this.dom.speedBtns = SPEEDS.map(s => { const b = el('button', { dataset: { speed: s }, onclick: () => this.sim.setSpeed(s), text: s === 0 ? '❚❚' : s + '×', title: s === 0 ? t('paused') : s + '×' }); w.append(b); return b; });
+    this.dom.speedBtns = SPEEDS.map(s => { const b = el('button', { dataset: { speed: s }, onclick: () => { if (!this.phone?.tapSpeed(s)) this.sim.setSpeed(s); }, text: s === 0 ? '❚❚' : s + '×', title: s === 0 ? t('paused') : s + '×' }); w.append(b); return b; });
     return w;
   }
   camBar() {
@@ -360,7 +365,9 @@ export class UI {
     set(this._cq.ccf, q.ccf.x, `${Math.round(q.ccf.v * 100)} %`, q.ccf.ok);
     const ps = q.pause == null ? '' : t('cq_pause', { s: Math.floor(q.pause) }); if (this._cq.pause.textContent !== ps) this._cq.pause.textContent = ps;
     this._cq.pause.className = q.pause != null && q.pause >= CQ.pauseS ? 'bad' : '';
-    const sw = q.switchIn == null ? '' : q.switchIn > 0 ? t('cq_switch', { s: mmss(q.switchIn) }) : t('cq_switch_now'); if (this._cq.sw.textContent !== sw) this._cq.sw.textContent = sw;
+    // on a phone: the time over its name, like the gauges beside it
+    const sw = q.switchIn == null ? '' : this.phone?.on ? `${mmss(Math.max(0, q.switchIn))}\n${t('ph_switch')}` : q.switchIn > 0 ? t('cq_switch', { s: mmss(q.switchIn) }) : t('cq_switch_now');
+    if (this._cq.sw.textContent !== sw) this._cq.sw.textContent = sw;
     this._cq.sw.className = q.switchIn != null && q.switchIn <= 0 ? 'bad' : '';
     const tip = q.tip && this.level !== 'expert' ? t(q.tip) : ''; if (this._cq.tip.textContent !== tip) this._cq.tip.textContent = tip; this._cq.tip.hidden = !tip;
   }
@@ -403,11 +410,11 @@ export class UI {
     if (this._ptrEl !== inEl) {
       this._ptrEl?.classList.remove('ptr-pulse'); this._ptrEl?.removeAttribute('aria-description');
       this._ptrEl = inEl;
-      if (inEl) { inEl.classList.add('ptr-pulse'); inEl.setAttribute('aria-description', d.text); try { inEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { /* old browsers */ } }
+      if (inEl) { inEl.classList.add('ptr-pulse'); inEl.setAttribute('aria-description', d.text); try { if (!(this.phone?.on && g?.miss)) inEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { /* old browsers */ } }
     }
     // the step, written above what to press (outside the dock, which scrolls sideways on phones)
     let tip = this.dom.dockTip;
-    if (!tip && this.dom.dock?.parentNode) { tip = this.dom.dockTip = el('div', { class: 'dock-tip', 'aria-hidden': 'true', hidden: true }); this.dom.dock.parentNode.append(tip); }
+    if (!tip && this.dom.dock?.parentNode) { tip = this.dom.dockTip = el('div', { class: 'dock-tip', 'aria-hidden': 'true', hidden: true }); (this.dom.low || this.dom.dock.parentNode).append(tip); }
     this._tipAnchor = d?.wait ? d.at || null : d?.tab ? btns.find(b => b.classList.contains('point')) : inEl;
     if (tip) { tip.hidden = !this._tipAnchor; tip.classList.toggle('wait', !!d?.wait); if (this._tipAnchor) tip.textContent = d.text; }
     this._dockTipPlace();
@@ -458,11 +465,13 @@ export class UI {
   _dockTipPlace() {
     const tip = this.dom.dockTip, a = this._tipAnchor; if (!tip || tip.hidden) return;
     if (!a || !a.isConnected || this.dom.dock.hidden) { tip.hidden = true; return; }
-    const R = tip.parentNode.getBoundingClientRect(), r = a.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    if (!a.getClientRects().length) { tip.style.visibility = 'hidden'; return; }                 // its section is closed: there is nothing to point at
+    const R = this.root.getBoundingClientRect(), r = a.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
     const box = a.classList.contains('dockbtn') ? null : this.dom.panel?.getBoundingClientRect();
     if (box && (r.bottom < box.top || r.top > box.bottom)) { tip.style.visibility = 'hidden'; return; }   // scrolled out of the section
-    if ((innerWidth <= 600 || innerHeight <= 520) && this.panelOpen) { tip.style.visibility = 'hidden'; return; }   // phones: an open section fills the space the bubble would need; the pulsing control and the step card say it
+    if (this.phone?.on && this.panelOpen) { tip.style.visibility = 'hidden'; return; }   // phones: an open section fills the space the bubble would need; the pulsing control and the step card say it
     tip.style.visibility = '';
+    if (this.phone?.on && !this.phone.side) { tip.style.transform = ''; return; }               // a phone upright: a line across the screen on top of the dock (phone.css), an arrow on the button itself
     if (box && innerHeight > 520 && box.right - R.left + 12 + w <= R.width - 8) {            // a control in a section: beside the section, so it hides none of its fields
       const y = Math.max(8, Math.min(r.top + r.height / 2 - R.top - h / 2, R.height - h - 8));
       tip.style.transform = `translate(${Math.round(box.right - R.left + 12)}px, ${Math.round(y)}px)`; return;
@@ -478,7 +487,7 @@ export class UI {
     const items = [['tab_guide', 'guide'], ['tab_drugs', 'drugs'], ['tab_fluids', 'fluids'], ['tab_airway', 'airway'], ['tab_circ', 'cpr'], ['tab_proc', 'proc'], ['tab_orders', 'orders'], ['tab_ward', 'microbe']];
     this.dom.dockBtns = items.map(([k, ic]) => {
       const b = el('button', { class: 'dockbtn', id: 'dock-' + k, dataset: { tab: k }, 'aria-pressed': 'false', title: t(k), onclick: () => this.toggleTab(k) });
-      b.insertAdjacentHTML('afterbegin', ICON[ic] ?? icon(ic, 22)); b.append(el('span', { text: t(k) })); return b;
+      b.insertAdjacentHTML('afterbegin', ICON[ic] ?? icon(ic, 22)); b.append(el('span', { text: t(k) }), el('small', { text: t('ds' + k.slice(3)) })); return b;   // small: the short name a phone writes under the icon
     });
     return (this.dom.dock = el('nav', { class: 'hud-dock', 'aria-label': t('dock_label'), hidden: !this.sim.patient }, ...this.dom.dockBtns));
   }
@@ -706,7 +715,8 @@ export class UI {
     this.dom.card = el('section', { class: 'card scen', hidden: true });
     this.dom.panelTitle = el('h3');
     this.dom.panel = el('div', { class: 'panel' });
-    this.dom.panelWrap = el('section', { class: 'hud-panel', hidden: true }, el('div', { class: 'phead' }, this.dom.panelTitle, el('button', { class: 'x', 'aria-label': t('panel_close'), title: t('panel_close'), onclick: () => this.closePanel(), text: '×' })), this.dom.panel);
+    this.dom.panelBack = el('button', { type: 'button', class: 'x sheet-back', hidden: true, 'aria-label': t('gd_back'), title: t('gd_back'), text: '‹', onclick: () => { if (this.guide) this.leaveGuide(); else { this._card = null; this.buildTabs(); } } });   // phones: back to the list, in the head of the sheet
+    this.dom.panelWrap = el('section', { class: 'hud-panel', hidden: true }, el('div', { class: 'phead' }, this.dom.panelBack, this.dom.panelTitle, this.dom.panelStep = el('span', { class: 'sheet-n', hidden: true }), el('button', { class: 'x', 'aria-label': t('panel_close'), title: t('panel_close'), onclick: () => this.closePanel(), text: '×' })), this.dom.panel);
     L.append(this.dom.card, this.dom.panelWrap);
     this.rzLeft = makeResizable(L, { edge: 'right', key: 'tbl.panelWidth', min: 280, max: () => Math.min(760, window.innerWidth * 0.6), label: t('rz_label'), host: this.dom.panelWrap, minViewport: 860 });   // the action panel can be widened from its right edge
   }
@@ -806,7 +816,7 @@ export class UI {
     this.dom.pins.hidden = !show; if (!show || !this.pinEls) return;
     for (const { b, pin } of this.pinEls) { const s = this.scene.project(pin.pos); if (!s || !s.visible) { b.hidden = true; continue; } b.hidden = false; b.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px)`; }
   }
-  escape() { if (this.dom.logBox && !this.dom.logBox.hidden) this.toggleLog(false); else if (this.menuOpen && this.sim.patient) this.closeMenu(true); else if (this.panelOpen) this.closePanel(); }
+  escape() { if (this.dom.logBox && !this.dom.logBox.hidden) this.toggleLog(false); else if (this.menuOpen && this.sim.patient) this.closeMenu(true); else if (this.panelOpen) this.closePanel(); else this.phone?.escape(); }
 
   // ---------------------------------------------------------------- patient-dependent panels
   refreshCard() {
@@ -814,7 +824,7 @@ export class UI {
     this.dom.card.replaceChildren();
     if (!sc) { this.dom.card.hidden = true; return; }
     const x = scenarioText(sc);
-    this.dom.card.append(el('div', { class: 'phead' }, el('h3', { text: x.title }), el('button', { class: 'x', 'aria-label': t('collapse'), title: t('collapse'), onclick: () => { this.dom.card.hidden = true; }, text: '×' })), el('p', { class: 'summary', text: x.summary }), el('h4', { text: t('objectives') }), el('ul', {}, x.learning.map(l => el('li', { text: l }))));
+    this.dom.card.append(el('div', { class: 'phead' }, el('h3', { text: x.title }), el('button', { class: 'x', 'aria-label': t('collapse'), title: t('collapse'), onclick: () => this.toggleBrief(false), text: '×' })), el('p', { class: 'summary', text: x.summary }), el('h4', { text: t('objectives') }), el('ul', {}, x.learning.map(l => el('li', { text: l }))));
   }
   /** resumed: a case rebuilt after a reload (sim.restore): nothing is added to its log, no pre-brief, and its journal is rebuilt. */
   onSessionStart(resumed = false) {
@@ -843,8 +853,9 @@ export class UI {
     this._teamId = Math.max(0, ...(this.sim.patient?.team?.orders || []).map(o => Number(o.id) || 0));   // after a resume the ids carry on from the log, or the next order is refused as a duplicate
     this.coach?.start(); if (this.coach && this.pendingSkill) this.coach.box.hidden = true;   // skills training: the guided panel is the help
     const sc0 = this.scenarios.find(s => s.id === this.sim.scenarioId);
+    if (this.phone?.on) this.toggleBrief(false);                     // a phone keeps the patient in view: the briefing is in the menu, and the pre-brief has just shown it
     if (sc0 && !this.pendingSkill && !resumed) { const sp = this.sim.speed; this.sim.setSpeed(0); prebrief(scenarioText(sc0), !!this.teamMode, this._missedNames(sc0.id, missedLast(loadProgress(), sc0.id))).then((r) => { this.setTeam(!!r?.team); if (this.sim.patient && !this.sim.finished && this.sim.speed === 0) this.sim.setSpeed(sp || 1); }); }   // scored case: pre-brief first, the clock waits
-    if (this.sim.patient?.ward) { this.wardView = new WardView(this); this.tab = 'tab_ward'; this.panelOpen = true; this.dom.card.hidden = true; this.buildTabs(); }   // infectiology cases open the ward workspace
+    if (this.sim.patient?.ward) { this.wardView = new WardView(this); this.tab = 'tab_ward'; this.panelOpen = true; this.dom.card.hidden = true; this.buildTabs(); this.phone?.setTall(true); }   // infectiology cases open the ward workspace
     if (this.scenarios.find(s => s.id === this.sim.scenarioId)?.kind === 'Echo') setTimeout(() => this.echoLab?.start(), 400);   // focused echo cases open the echo window
     this.dom.pins.classList.add('learn'); clearTimeout(this._learnT); this._learnT = setTimeout(() => this.dom.pins.classList.remove('learn'), 8000);   // names of the markers show for 8 s, then only on hover
   }
@@ -862,9 +873,11 @@ export class UI {
     const sp = this.sim.session.spec; this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.setArousal(sp.arousal); this.updateBmi(); this.inputs.tone.value = String(this.liveTone ?? this.scene.tone);
     this.dom.resume.hidden = false;
   }
+  /** The briefing (the case and its objectives), shown or put away. */
+  toggleBrief(open = this.dom.card.hidden) { if (open && !this.dom.card.firstChild) return; if (open) this.phone?.alone('brief'); this.dom.card.hidden = !open; this.phone?.sync(); }
   toggleTab(k) { if (this.panelOpen && this.tab === k) this.closePanel(); else this.openTab(k); }
-  openTab(k) { this.tab = k; this.panelOpen = true; { const f = { tab_airway: 'head', tab_circ: 'chest', tab_drugs: 'arm', tab_fluids: 'arm', tab_proc: 'chest' }[k]; if (f && this.sim.patient && !this.menuOpen) this.scene.setCamera(f); } this.dom.card.hidden = true; if (this.sim.patient) this.buildTabs(); }   // the briefing makes room for the action panel
-  closePanel() { this.panelOpen = false; this.buildTabs(); if (this.sim.patient && !this.menuOpen) this.scene.setCamera('default'); }   // back to the overview of the patient
+  openTab(k) { this.phone?.alone('panel'); if (k === 'tab_ward') this.phone?.setTall(true); this.tab = k; this.panelOpen = true; { const f = { tab_airway: 'head', tab_circ: 'chest', tab_drugs: 'arm', tab_fluids: 'arm', tab_proc: 'chest' }[k]; if (f && this.sim.patient && !this.menuOpen) this.scene.setCamera(f); } this.dom.card.hidden = true; if (this.sim.patient) this.buildTabs(); }   // the briefing makes room for the action panel
+  closePanel() { this.panelOpen = false; this.buildTabs(); this.phone?.sync(); if (this.sim.patient && !this.menuOpen) this.scene.setCamera('default'); }   // back to the overview of the patient
   buildTabs() {
     this.bronch?.syncGuide();                                     // the scope window repeats the current guided step
     const wardCase = !!this.sim.patient?.ward;                    // infectiology: only the ward workspace is relevant
@@ -873,12 +886,15 @@ export class UI {
     this.dom.dockBtns.forEach(b => { const on = this.panelOpen && b.dataset.tab === this.tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     this.dom.panelWrap.hidden = !this.panelOpen || !this.sim.patient;
     if (this.dom.hint) this.dom.hint.hidden = !this.dom.panelWrap.hidden || !this.sim.patient || this.menuOpen;   // the shortcut hint would sit under the open panel
+    this.phone?.sync();
     if (this.dom.panelWrap.hidden) return;
-    this.dom.panelTitle.textContent = t(this.tab);
+    const inner = this.phone?.on && this.tab === 'tab_guide' ? (this.guide ? L(this.guide.proc).replace(/ \(.*\)$/, '') : this._card ? cardText(cardOf(this._card)).title : '') : '';   // a phone names the procedure and the step in the head, instead of a second title under it
+    this.dom.panelTitle.textContent = inner || t(this.tab); this.dom.panelBack.hidden = !inner;
+    this.dom.panelStep.hidden = !(inner && this.guide?.step); this.dom.panelStep.textContent = this.guide?.step ? `${this.guide.i + 1}/${this.guide.proc.steps.length}` : '';
     const P = this.dom.panel; P.replaceChildren(); P.className = 'panel';
     if (this._builtTab !== this.tab) { P.scrollTop = 0; this._builtTab = this.tab; }   // another section opens at its top, not where the last one was scrolled   // a workspace (the infectiology ward) may have restyled the panel: start clean for every tab
     const b = this.sim.patient.body;
-    queueMicrotask(() => { this._pageify(P, this.tab); stepify(P); });
+    queueMicrotask(() => { if (!(this.phone?.on && this.tab === 'tab_guide' && this.guide)) this._pageify(P, this.tab); stepify(P); });   // a phone shows the running step on one page (phone.css)
     ({ tab_guide: () => this.panelGuide(P), tab_drugs: () => this.panelDrugs(P, b), tab_fluids: () => { this.panelFluids(P); fluidsExtra(this, P); }, tab_airway: () => this.panelAirway(P, b), tab_circ: () => { this.panelCirc(P); pacingExtra(this, P); }, tab_proc: () => { this.panelProc(P); procExtra(this, P); }, tab_orders: () => { this.panelOrders(P); ordersExtra(this, P); }, tab_ward: () => (this.wardView ??= new WardView(this)).render(P) })[this.tab]();
   }
 
@@ -969,6 +985,7 @@ export class UI {
     const lv = this.level, why = cur.why ? L(cur.why) : '';
     if (lv === 'expert') return [];
     if (lv === 'intermediate') return why ? [el('details', { class: 'pw-why' }, el('summary', { text: t('pw_why') }), el('p', { text: why }))] : [];
+    if (this.phone?.on) return [handStep ? el('p', { class: 'pw-howto' }, t('pw_drag_s', { tool: L(TOOLS[cur.hand.tool]) || cur.hand.tool })) : null, why ? el('p', { class: 'pw-reason', text: why }) : null].filter(Boolean);   // what to do first, then the reason (one line, a tap opens it)
     const effects = evs(cur).filter(e => e.type !== 'note').map(e => this.describe(e)).filter(Boolean);
     return [why ? el('p', { text: why }) : null,
       el('p', { class: 'pw-howto' }, el('b', { text: t('pw_howto') + ' ' }), handStep ? t('pw_drag', { tool: L(TOOLS[cur.hand.tool]) || cur.hand.tool }) : t('pw_press')),
@@ -1231,7 +1248,7 @@ export class UI {
     const ctx = { p, b: p.body, prm: g.prm }, evs = (st) => { try { return st.run ? st.run(ctx) : []; } catch { return []; } };
     // header: title, progress
     P.append(el('div', { class: 'pw-head' }, el('div', {}, el('b', { text: L(g.proc).replace(/ \(.*\)$/, ''), title: L(g.proc) }), el('div', { class: 'pw-bar' }, el('i', { style: `width:${(100 * done / steps.length).toFixed(0)}%` })), el('span', { class: 'small muted', text: t('pw_progress', { d: done, n: steps.length }) })),
-      this.btn(t('gd_back'), () => { this.handsOn?.end(); this.guide = null; this.scene.setCamera('default'); this.buildTabs(); }, 'ghost small')));
+      this.btn(t('gd_back'), () => this.leaveGuide(), 'ghost small')));
     if (g.proc.params && !g.finished) P.append(el('div', { class: 'row2 gd-prm' }, g.proc.params.map(k => {
       const d = PARAMS[k], sel = el('select', { onchange: e => { g.prm[k] = d.num ? Number(e.target.value) : e.target.value; this.prefocusStep(); } }, d.opts.map(([v, lab]) => el('option', { value: v, text: L(lab), selected: v === g.prm[k] })));
       return el('label', { class: 'f' }, el('span', { text: L(d) }), sel);
@@ -1259,7 +1276,7 @@ export class UI {
     } else {
       const sm = g.summary();
       P.append(el('div', { class: 'pw-coach finished' }, el('b', { class: 'pw-title', text: t('gd_done_title') }), el('p', { text: t('gd_summary', sm) }),
-        el('div', { class: 'pw-actions' }, this.btn(t('gd_again'), () => this.startGuide(g.proc), 'act'), this.btn(t('gd_back'), () => { this.guide = null; this.scene.setCamera('default'); this.buildTabs(); }, 'act primary'))));
+        el('div', { class: 'pw-actions' }, this.btn(t('gd_again'), () => this.startGuide(g.proc), 'act'), this.btn(t('gd_back'), () => this.leaveGuide(), 'act primary'))));
     }
     // the instrument table
     const need = [...new Set(steps.filter(s => s.hand).map(s => s.hand.tool))];
@@ -1286,11 +1303,14 @@ export class UI {
       return li;
     }), more(steps.length - hi, 'pw_after')));
   }
+  leaveGuide() { this.handsOn?.end(); this.guide = null; this.scene.setCamera('default'); this.buildTabs(); }
+  /** The guided panel is open on a phone: it shows what went wrong itself, so the same words are not also floated over the patient. */
+  _guideSays() { return !!this.phone?.on && this.panelOpen && this.tab === 'tab_guide'; }
   /** Begin a procedure: log it, open the workspace and frame its first site. */
   startGuide(pr) {
     const p = this.sim.patient; if (!p) return;
     this.handsOn?.end(); this.guide = new Guide(pr, p); this.sim.act({ type: 'note', text: `guide ${pr.id}: start` }); this._skipPresent();
-    this.tab = 'tab_guide'; this.panelOpen = true; this.dom.card.hidden = true; this.buildTabs(); this.prefocusStep(0);
+    this.phone?.alone('panel'); this.tab = 'tab_guide'; this.panelOpen = true; this.dom.card.hidden = true; this.buildTabs(); this.prefocusStep(0);
   }
   /** A step that only puts on equipment the patient already has (a case that began monitored, with a line): marked as already in
    *  place, with its note, and the guide moves on, instead of asking the learner to place it again. */
@@ -1329,7 +1349,7 @@ export class UI {
     if (hand?.prm) Object.assign(g.prm, hand.prm);                               // the drop point chose the side / site / approach
     const ctx = { p, b: p.body, prm: g.prm }, rem = g.remaining(p), nr = s.ready?.(ctx), warn = s.check?.(ctx), lines = [];
     let status = rem > 0 || nr ? 'early' : warn ? 'warn' : 'done', engineGesture = false;
-    if (hand) { lines.push(`${hand.res.ok ? '✓' : '✗'} ${hand.note}`); if (!hand.res.ok && status === 'done') status = 'warn'; }
+    if (hand) { lines.push(`${hand.res.ok ? '✓' : '✗'} ${measured(hand.note, getLang() === 'fr')}`); if (!hand.res.ok && status === 'done') status = 'warn'; }
     if (rem > 0) lines.push(`${L(s.wait)} (${t('gd_wait', { s: Math.ceil(rem) })})`);
     if (nr) lines.push(L(nr));
     if (warn) lines.push(L(warn));
@@ -1348,7 +1368,7 @@ export class UI {
     else if (s.g) this.scene.stepGesture(s.g, s.cam, this.scene.siteOf(s.at, g.prm)); else if (!engineGesture) this.scene.focus(s.cam || 'default', 2.2);
     g.status[g.i] = status; g.done[s.id] = p.t; g.notes[g.i] = lines.filter(Boolean).join(' · ') || null;
     this._stepFx(s, evs, lines.filter(Boolean), status);                         // something to see for every step, on the patient
-    if (lines.length && status !== 'done') this.toast(lines[0], true);
+    if (lines.length && status !== 'done' && !this._guideSays()) this.toast(lines[0], true);
     if (status !== 'done') { g.hold = { status, lines: lines.filter(Boolean) }; this.buildTabs(); this.prefocusStep(2400); return; }   // stay on the step: read what went wrong, then continue
     this._guideNext();
   }
@@ -1391,7 +1411,7 @@ export class UI {
     const fl = r.wrongTool ? [{ k: 'tool', v: r.name }] : faults(r.res, s.hand);
     g.miss = { n: g.tries[g.i], fl };
     this.sim.act({ type: 'note', text: `guide attempt ${g.proc.id}: ${s.id} failed (${r.wrongTool ? 'wrong instrument ' + r.wrongTool : r.note})`.slice(0, 300) });
-    this.toast(this._faultText(fl[0], s), true);
+    if (!this._guideSays()) this.toast(this._faultText(fl[0], s), true);
     this.buildTabs(); this.prefocusStep(0);
   }
   _faultText(f, s) {
@@ -1400,7 +1420,7 @@ export class UI {
     return t('gd_f_' + f.k, { v: n(f.v), lim: n(f.lim) });
   }
   _missBox(miss, s) {
-    const g0 = s.hand?.gesture || 'place', fix = this.level === 'expert' ? null : t('gd_fix_' + g0 + (TOUCH && (g0 === 'push' || g0 === 'stroke') ? '_t' : ''));   // on a phone there is no cursor and no wheel
+    const g0 = s.hand?.gesture || 'place', fix = this.level === 'expert' || (this.phone?.on && miss.fl[0]?.k === 'tool') ? null : t('gd_fix_' + g0 + (TOUCH && (g0 === 'push' || g0 === 'stroke') ? '_t' : ''));   // on a phone there is no cursor and no wheel
     return el('div', { class: 'pw-miss', role: 'alert' },
       el('b', { text: t('gd_miss_title', { n: miss.n }) }),
       el('ul', {}, miss.fl.map(f => el('li', { text: this._faultText(f, s) }))),
@@ -1457,6 +1477,7 @@ export class UI {
   /** Open / close the action log pop-over; opening clears the count of new entries. */
   toggleLog(open = this.dom.logBox?.hidden) {
     const b = this.dom.logBox; if (!b) return;
+    if (open) this.phone?.alone('log');
     b.hidden = !open; this.dom.btnLog?.setAttribute('aria-expanded', String(!!open)); this.dom.btnLog?.classList.toggle('on', !!open);
     if (open) { this._unseen = 0; this._logBadge(); if (this.dom.opts) this.dom.opts.open = false; }   // one sheet over the view at a time
   }
@@ -1555,7 +1576,7 @@ export class UI {
     // alarm state: red pulse on cardiac arrest, amber on low saturation (when the probe is on)
     const mode = p.arrest.arrested ? 'arrest' : (p.flags.spo2Probe && p.monitor.spo2 !== null && p.monitor.spo2 < 88 ? 'hypox' : ''), sig = mode + (mode === 'arrest' ? p.arrest.key : '');
     if (sig !== this._alarmMode) { this._alarmMode = sig; this.dom.alarm.hidden = !mode; this.dom.alarm.dataset.mode = mode; this.dom.alarmText.textContent = mode === 'arrest' ? `${t('alarm_arrest')} · ${p.arrest.key}` : mode === 'hypox' ? t('alarm_hypox') : ''; }
-    this._cprBar(p); this._talk(p);
+    this._cprBar(p); this._talk(p); this.phone?.tick(p);
     // CPR + defib feedback
     if (this.dom.cprFb && this.dom.cprFb.isConnected) {
       const s = p.cpr.stats, going = s.lastAge < 1.5 && s.rate > 0, ok = (v, lo, hi) => (v >= lo && v <= hi ? 'good' : 'bad');
@@ -1691,7 +1712,11 @@ export class UI {
     return el('div', { class: 'why' }, why ? el('p', { text: why }) : null, el('p', { class: 'small muted', text: this.sourceText(i.ref) }), slot);
   }
   /** A log note in words the learner can read. */
-  noteText(s) { const c = s.startsWith(CARD_NOTE) && cardOf(s.slice(CARD_NOTE.length)); return c ? `${t('cc_title')}: ${cardText(c).title}` : s; }
+  noteText(s) {
+    const c = s.startsWith(CARD_NOTE) && cardOf(s.slice(CARD_NOTE.length)); if (c) return `${t('cc_title')}${getLang() === 'fr' ? ' : ' : ': '}${cardText(c).title}`;
+    const crit = (id) => { const p = this.sim.patient; return p && this.sim.scenarioId ? this.coach?.checklist(p, this.sim.scenarioId).find(i => i.id === id)?.text : ''; };
+    return noteWords(s, { fr: getLang() === 'fr', procs: PROCEDURES, tools: TOOLS, level: (k) => t('lvl_' + k), crit });
+  }
   /** Debrief timeline: true HR/MAP, SpO2, EtCO2/RR lanes with every learner action marked; hover reads the values. */
   drawTimeline(box, tl) {
     const W = 920, H = 260, PADL = 44, PADR = 10, T = tl.end || 1, X = (s) => PADL + (s / T) * (W - PADL - PADR);
@@ -1816,21 +1841,17 @@ export class UI {
   /** Tell the scene how much of the window the panels cover, so the 3D view centres the patient in the free space. */
   updateInsets() {
     if (!this.dom || !this.scene) return;
+    if (this.phone?.on && !this.menuOpen) { this.scene.inset = this.phone.insets(); return; }
     const Wd = window.innerWidth, Hd = window.innerHeight, vis = (e) => e && !e.hidden && e.getClientRects().length > 0;
     let l = 0, r = 0;
     for (const e of [this.dom.panelWrap, this.dom.card, this.menuOpen ? this.dom.menu?.querySelector('.menuL') : null]) if (vis(e)) { const b = e.getBoundingClientRect(); if (b.left < Wd * 0.3 && b.height > Hd * 0.15) l = Math.max(l, b.right); }
     for (const e of [this.menuOpen ? null : this.dom.right, this.menuOpen ? this.dom.menuR : null, this.menuOpen ? null : this.echoLab?.dom?.root]) if (vis(e)) { const b = e.getBoundingClientRect(); if (b.right > Wd * 0.7 && b.height > Hd * 0.15) r = Math.max(r, Wd - b.left); }
-    let tp = 0, bt = 0;
-    if (Wd <= 600) {                                                            // phones: the panels are bottom sheets and the HUD sits on top, so the free space is a band in between
+    let tp = 0;
+    if (Wd <= 600) {                                                            // the start screen on a phone: its cards lie over the preview, below the bar
       l = 0; if (r > Wd * 0.6) r = 0;
-      const top = this.root.querySelector('.hud-top'); if (vis(top)) tp = top.getBoundingClientRect().bottom;
-      for (const e of [this.dom.panelWrap, this.dom.card, this.dom.dock]) if (vis(e)) { const b = e.getBoundingClientRect(); if (b.bottom > Hd * 0.6 && b.top > Hd * 0.2) bt = Math.max(bt, Hd - b.top); }
-      if (!r && vis(this.dom.monWrap)) {                                        // the small monitor: the patient goes under it when there is room, beside it when a tall panel leaves only a strip
-        const m = this.dom.monWrap.getBoundingClientRect(); if (Hd - bt - m.bottom > Hd * 0.22) tp = Math.max(tp, m.bottom); else r = Wd - m.left;
-      }
-      if (Hd - tp - bt < Hd * 0.2) bt = Math.max(0, Hd * 0.8 - tp);             // never squeeze the view below a fifth of the screen
+      const top = this.dom.top; if (vis(top)) tp = top.getBoundingClientRect().bottom;
     }
-    this.scene.inset = { l, r, t: tp, b: bt };
+    this.scene.inset = { l, r, t: tp, b: 0 };
   }
   trackMouse(e) { this._mouse = { x: e.clientX, y: e.clientY }; }
 }

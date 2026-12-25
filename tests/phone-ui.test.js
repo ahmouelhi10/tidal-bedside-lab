@@ -29,6 +29,8 @@ test('no state class added to an element is also the name of a full-screen compo
     for (const m of src.matchAll(/class(?:Name)?\s*:\s*(['"`])[^'"`]*\1\s*\+\s*\(([^)]*)\)/g))          // class: 'base' + (cond ? ' state' : '')
       for (const s of m[2].matchAll(/['"`]\s*([a-zA-Z][\w-]*)\s*['"`]/g)) if (comp.has(s[1])) bad.push(`${f}: ${m[0].slice(0, 80)}`);
     for (const m of src.matchAll(/classList\.(?:add|toggle)\(\s*['"`]([\w-]+)['"`]/g)) if (comp.has(m[1])) bad.push(`${f}: classList ${m[1]}`);
+    for (const m of src.matchAll(/class(?:Name)?\s*:\s*([^,{}\n]*\?[^,{}\n]*)/g))                          // class: cond ? 'state' : 'other' (the score bars' "low" once took the size of a container of that name)
+      for (const s of m[1].slice(m[1].indexOf('?')).matchAll(/['"`]\s*([a-zA-Z][\w-]*)\s*['"`]/g)) if (comp.has(s[1])) bad.push(`${f}: ${m[0].slice(0, 80)}`);
   }
   assert.deepEqual(bad, []);
 });

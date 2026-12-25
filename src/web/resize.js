@@ -16,7 +16,7 @@ export function makeResizable(target, { edge, key, min, max, label, onChange, ho
   handle.className = `rz rz-${edge}`; handle.tabIndex = 0;
   handle.setAttribute('role', 'separator'); handle.setAttribute('aria-orientation', 'vertical'); handle.setAttribute('aria-label', label); handle.title = label;
   let width = load(key);
-  const enabled = () => window.innerWidth > minViewport;          // below the window's own breakpoint it is a full-width sheet: widths come from the stylesheet
+  const enabled = () => window.innerWidth > minViewport && window.innerHeight > 520;   // below the window's own breakpoint it is a full-width sheet, and a phone on its side (up to 932 px wide) has its own layout: widths come from the stylesheet
   const apply = () => {
     handle.hidden = !enabled();
     if (!enabled() || width == null) { target.style.width = ''; return; }
