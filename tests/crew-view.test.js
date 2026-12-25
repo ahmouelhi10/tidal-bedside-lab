@@ -83,7 +83,8 @@ test('scene: when CPR starts while a step is being framed the camera moves off t
 });
 
 test('scene: the overview is never moved, a close preset is', () => {
-  const s = scene(there([{ a: [0, 0, 1.5], b: [0, 2, 1.5], r: 0.5 }])); s.setCamera('default'); assert.ok(Math.abs(s.goal.yaw + 0.5) < 1e-9);
+  const s = scene(there([{ a: [0, 0, 1.5], b: [0, 2, 1.5], r: 0.5 }])); s.setCamera('default');
+  assert.ok(Math.abs(s.goal.yaw - s._overview().yaw) < 1e-9, 'the overview for this screen, which nobody nudged to see past a rescuer');
   const c = scene(there(compressor())); c.setCamera('chest'); const eye = eyeOf(c.goal, PHONE); assert.ok(freeSight(eye, c.goal.target, compressor()) >= 0);
 });
 

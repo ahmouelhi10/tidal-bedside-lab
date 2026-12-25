@@ -137,7 +137,8 @@ export class Scene {
    *  narrow: there the camera swings round toward the foot of the bed and looks along it, so the patient fills the height
    *  instead of lying as a thin strip across the middle. `along` is how far it has swung (0 on a wide screen, 1 on a phone). */
   _overview() {
-    const d = CAMERAS.default, c = { ...d, target: [...d.target] }, asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    const d = CAMERAS.default, c = { ...d, target: [...d.target] };
+    const w = this.canvas?.clientWidth, h = this.canvas?.clientHeight, asp = w > 0 && h > 0 ? w / h : 2;   // before the page is laid out: the wide overview, and draw() aims again once the size is known
     this.along = clamp((0.95 - asp) / 0.45, 0, 1);
     c.yaw = d.yaw - 0.72 * this.along; c.pitch = d.pitch + 0.08 * this.along; c.dist = d.dist - 0.5 * this.along;
     return c;

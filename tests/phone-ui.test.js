@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Renderer, PHONE_TIER } from '../src/web/gl/renderer.js';
+import { Scene } from '../src/web/scene.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'web');
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
@@ -57,14 +58,28 @@ test('phones start no lower than 1.5 device pixels per CSS pixel', () => {
   assert.ok(PHONE_TIER <= 1);
 });
 
-test('portrait close-ups are pulled back much less than the overview', () => {
+test('a phone held upright looks along the bed, and close-ups are not pulled back like the overview', () => {
   const src = read('scene.js');
-  const m = src.match(/pull = asp < 1\.25 \? \(Math\.min\(2\.1, 1\.25 \/ asp\) - 1\) \* \(0\.35 \+ 0\.65 \* smooth01\(1\.4, 2\.7, this\.dist\)\) : 0/);
-  assert.ok(m, 'the pull-back depends on the camera distance');
+  // the overview turns toward the foot of the bed as the screen gets narrower, instead of only standing further back
+  const mk = (w, h) => Object.assign(Object.create(Scene.prototype), { canvas: { clientWidth: w, clientHeight: h } });
+  const wide = mk(1280, 800), tall = mk(393, 852), square = mk(700, 860);
+  const cw = wide._overview(), ct = tall._overview(), cs = square._overview();
+  assert.equal(wide.along, 0, 'a wide screen: the overview it always had');
+  assert.ok(tall.along > 0.9, 'a phone upright: turned as far as it goes');
+  assert.ok(ct.yaw < cw.yaw - 0.6, 'the phone looks along the bed, not across it');
+  assert.ok(ct.dist < cw.dist, 'and it comes closer, it does not retreat');
+  assert.ok(cs.yaw > ct.yaw && cs.yaw < cw.yaw, 'a tall window that is not a phone: part of the way');
+  const none = mk(0, 0), cn = none._overview();
+  assert.ok(none.along === 0 && cn.yaw === cw.yaw, 'no canvas size yet: the wide overview, never NaN');
+  // the pull-back still grows with the camera distance, and is smaller for an overview that has already turned
+  const m = src.match(/pull = \(asp < 1\.25 \? \(Math\.min\(2\.1, 1\.25 \/ asp\) - 1\) \* \(0\.35 \+ 0\.65 \* smooth01\(1\.4, 2\.7, this\.dist\)\) : 0\) \* \(1 - 0\.55 \* \(this\.view === 'default' \? this\.along \|\| 0 : 0\)\)/);
+  assert.ok(m, 'the pull-back depends on the camera distance and on how far the overview has turned');
   const smooth01 = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-  const factor = (dist, asp) => 1 + (asp < 1.25 ? (Math.min(2.1, 1.25 / asp) - 1) * (0.35 + 0.65 * smooth01(1.4, 2.7, dist)) : 0);
+  const factor = (dist, asp, along = 0) => 1 + (asp < 1.25 ? (Math.min(2.1, 1.25 / asp) - 1) * (0.35 + 0.65 * smooth01(1.4, 2.7, dist)) : 0) * (1 - 0.55 * along);
   const asp = 393 / 659;
-  assert.ok(factor(3.1, asp) > 2, 'overview on an iPhone in portrait: the whole bay still fits');
+  assert.ok(factor(3.1, asp) > 2, 'a view that has not turned still stands back far enough to fit the bay');
+  const turned = factor(2.6, asp, 1);
+  assert.ok(turned > 1.3 && turned < factor(2.6, asp), 'the overview, turned along the bed, stands back less');
   assert.ok(factor(0.8, asp) < 1.45, 'a guided close-up stays close');
   assert.equal(factor(0.8, 16 / 9), 1, 'landscape: unchanged');
 });

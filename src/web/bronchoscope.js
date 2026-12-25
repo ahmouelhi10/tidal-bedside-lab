@@ -156,7 +156,7 @@ export class Bronchoscope {
         el('div', { class: 'br-pad' },
           el('div', { class: 'br-cross' },
             B('br-k up', '▲', () => this.scope?.bendBy(-0.12), t('br_bend_up')), B('br-k lf', '⟲', () => this.scope?.roll(-0.15), t('br_roll_l')),
-            B('br-k mid', t('br_straight'), () => this.scope?.straighten()), B('br-k rt', '⟳', () => this.scope?.roll(0.15), t('br_roll_r')), B('br-k dn', '▼', () => this.scope?.bendBy(0.12), t('br_bend_dn'))),
+            B('br-k mid', '◎', () => this.scope?.straighten(), t('br_straight')), B('br-k rt', '⟳', () => this.scope?.roll(0.15), t('br_roll_r')), B('br-k dn', '▼', () => this.scope?.bendBy(0.12), t('br_bend_dn'))),
           el('p', { class: 'small muted', text: t('br_pad_hint') })),
         el('div', { class: 'br-center' }, view, el('div', { class: 'br-under' }, d.where, d.names)),
         el('div', { class: 'br-side' }, d.mapSvg,

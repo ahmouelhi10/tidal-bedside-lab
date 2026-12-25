@@ -364,7 +364,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .br-body { display: grid; grid-template-columns: 160px 1fr 190px; gap: 16px; padding: 16px; align-items: start; }
 .br-pad p { margin: 10px 0 0; line-height: 1.45; }
 .br-cross { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 6px; justify-content: center; padding: 10px; border-radius: 50%; background: var(--well); border: 1px solid var(--line); }
-.br-k { min-height: 0; padding: 0; font-size: 15px; border-radius: 50%; } .br-k.up { grid-column: 2; grid-row: 1; } .br-k.lf { grid-column: 1; grid-row: 2; } .br-k.mid { grid-column: 2; grid-row: 2; font-size: 9px; } .br-k.rt { grid-column: 3; grid-row: 2; } .br-k.dn { grid-column: 2; grid-row: 3; }
+.br-k { min-height: 0; padding: 0; font-size: 15px; border-radius: 50%; } .br-k.up { grid-column: 2; grid-row: 1; } .br-k.lf { grid-column: 1; grid-row: 2; } .br-k.mid { grid-column: 2; grid-row: 2; } .br-k.rt { grid-column: 3; grid-row: 2; } .br-k.dn { grid-column: 2; grid-row: 3; }
 .br-center { display: grid; gap: 10px; justify-items: center; }
 .br-view { position: relative; width: min(400px, 100%); aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #050101; box-shadow: 0 0 0 8px #06090c, 0 0 0 9px var(--line-2), 0 18px 40px rgba(0, 0, 0, .6), inset 0 0 50px #000; }
 .br-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
