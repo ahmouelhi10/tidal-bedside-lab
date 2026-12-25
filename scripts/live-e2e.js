@@ -56,6 +56,10 @@ try {
     while (!(await ev('Boolean(window.__tbl && window.__tbl.ui.dom && window.__tbl.ui.dom.menu)').catch(() => false))) {
       if (Date.now() - t0 > 30_000) throw new Error(`${who}: the app did not start`); await sleep(200);
     }
+    // English on both pages, whatever language the browser asks for, so this check reads the same everywhere
+    await ev(`(async () => { const i = await import('/i18n.js').catch(() => null) || window.__tbl.i18n;
+      if (i && i.getLang && i.getLang() !== 'en') { const s = document.getElementById('selLang'); s.value = 'en'; s.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 300)); }
+      return true; })()`).catch(() => {});
     return ev;
   };
   /** Wait for something to become true in a page; a timeout is a failure, not an exception. */
@@ -71,7 +75,7 @@ try {
   // ---- the learner starts a case online: a server session is what has a live channel
   const L = await page('learner');
   await L(`(async () => { const { ui } = window.__tbl; await ui.onStart({ scenarioId: 'stemi_vf', spec: {}, learner: 'E2E', tone: 2 });
-    await new Promise(r => setTimeout(r, 300)); [...document.querySelectorAll('button')].find(b => /ready|prêt/i.test(b.textContent))?.click(); return true; })()`);
+    await new Promise(r => setTimeout(r, 300)); document.querySelector('.db-actions .primary, .pb .primary')?.click(); return true; })()`);
   const sid = await until(L, `window.__tbl.sim.session && window.__tbl.sim.session.id`, 'a server session');
   ok(!!sid, `the learner has a server session (${String(sid).slice(0, 8)})`);
   const code = await until(L, `window.__tbl.ui.liveLink && window.__tbl.ui.liveLink.code`, 'the join code');
@@ -81,11 +85,11 @@ try {
   // ---- the instructor joins with the code, from the start screen as a person would
   const I = await page('instructor');
   await I(`window.__tbl.ui.menuView('instructor')`);
-  await I(`(() => { const i = [...document.querySelectorAll('input')].find(x => /code|K7P2QX/i.test(x.placeholder + x.getAttribute('aria-label')));
+  await I(`(() => { const box = document.querySelector('.lv-join'), i = box.querySelector('input.lv-code');
     i.value = ${JSON.stringify(String(code))}; i.dispatchEvent(new Event('input', { bubbles: true }));
-    [...document.querySelectorAll('button')].filter(b => b.offsetParent).find(b => /join|rejoindre|suivre/i.test(b.textContent)).click(); return true; })()`);
+    box.querySelector('button').click(); return true; })()`);
   ok(await until(I, `Boolean(document.querySelector('.live'))`, 'the console to open'), 'the instructor console opens');
-  ok(await until(I, `/online|en ligne|connecté|learner|apprenant/i.test((document.querySelector('.lv-status') || {}).textContent || '')`, 'the stream to connect'),
+  ok(await until(I, `/learner online|apprenant connecté/i.test((document.querySelector('.lv-status') || {}).textContent || '')`, 'the stream to connect'),
     `the stream connects and the learner shows as online: "${await I(`(document.querySelector('.lv-status') || {}).textContent`)}"`);
   ok(await until(L, `window.__tbl.ui.liveLink.watchers > 0`, 'the learner to see a watcher'), 'the learner is told someone is watching');
 
@@ -99,7 +103,7 @@ try {
   await I(`[...document.querySelectorAll('.lv-btn')].find(b => /vf|fv/i.test(b.textContent)).click()`);
   ok(await until(L, `window.__tbl.sim.patient.arrest.arrested`, 'the arrest to arrive'), 'the learner arrests when the instructor sends VF');
   ok(await L(`window.__tbl.sim.patient.log.some(e => e.type === 'instructor.inject' && e.what === 'vf')`), 'it is logged as an instructor change, so the case still replays');
-  ok(await until(I, `/ok|appliqu|✓/i.test((document.querySelector('.lv-ack') || {}).textContent || '')`, 'the acknowledgement'), 'the instructor is told it was applied');
+  ok(await until(I, `/applied|appliqué/i.test((document.querySelector('.lv-ack') || {}).textContent || '')`, 'the acknowledgement'), 'the instructor is told it was applied');
   ok(await until(I, `/VF|FV|fibrill/i.test([...document.querySelectorAll('.lv-tile b')].map(x => x.textContent).join(' '))`, 'the rhythm to change'), 'the instructor sees the new rhythm');
 
   // ---- a debrief marker, and what the learner does in the instructor's feed
