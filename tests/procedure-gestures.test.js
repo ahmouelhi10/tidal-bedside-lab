@@ -10,11 +10,11 @@ const SITES = { ioR: [-0.45, 0.93, -0.1], wristR: [0.15, 0.92, -0.55], ijvR: [0.
 const scene = () => ({ t: 0, world: W, sideSign: R, siteFrame: (k) => (SITES[k] ? { p: SITES[k], n: [0, 1, 0] } : null), armAxis: () => [0, 0, -1], surfaceAt: (p) => ({ p, n: [0, 1, 0] }), normalAt: () => [0, 1, 0] });
 
 function record(ev) {
-  const g = new Gestures(), sc = scene(), cam = g.start(sc, ev), calls = [], segs = [];
-  const c = { scene: { ...sc, hands: { hand_pressL: true } }, inst: (name, p, n, a, opts = {}) => calls.push({ u: c.u, name, p, n, a, opts }), seg: (a, b, rad, col, o = {}) => segs.push({ u: c.u, a, b, rad, col, o }), disc() {}, blob() {} };
+  const g = new Gestures(), sc = scene(), cam = g.start(sc, ev), calls = [], segs = [], hoses = [];
+  const c = { scene: { ...sc, hands: { hand_pressL: true } }, inst: (name, p, n, a, opts = {}) => calls.push({ u: c.u, name, p, n, a, opts }), seg: (a, b, rad, col, o = {}) => segs.push({ u: c.u, a, b, rad, col, o }), hose: (a, ctrl, b, rad) => hoses.push({ u: c.u, a, ctrl, b, rad }), disc() {}, blob() {} };
   const dur = g.list[0]?.dur || 1;
   for (let i = 0; i <= 200; i++) { c.u = i / 200; g.draw(c, c.u * dur); }
-  return { cam, calls, segs, g: g.list[0] };
+  return { cam, calls, segs, hoses, g: g.list[0] };
 }
 const deg = (axis, n = [0, 1, 0]) => 90 - Math.acos(Math.abs(axis[0] * n[0] + axis[1] * n[1] + axis[2] * n[2]) / Math.hypot(...axis)) * 180 / Math.PI;   // angle to the skin
 
@@ -60,8 +60,8 @@ test('pericardiocentesis: subxiphoid, aimed at the head and the left shoulder, f
 });
 
 test('nasogastric tube: fed into the nostril in pushes, right hand on it', () => {
-  const { calls, segs } = record({ type: 'procedure.ng_tube' });
-  assert.ok(segs.some(x => x.a === SITES.nostril), 'tube starts at the nostril');
+  const { calls, hoses } = record({ type: 'procedure.ng_tube' });
+  assert.ok(hoses.length && hoses.every(x => x.a === SITES.nostril && x.b[1] > x.a[1] + 0.2), 'one smooth tube, from the nostril up over the hand');
   const hands = calls.filter(x => x.name === 'bronchoscope' && x.u > 0.3 && x.u < 0.8); assert.ok(hands.length && hands.every(x => x.opts.only?.length === 0), 'hand only');
   const ys = hands.map(x => x.p[1]); assert.ok(Math.max(...ys) - Math.min(...ys) > 0.012, 'push strokes');
 });

@@ -25,6 +25,7 @@ float jugular(vec3 p){
 const GLSL_BREATH = `
 ${GLSL_FRAME}
 uniform vec4 uFace;   // face expression weights (blink, jaw, pain, gaze), deltas in aF0..aF3
+uniform float uStuck; // 1: something stuck on the skin (on-skin.js): aF0 is then the normal of the skin under it, along which breathing moves it
 uniform vec4 uBreath; uniform float uCloth;
 uniform vec4 uCpr;      // CPR follow-through: head angle (rad), sink (m), arm jiggle (m), belly bulge (m)
 // uCprRef: neck level along the cranial axis, neck depth along the anterior axis, arm threshold (lateral m), soles level
@@ -49,6 +50,21 @@ vec3 bendW(vec3 w, inout vec3 n){
   float th = uBend.z * k, c = cos(th), s = sin(th); vec2 d = w.xy - uBend.xy;
   n = vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
   return vec3(uBend.x + d.x * c - d.y * s, uBend.y + d.x * s + d.y * c, w.z);
+}
+// a cable, a giving set, a breathing limb: the straight unit tube (hose.js, which repeats this maths) laid along the quadratic
+// curve A, B, C. The curve lies in one plane, so that plane's normal is the tube's frame all the way along: it never twists.
+uniform vec4 uHoseA;   // start, radius (0: not a hose)
+uniform vec4 uHoseB;   // control point, how many rings (corrugated tubing)
+uniform vec3 uHoseC;   // end
+vec3 hoseP(vec3 p, inout vec3 n){
+  vec3 A = uHoseA.xyz, B = uHoseB.xyz, C = uHoseC, d = C - A; float t = p.y, s = 1.0 - t, dd = dot(d, d), r = uHoseA.w, slope = 0.0;
+  vec3 N = cross(B - A, d); if (dot(N, N) < 1e-8 * dd * dd) N = cross(d, abs(d.y) > 0.95 * sqrt(dd) ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0));
+  N = normalize(N);
+  vec3 T = s * (B - A) + t * (C - B); float len = length(T); T = len > 1e-6 ? T / len : normalize(d);
+  vec3 S = cross(N, T);
+  if (uHoseB.w > 0.0) { float w = 6.2831853 * uHoseB.w; slope = r * 0.07 * w * cos(w * t) / max(2.0 * len, 1e-4); r *= 1.0 + 0.07 * sin(w * t); }
+  n = normalize(N * n.x + T * (n.y - slope * (1.0 - abs(n.y))) + S * n.z);
+  return s * s * A + 2.0 * s * t * B + t * t * C + (N * p.x + S * p.z) * r;
 }
 // a person bending (the CPR rescuers, rescuer-anim.js flexPoint repeats this maths): in the mesh's own frame (+y up, facing +z),
 // the head nods about the base of the neck, then the trunk bends forward about the base of the spine (positive = further forward)
@@ -136,9 +152,9 @@ uniform mat4 uModel; uniform mat4 uVP; uniform float uCompress; uniform float uI
 ${GLSL_BREATH}
 out vec3 vN; out vec3 vWP; out vec3 vTint; out vec2 vUV; out vec3 vMP;
 void main(){
-  vec3 f = aPos + uFace.x * aF0 + uFace.y * aF1 + uFace.z * aF2 + uFace.w * aF3; float wcomp; vec3 cd = cprDisp(aPos, aNorm, aW.x, aW.y, wcomp); vec3 p = f + aNorm * uInflate + breathDisp(aPos, aNorm, aW.x) + cd;
+  vec3 f = aPos + uFace.x * aF0 + uFace.y * aF1 + uFace.z * aF2 + uFace.w * aF3; vec3 sk = uStuck > 0.5 ? aF0 : aNorm; float wcomp; vec3 cd = cprDisp(aPos, sk, aW.x, aW.y, wcomp); vec3 p = f + aNorm * uInflate + breathDisp(aPos, sk, aW.x) + cd;
   p -= uCompDir * (uCompress * wcomp);
-  vec3 mn = aNorm; p += moveP(aPos, mn, aJ) - aPos; p = flexP(p, mn, aJ);
+  vec3 mn = aNorm; p += moveP(aPos, mn, aJ) - aPos; p = flexP(p, mn, aJ); if (uHoseA.w > 0.0) { mn = aNorm; p = hoseP(aPos, mn); }
   if (uSkinB.y > 0.0) p += aNorm * (0.0035 * uSkinB.y * jugular(aPos) * step(-0.2, dot(aNorm, uBAxes[1])));   // distended neck veins stand out
   vMP = aPos;
   vec4 wp = uModel * vec4(p, 1.0); vec3 wn = transpose(inverse(mat3(uModel))) * mn; wp.xyz = bendW(wp.xyz, wn);
@@ -151,7 +167,7 @@ const VS_SHADOW = `#version 300 es
 in vec3 aPos; in vec3 aNorm; in vec2 aW; in vec3 aF0; in vec3 aF1; in vec3 aF2; in vec3 aF3; in vec3 aJ;
 uniform mat4 uModel; uniform mat4 uVP; uniform float uCompress; uniform float uInflate; uniform vec3 uCompDir;
 ${GLSL_BREATH}
-void main(){ vec3 f = aPos + uFace.x * aF0 + uFace.y * aF1 + uFace.z * aF2 + uFace.w * aF3; float wcomp; vec3 cd = cprDisp(aPos, aNorm, aW.x, aW.y, wcomp); vec3 p = f + aNorm * uInflate + breathDisp(aPos, aNorm, aW.x) + cd; p -= uCompDir * (uCompress * wcomp); vec3 mn = aNorm; p += moveP(aPos, mn, aJ) - aPos; p = flexP(p, mn, aJ); vec4 wp = uModel * vec4(p, 1.0); wp.xyz = bendW(wp.xyz, mn); gl_Position = uVP * wp; }`;
+void main(){ vec3 f = aPos + uFace.x * aF0 + uFace.y * aF1 + uFace.z * aF2 + uFace.w * aF3; vec3 sk = uStuck > 0.5 ? aF0 : aNorm; float wcomp; vec3 cd = cprDisp(aPos, sk, aW.x, aW.y, wcomp); vec3 p = f + aNorm * uInflate + breathDisp(aPos, sk, aW.x) + cd; p -= uCompDir * (uCompress * wcomp); vec3 mn = aNorm; p += moveP(aPos, mn, aJ) - aPos; p = flexP(p, mn, aJ); if (uHoseA.w > 0.0) { mn = aNorm; p = hoseP(aPos, mn); } vec4 wp = uModel * vec4(p, 1.0); wp.xyz = bendW(wp.xyz, mn); gl_Position = uVP * wp; }`;
 const FS_SHADOW = `#version 300 es
 precision mediump float; out vec4 o; void main(){ o = vec4(1.0); }`;
 
@@ -346,7 +362,7 @@ void main(){
   // gentle depth haze toward the room colour
   col = mix(col, vec3(0.07, 0.09, 0.11), clamp((dist - 5.0) * 0.04, 0.0, 0.35));
   if (uDirect == 1) col = pow(aces(col * 0.8), vec3(1.0 / 2.2));
-  o = vec4(col, uAlpha * (uAlphaCut < 0.0 ? texA : 1.0));
+  o = vec4(col, uAlpha * (uAlphaCut < 0.0 ? min(1.0, texA / -uAlphaCut) : 1.0));   // negative cut -k: blended, and already solid where the texture's alpha reaches k
 }`;
 
 const VS_TEX = `#version 300 es
@@ -425,8 +441,8 @@ export class Renderer {
     this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { this._boxed = true; }) : null;
     this._ro?.observe(canvas);
     this.prog = program(gl, VS, FS); this.progShadow = program(gl, VS_SHADOW, FS_SHADOW); this.progTex = program(gl, VS_TEX, FS_TEX);
-    this.u = uniforms(gl, this.prog, ['uModel', 'uVP', 'uBreath', 'uCompress', 'uColor', 'uEmissive', 'uSpec', 'uAlpha', 'uPattern', 'uEye', 'uLightPos', 'uLightDir', 'uLightK', 'uLightVP', 'uShadow', 'uDirect', 'uAlbedo', 'uNormalMap', 'uTexMode', 'uAlphaCut', 'uInflate', 'uCompDir', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uPupil', 'uBloodA', 'uBloodB', 'uBloodDry', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uFlex', 'uFlex2', 'uFlex3']);
-    this.us = uniforms(gl, this.progShadow, ['uModel', 'uVP', 'uBreath', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uFlex', 'uFlex2', 'uFlex3', 'uCompress', 'uInflate', 'uCompDir']);
+    this.u = uniforms(gl, this.prog, ['uModel', 'uVP', 'uBreath', 'uCompress', 'uColor', 'uEmissive', 'uSpec', 'uAlpha', 'uPattern', 'uEye', 'uLightPos', 'uLightDir', 'uLightK', 'uLightVP', 'uShadow', 'uDirect', 'uAlbedo', 'uNormalMap', 'uTexMode', 'uAlphaCut', 'uInflate', 'uCompDir', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uStuck', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uPupil', 'uBloodA', 'uBloodB', 'uBloodDry', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uHoseA', 'uHoseB', 'uHoseC', 'uFlex', 'uFlex2', 'uFlex3']);
+    this.us = uniforms(gl, this.progShadow, ['uModel', 'uVP', 'uBreath', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uStuck', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uHoseA', 'uHoseB', 'uHoseC', 'uFlex', 'uFlex2', 'uFlex3', 'uCompress', 'uInflate', 'uCompDir']);
     this.ut = uniforms(gl, this.progTex, ['uModel', 'uVP', 'uTex', 'uGlow', 'uDirect']);
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -527,11 +543,11 @@ export class Renderer {
     mk(mesh.pos, 0, 3); mk(mesh.nrm, 1, 3); mk(mesh.w, 2, 2);
     if (mesh.tint) mk(mesh.tint, 3, 3); else gl.disableVertexAttribArray(3);
     if (mesh.uv) mk(mesh.uv, 4, 2); else gl.disableVertexAttribArray(4);
-    for (let i = 0; i < 4; i++) { const d = mesh.face?.[i]; if (d) mk(d, 5 + i, 3); else { gl.disableVertexAttribArray(5 + i); gl.vertexAttrib3f(5 + i, 0, 0, 0); } }   // face expression deltas (patient)
+    for (let i = 0; i < 4; i++) { const d = i || !mesh.skin ? mesh.face?.[i] : mesh.skin; if (d) mk(d, 5 + i, 3); else { gl.disableVertexAttribArray(5 + i); gl.vertexAttrib3f(5 + i, 0, 0, 0); } }   // face expression deltas (patient)
     if (mesh.jw) mk(mesh.jw, 9, 3); else { gl.disableVertexAttribArray(9); gl.vertexAttrib3f(9, 0, 0, 0); }   // joint weights (waking movements)
     const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { vao, bufs, count: mesh.idx.length, ref: mesh, hasTint: !!mesh.tint, hasUV: !!mesh.uv };
+    return { vao, bufs, count: mesh.idx.length, ref: mesh, hasTint: !!mesh.tint, hasUV: !!mesh.uv, stuck: !!mesh.skin };
   }
   /** Frees a mesh for good: its buffers too, or every patient seen stays on the graphics card (an iPhone then takes the 3D context back). */
   release(gm) {
@@ -633,13 +649,14 @@ export class Renderer {
   }
 
   /** breathing uniforms: o.breath = [left chest, right chest, abdomen] in metres (or one number for all), o.bFrame = breathFrame() */
-  _breath(u, o) {
+  _breath(u, o, stuck = false) {
     const gl = this.gl, b = o.breath || 0, f = o.bFrame || BFRAME0;
     this._4(u.uBreath, Array.isArray(b) ? b[0] : b, Array.isArray(b) ? b[1] : b, Array.isArray(b) ? b[2] : b, 0);
-    this._m3(u.uBAxes, f.axes); this._v3(u.uBRef, f.ref); this._f(u.uCloth, o.cloth ? 1 : 0); const fw = o.face || FACE0; this._4(u.uFace, fw[0], fw[1], fw[2], fw[3]);
+    this._m3(u.uBAxes, f.axes); this._v3(u.uBRef, f.ref); this._f(u.uCloth, o.cloth ? 1 : 0); const fw = (!stuck && o.face) || FACE0; this._f(u.uStuck, stuck ? 1 : 0); this._4(u.uFace, fw[0], fw[1], fw[2], fw[3]);
     const cp = o.cpr || CPR0; this._4(u.uCpr, cp[0], cp[1], cp[2], cp[3]); this._v4(u.uCprRef, f.cprRef || CPRREF0); this._v3(u.uCompPt, f.compPt || COMPPT0); const tr = o.tremor || CPR0; this._4(u.uTremor, tr[0], tr[1], tr[2], tr[3]); this._f(u.uTime, o.time || 0);
     const mv = o.move; this._v4(u.uMove, mv?.move || CPR0); this._v4(u.uMove2, mv?.move2 || CPR0); this._v4(u.uArm, f.arm || CPR0); this._v4(u.uArmD, f.armD || CPR0); this._v4(u.uLeg, f.leg || CPR0);   // waking movements
     this._v4(u.uBend, (o.bend !== false && this.bend) || CPR0);
+    const h = o.hose; if (h) { this._4(u.uHoseA, h.a[0], h.a[1], h.a[2], h.r); this._4(u.uHoseB, h.b[0], h.b[1], h.b[2], h.rings || 0); this._v3(u.uHoseC, h.c); } else this._v4(u.uHoseA, CPR0);   // a tube along a curve (hose.js)
     this._v4(u.uFlex, o.flex?.a || CPR0); this._v4(u.uFlex2, o.flex?.b || CPR0); this._v4(u.uFlex3, o.flex?.c || CPR0);   // a rescuer bending at the hips and neck   // head of the bed raised (the scene sets this.bend around the bed and the patient)
     const ka = o.skinA || CPR0, kb = o.skinB || CPR0; this._4(u.uSkinA, ka[0], ka[1], ka[2], ka[3]); this._4(u.uSkinB, kb[0], kb[1], kb[2], kb[3]); this._v3(u.uMouth, f.mouth || COMPPT0);
   }
@@ -650,7 +667,7 @@ export class Renderer {
     if (this.mode === 'skip') return;
     if (this.mode === 'shadow') {
       if ((o.alpha ?? 1) < 0.9 || o.noShadow || (o.pattern || 0) === 1 || (o.pattern || 0) === 2) return;
-      gl.uniformMatrix4fv(this.us.uModel, false, model); this._breath(this.us, o); this._f(this.us.uCompress, o.compress || 0); this._f(this.us.uInflate, o.inflate || 0); this._v3(this.us.uCompDir, o.compDir || [0, 0, 1]);
+      gl.uniformMatrix4fv(this.us.uModel, false, model); this._breath(this.us, o, gm.stuck); this._f(this.us.uCompress, o.compress || 0); this._f(this.us.uInflate, o.inflate || 0); this._v3(this.us.uCompDir, o.compDir || [0, 0, 1]);
       gl.bindVertexArray(gm.vao); gl.drawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, 0); return;
     }
     this._use(this.prog);
@@ -661,7 +678,7 @@ export class Renderer {
     this._f(this.u.uAlpha, o.alpha ?? 1);
     this._i(this.u.uPattern, o.pattern || 0); this._f(this.u.uPupil, o.pupil ?? 4);
     { const b = o.blood; this._v4(this.u.uBloodA, b?.a || NOBLOOD); this._v4(this.u.uBloodB, b?.b || NOBLOOD); this._f(this.u.uBloodDry, b?.dry || 0); }
-    this._breath(this.u, o);
+    this._breath(this.u, o, gm.stuck);
     this._f(this.u.uCompress, o.compress || 0);
     this._f(this.u.uInflate, o.inflate || 0); this._v3(this.u.uCompDir, o.compDir || [0, 0, 1]);
     const tm = o.albedo ? (o.normalMap ? 2 : 1) : 0;

@@ -5,7 +5,7 @@
 // Local axes are the bay's: +x toward the head, +y up, +z the patient's left. The origin is the middle of the deck, and the
 // deck top sits at y = 0 so the caller places it under the mattress. The mattress and the pillow are drawn apart from this,
 // because they bend with the back section of the bed.
-import { box, cylinder, merge } from './geometry.js';
+import { box, cylinder, merge, part } from './geometry.js';
 
 export const TROLLEY = Object.freeze({
   len: 2.26, wide: 0.88, deck: 0.06,       // deck: length along the bed, width, thickness
@@ -17,14 +17,6 @@ export const TROLLEY = Object.freeze({
     deck: [0.42, 0.45, 0.50], frame: [0.58, 0.61, 0.66], rail: [0.72, 0.75, 0.79], wheel: [0.13, 0.13, 0.15], hub: [0.45, 0.47, 0.5],
   },
 });
-
-const part = (mesh, color, [x, y, z], rot = null) => {   // rot: 'x' or 'z' quarter turn (a cylinder stands along y)
-  const tp = rot === 'x' ? (p) => [p[0] + x, -p[2] + y, p[1] + z] : rot === 'z' ? (p) => [-p[1] + x, p[0] + y, p[2] + z] : (p) => [p[0] + x, p[1] + y, p[2] + z];
-  const tn = rot === 'x' ? (n) => [n[0], -n[2], n[1]] : rot === 'z' ? (n) => [-n[1], n[0], n[2]] : null;
-  const m = { ...mesh, tint: new Float32Array(mesh.pos.length) };
-  for (let i = 0; i < m.tint.length; i += 3) { m.tint[i] = color[0]; m.tint[i + 1] = color[1]; m.tint[i + 2] = color[2]; }
-  return { mesh: m, tp, tn };
-};
 
 /** One side rail: two horizontal bars and four uprights, as a frame in the plane z = zSide, its bars at y = yLow and yTop. */
 function rail(out, { x, len, z, yLow, yTop, color, bar = 0.028 }) {

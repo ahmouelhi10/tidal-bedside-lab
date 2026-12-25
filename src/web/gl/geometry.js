@@ -119,3 +119,28 @@ export function merge(list) {
   const out = finish(pos, nrm, w, idx); if (anyTint) out.tint = new Float32Array(tint);
   return out;
 }
+
+/** A box with rounded edges and corners, radius r: a moulded housing instead of a crate. seg: steps in each half of an edge. */
+export function roundBox(sx = 1, sy = 1, sz = 1, r = 0.01, seg = 1) {
+  const h = [sx / 2, sy / 2, sz / 2], R = Math.min(r, ...h.map(v => v * 0.98)), pos = [], nrm = [], idx = [], n = 2 * seg + 2;
+  const line = (a) => { const l = []; for (let k = 0; k <= seg; k++) l.push(-h[a] + R * k / seg); for (let k = 0; k <= seg; k++) l.push(h[a] - R + R * k / seg); return l; };
+  const lines = [0, 1, 2].map(line);
+  for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
+    const u = (a + 1) % 3, v = (a + 2) % 3, base = pos.length / 3;
+    for (const x of lines[u]) for (const y of lines[v]) {
+      const p = [0, 0, 0]; p[a] = sg * h[a]; p[u] = x; p[v] = y; const c = p.map((q, k) => Math.max(-(h[k] - R), Math.min(h[k] - R, q))), d = p.map((q, k) => q - c[k]), l = Math.hypot(...d);
+      pos.push(...c.map((q, k) => q + d[k] / l * R)); nrm.push(...d.map(q => q / l));
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) { const q = base + i * n + j, e = q + n; if (sg > 0) idx.push(q, e, q + 1, q + 1, e, e + 1); else idx.push(q, q + 1, e, q + 1, e + 1, e); }
+  }
+  return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), w: new Float32Array(pos.length / 3 * 2), idx: new Uint32Array(idx) };
+}
+
+/** One coloured piece of something built from several, for merge(): moved to [x, y, z], a cylinder laid over with rot 'x' (along z)
+ *  or 'z' (along x). The colour goes into the per-vertex tint, so a whole trolley or ventilator is a single draw call. */
+export function part(mesh, color, [x, y, z], rot = null) {
+  const tp = rot === 'x' ? (p) => [p[0] + x, -p[2] + y, p[1] + z] : rot === 'z' ? (p) => [-p[1] + x, p[0] + y, p[2] + z] : (p) => [p[0] + x, p[1] + y, p[2] + z];
+  const tn = rot === 'x' ? (n) => [n[0], -n[2], n[1]] : rot === 'z' ? (n) => [-n[1], n[0], n[2]] : null, m = { ...mesh, tint: new Float32Array(mesh.pos.length) };
+  for (let i = 0; i < m.tint.length; i += 3) m.tint.set(color, i);
+  return { mesh: m, tp, tn };
+}

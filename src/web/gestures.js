@@ -27,6 +27,10 @@ const REACH = 0.15;                                        // m: how far out a h
 // as a hand really does on a long bolus, so the thumb never parts from the plunger disc.
 export const PLUNGER = 0.036, THUMB = 0.014;               // m: the whole plunger stroke, and how much of it the thumb alone covers
 
+/** How the two pads are turned about the skin's normal: the right one across the chest, its wire toward the right flank; the left one
+ *  along the body, its wire toward the feet. The same as the pads that stay stuck there (gl/on-skin.js padFrame). */
+export const PAD_TURN = [Math.PI, Math.PI / 2];
+
 export class Gestures {
   constructor() { this.list = []; this.hold = {}; this.marks = []; }
   clear() { this.list = []; this.hold = {}; this.marks = []; }
@@ -365,13 +369,13 @@ export class Gestures {
     const f = g.f, upN = f.n, k = seg01(u, 0, 0.2) * (1 - seg01(u, 0.9, 1)), push = u > 0.22 && u < 0.88 ? ((u - 0.22) * 9) % 1 : 0;
     const grip = add(f.p, upN, 0.06 - 0.018 * ease(push) + 0.12 * (1 - k));
     const far = add(add(grip, upN, 0.2), [0, 0.1, -0.3]);
-    let prev = f.p; for (let i = 1; i <= 10; i++) { const s = i / 10, q = [0, 1, 2].map(j => (1 - s) * (1 - s) * f.p[j] + 2 * (1 - s) * s * add(grip, upN, 0.05)[j] + s * s * far[j]); c.seg(prev, q, 0.0026, [0.93, 0.9, 0.7], { alpha: 0.85, spec: 0.8 }); prev = q; }
+    c.hose(f.p, add(grip, upN, 0.05), far, 0.0026, [0.93, 0.9, 0.7], { alpha: 0.85, spec: 0.8 });
     if (k > 0.01) c.inst('bronchoscope', add(grip, upN, -0.1), upN, 0, { only: [], toward: g.op });   // right hand, pencil grip on the tube (bronchoscope frame: grip 10 cm up the axis)
   }
   _pads(c, g, u) {
     for (const [i, pad] of g.pads.entries()) {
       if (!pad) continue; const v = Math.min(1, Math.max(0, u * 2 - i)); if (v <= 0) continue;
-      c.inst(i ? 'defibPadLeft' : 'defibPadRight', add(pad.p, pad.n, 0.002 + 0.12 * (1 - seg01(v, 0, 0.6))), pad.n, 0);
+      c.inst(i ? 'defibPadLeft' : 'defibPadRight', add(pad.p, pad.n, 0.002 + 0.12 * (1 - seg01(v, 0, 0.6))), pad.n, PAD_TURN[i]);
     }
   }
 }

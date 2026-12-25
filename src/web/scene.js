@@ -1,6 +1,6 @@
 // 3D clinical scene: an emergency bay (room, bed, equipment, staff), the procedural patient, camera orbit, hotspot picking and
 // world-to-screen projection for the floating markers. Read-only view of engine state.
-import { Gestures } from './gestures.js';
+import { PAD_TURN, Gestures } from './gestures.js';
 import { breathPose, breathFrame, drapeWeights } from './breathing.js';
 import { buildDrape } from './gl/drape.js';
 import { FaceAnim } from './face.js';
@@ -21,6 +21,8 @@ import { crewParts, clearView, bodyInWay } from './crew-view.js';
 import { Renderer, mat4, vec3 } from './gl/renderer.js';
 import { box, sphere, cylinder } from './gl/geometry.js';
 import { trolleyMesh, deckBack } from './gl/trolley.js';
+import { tube } from './gl/hose.js';
+import { SkinKit, skinMove, LEAD_COLORS } from './gl/on-skin.js';
 import { morphology, buildBody, supineMatrix, SKIN_TONES, skinColor, localToWorld } from './gl/body.js';
 import { raySphere } from './gl/math.js';
 import { parseGlb, decodeImages } from './gl/gltf.js';
@@ -63,6 +65,13 @@ function jointWeights(m, sheet) {
   }
   return w;
 }                                             // hands.glb finger morph targets, weights in opts.act / opts.relax
+/** The skin over the point of the left shoulder, as vertex numbers of the patient mesh (every body is a morph of the same one). */
+function shoulderPatch(pos, marks) {
+  const at = (k) => marks[k].anchorVertex * 3, mid = pos[at('sternum') + 2], edge = Math.abs(pos[at('L_mal5') + 2] - mid) + 0.06, out = []; let top = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) if (pos[i + 2] - mid > edge) top = Math.max(top, pos[i]);
+  for (let i = 0; i < pos.length; i += 3) if (pos[i + 2] - mid > edge && pos[i] > top - 0.05) out.push(i / 3);
+  return out;
+}
 const HOTSPOTS = [
   ['head', 'airway', 0.17, 'hs_head'], ['chest', 'sternum', 0.17, 'hs_chest'], ['rarm', 'rightArmIV', 0.11, 'hs_rarm'], ['larm', 'leftArm', 0.11, 'hs_larm'],
   ['groin', 'femoral', 0.13, 'hs_groin'], ['abdomen', 'abdomen', 0.15, 'hs_abdomen'], ['neck', 'neck', 0.08, 'hs_neck'],
@@ -111,6 +120,8 @@ function TRS(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0) {
   return mat4.multiply(m, mat4.scaling(sx, sy, sz));
 }
 
+const IDENT = mat4.identity();
+
 export class Scene {
   constructor(canvas, monitorCanvas) {
     this.r = new Renderer(canvas); this.canvas = canvas; this.monitorCanvas = monitorCanvas;
@@ -118,7 +129,7 @@ export class Scene {
     this.g = {
       ub: r.upload(box(1, 1, 1)), cyl: r.upload(cylinder(1, 1, 18)), sph: r.upload(sphere(1, 1, 1, 16, 10)),
       trolley: r.upload(trolleyMesh(1)), deckBack: r.upload(deckBack(1)), mattress: r.upload(box(2.1 / MAT_N, 0.12, 0.8)), pillow: r.upload(sphere(0.185, 0.055, 0.26, 20, 12)),
-      monitorBody: r.upload(box(1.0, 0.56, 0.08)),
+      monitorBody: r.upload(box(1.0, 0.56, 0.08)), hose: r.upload(tube(24, 10)), limb: r.upload(tube(168, 10)),   // a cable or giving set, and corrugated breathing tubing (hose.js)
       pad: r.upload(cylinder(1, 0.02, 20)), bag: r.upload(sphere(1, 1.25, 0.5, 14, 10)),
       wallW: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.h)), wallD: r.upload(plane(ROOM.z1 - ROOM.z0, ROOM.h)), floor: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0)),
     };
@@ -203,7 +214,7 @@ export class Scene {
     if (B.b.glb) {
       const lm = this.asset.meta.landmarks[key]; if (!lm) return null;
       const m = B.b.meshes.body, v = lm.anchorVertex, s = B.b.scale;
-      return { p: [CROWN_X + m.pos[v * 3] * s, BED_TOP + m.pos[v * 3 + 1] * s, m.pos[v * 3 + 2] * s], n: [m.nrm[v * 3], m.nrm[v * 3 + 1], m.nrm[v * 3 + 2]] };
+      return { v, p: [CROWN_X + m.pos[v * 3] * s, BED_TOP + m.pos[v * 3 + 1] * s, m.pos[v * 3 + 2] * s], n: [m.nrm[v * 3], m.nrm[v * 3 + 1], m.nrm[v * 3 + 2]] };
     }
     const p = this.world[key] || (key.length > 2 && this.chestSites?.[key[0]]?.[key.slice(2)]); return p ? { p, n: [0, 1, 0] } : null;
   }
@@ -290,11 +301,14 @@ export class Scene {
    *  (upper arm ~42 % of shoulder-to-fingertip), the hip at the groin crease and the knee a femur below it (~24.5 % of stature). */
   _jointFrame(F, P, ls) {
     const cr = F.axes.slice(0, 3), an = F.axes.slice(3, 6), lf = F.axes.slice(6, 9), d3 = (a, i) => a[0] * P[i] + a[1] * P[i + 1] + a[2] * P[i + 2];
-    const hwid = F.cprRef[2], mid = F.ref[2]; let top = -Infinity, tip = null;
-    for (let i = 0; i < P.length; i += 3) { const lat = d3(lf, i) - mid; if (lat < hwid + 0.03) continue; const c = d3(cr, i); if (c > top) top = c; if (!tip || c < tip[0]) tip = [c, d3(an, i), lat]; }
+    const hwid = F.cprRef[2], mid = F.ref[2]; let tip = null;
+    for (let i = 0; i < P.length; i += 3) { const lat = d3(lf, i) - mid; if (lat < hwid + 0.03) continue; const c = d3(cr, i); if (!tip || c < tip[0]) tip = [c, d3(an, i), lat]; }
     if (!tip) return;
-    let n = 0, sa = 0, sl = 0; for (let i = 0; i < P.length; i += 3) { const lat = d3(lf, i) - mid; if (lat < hwid + 0.03 || d3(cr, i) < top - 0.05) continue; n++; sa += d3(an, i); sl += lat; }
-    const S = [top - 0.035, sa / n, sl / n], toMesh = (c, a, l) => [0, 1, 2].map(j => cr[j] * c + an[j] * a + lf[j] * (l + mid));
+    // the point of the shoulder: always the same patch of skin, picked on the unmorphed body where the arm stands clear of the
+    // chest. Looked for on a heavy patient's own outline it slid down to the elbow, and the arm then turned about that.
+    const Q = this._shoulderV ??= shoulderPatch(this.asset?.glb?.meshes?.patient_body?.pos, this.asset?.meta?.landmarks);
+    let top = -Infinity, sa = 0, sl = 0; for (const v of Q) { const i = v * 3; top = Math.max(top, d3(cr, i)); sa += d3(an, i); sl += d3(lf, i) - mid; }
+    const S = [top - 0.035, sa / Q.length, sl / Q.length], toMesh = (c, a, l) => [0, 1, 2].map(j => cr[j] * c + an[j] * a + lf[j] * (l + mid));
     const s0 = toMesh(...S), t0 = toMesh(...tip), D = vec3.sub(t0, s0), L = Math.hypot(...D);
     F.arm = [...s0, 0.42 * L]; F.armD = [...vec3.scale(D, 1 / L), 0];
     const hip = ls.femoral[0] * cr[0] + ls.femoral[1] * cr[1] + ls.femoral[2] * cr[2], knee = hip - 0.245 * -F.cprRef[3];
@@ -537,7 +551,7 @@ export class Scene {
     const r = this.r;
     this.breathPh = 0; this.sheetB = null; this._skinT = null; this._bedT = null;   // fresh smoothed state for the new body: nothing from the previous patient (or a broken one) carries over
     this.faceAnim = new FaceAnim(); this.wakeAnim = new WakeAnim(); this.bedAnim = new BedAnim(); this.pupilAnim = new PupilAnim(); this.cprAnim = new CprAnim(); this.bodyAnim = new BodyAnim(); this.skinAnim = new SkinAnim();
-    if (this.body) for (const g of Object.values(this.body.g)) r.release(g);
+    if (this.body) for (const g of [...Object.values(this.body.g), ...Object.values(this.body.stuck || {})]) if (g) r.release(g);
     const morph = morphology({ sex: spec.sex, age: spec.age, heightCm: spec.heightCm, weightKg: spec.weightKg });
     let b, g, M;
     if (this.asset) {
@@ -572,6 +586,7 @@ export class Scene {
         if (top > -Infinity) this.world.fingerL = localToWorld(this.body.M, [mx + 0.02, top - 0.004, mz]);
       } }
     this.procSites = this._procSites();
+    this.kit = null; if (b.glb) { let top = -Infinity; const q = b.meshes.sheet?.pos || []; for (let i = 0; i < q.length; i += 3) top = Math.max(top, q[i]); this.kit = new SkinKit(b.meshes.body, ls, this.body.bFrame, 1 / b.scale, top); }   // pads, electrodes, dressings and the cuff, shaped on this body when first needed
     { const R = this.sideSign || 1, s = b.scale || 1, toL = (w) => [(w[0] - CROWN_X) / s, (w[1] - BED_TOP) / s, w[2] / s];   // where blood comes from (blood.js)
       const th = b.glb ? this.surfaceAt([this.world.femoral[0] - 0.14, this.world.femoral[1] + 0.03, this.world.femoral[2] + R * 0.02]) : null;
       this.bloodSites = th ? { thighW: th.p, thighN: th.n, thighL: toL(th.p), sheetL: toL([th.p[0], th.p[1] + 0.035, th.p[2]]), mouthL: ls.airway, mouthW: this.world.airway, s } : null; }
@@ -609,6 +624,15 @@ export class Scene {
     const nx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / cw, ny = (m[1] * x + m[5] * y + m[9] * z + m[13]) / cw;
     const w = this.cw, h = this.ch;
     return { x: (nx * 0.5 + 0.5) * w, y: (0.5 - ny * 0.5) * h, visible: Math.abs(nx) < 1.05 && Math.abs(ny) < 1.05 };
+  }
+
+  /** A cable or a tube along a curve: from a, pulled toward ctrl, to b (gl/hose.js). rings: corrugated tubing. */
+  _hose(a, ctrl, b, rad, color, { rings = 0, ...extra } = {}) { this.r.draw(rings ? this.g.limb : this.g.hose, IDENT, { color, ...extra, hose: { a, b: ctrl, c: b, r: rad, rings } }); }
+  /** Something stuck to this patient's skin (gl/on-skin.js): shaped the first time it is asked for, kept until the body changes. */
+  _stuck(key, build) {
+    const S = this.body.stuck ||= {}; if (key in S) return S[key];
+    const m = build(this.kit); if (!m) return (S[key] = null);
+    const g = this.r.upload(m); g.port = m.port; return (S[key] = g);
   }
 
   // ---------------------------------------------------------------- the bay
@@ -686,8 +710,6 @@ export class Scene {
     // bags on the pole and their drip (drip.js): each bag empties as the engine runs it in, drops fall in the drip chamber
     const dr = this.drip.update(p); this._dripNow = dr;
     P.b(px + 0.07, 1.3, pz + 0.052, 0.09, 0.05, 0.008, { color: [0.05, 0.08, 0.08], emissive: dr.fluid || dr.blood ? [0.1, 0.8, 0.4] : [0.05, 0.2, 0.2] });   // pump display
-    const tube = (a, c, b, rad, col, o = {}) => { let prev = a; for (let i = 1; i <= 10; i++) { const k = i / 10, q = [0, 1, 2].map(j => (1 - k) * (1 - k) * a[j] + 2 * (1 - k) * k * c[j] + k * k * b[j]), d = vec3.sub(q, prev), L = Math.hypot(...d) || 1e-6, ey = d.map(x => x / L), up = Math.abs(ey[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], ex = vec3.norm(vec3.cross(up, ey));
-      r.draw(g.cyl, mat4.multiply(mat4.fromBasis(ex, ey, vec3.cross(ey, ex), prev.map((v, j) => (v + q[j]) / 2)), mat4.scaling(rad, L, rad)), { color: col, ...o }); prev = q; } };
     const pumpIn = [px + 0.07, 1.35, pz], clear = { alpha: 0.16, spec: 0.9, noShadow: true };
     P.b(px + 0.07, 1.985, pz, 0.42, 0.012, 0.012, { color: [0.7, 0.72, 0.75], spec: 0.4 });                                // hook bar across the top of the pole
     dr.bags.forEach((bg, i) => {
@@ -705,7 +727,7 @@ export class Scene {
       else if (d) { const y = nz - d.y * (nz - pool), rd = 0.0024 * (d.y > 0 ? 1 : 0.4 + 0.6 * d.grow); r.draw(g.sph, mat4.multiply(mat4.translation(x, y - rd * 0.6, pz), mat4.scaling(rd, rd * 1.25, rd)), dc); }
       P.c(x, (chT + chB) / 2, pz, 0.011, 0.07, { color: [0.93, 0.96, 0.98], ...clear });                                     // the chamber itself, after what is inside
       // giving set down to the pump (bags beside the first join it through a Y-connector)
-      tube([x, chB, pz], [x, chB - 0.18, pz + 0.04], i === 0 ? pumpIn : [pumpIn[0] + 0.01, pumpIn[1] + 0.08, pumpIn[2] + 0.005], 0.0022, ...(blood && fill > 0 ? [[0.42, 0.0, 0.02], { alpha: 0.95, spec: 0.3, noShadow: true }] : [[0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9, noShadow: true }]));
+      this._hose([x, chB, pz], [x, chB - 0.18, pz + 0.04], i === 0 ? pumpIn : [pumpIn[0] + 0.01, pumpIn[1] + 0.08, pumpIn[2] + 0.005], 0.0022, ...(blood && fill > 0 ? [[0.42, 0.0, 0.02], { alpha: 0.95, spec: 0.3, noShadow: true }] : [[0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9, noShadow: true }]));
     });
     // syringe pumps clamped to the pole under the fluid pump (syringe.js): a 50 mL syringe each, the plunger pushed as the drug goes in
     const hc = (x0, x1, y, z, rad, o) => r.draw(g.cyl, mat4.multiply(mat4.translation((x0 + x1) / 2, y, z), mat4.multiply(mat4.rotationZ(Math.PI / 2), mat4.scaling(rad, Math.max(1e-4, x1 - x0), rad))), o);
@@ -724,7 +746,7 @@ export class Scene {
       hc(x0 + 0.035, x0 + 0.075, ys, zf, 0.0147, { color: q.rgb, spec: 0.2 });                                                                  // drug label (ISO colour)
       hc(x0, x0 + L, ys, zf, 0.0145, { color: [0.92, 0.95, 0.97], alpha: 0.22, spec: 0.9, noShadow: true });                                             // the barrel, see-through (after its contents)
       hc(x0 - 0.014, x0, ys, zf, 0.004, { color: [0.92, 0.95, 0.97], alpha: 0.5, spec: 0.9 });                                                            // luer tip
-      tube([x0 - 0.014, ys, zf], [x0 - 0.08, ys - 0.02, zf + 0.04], [px + 0.07, 1.155, pz + 0.03], 0.0017, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9, noShadow: true });   // extension line into the IV line
+      this._hose([x0 - 0.014, ys, zf], [x0 - 0.08, ys - 0.02, zf + 0.04], [px + 0.07, 1.155, pz + 0.03], 0.0017, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9, noShadow: true });   // extension line into the IV line
     });
     // patient monitor stand
     P.c(STAND[0], 0.015, STAND[1], 0.27, 0.03, { color: [0.3, 0.3, 0.33], spec: 0.3 });
@@ -871,7 +893,7 @@ export class Scene {
       const grey = Math.min(1, Math.max(0, (B.spec.age - 45) / 35));
       { const hairCol = { color: [1 + grey * 1.6, 1 + grey * 1.55, 1 + grey * 1.5], spec: 0.2, pattern: 4, albedo: A(sx('hair')).albedo, cull: false, noShadow: true, ...o };
         r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: 0.5 });                                   // the solid hair, which writes depth
-        r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: -1, depthWrite: false }); }               // and over it the fringe the cut-off threw away, faded: a hairline, not a sawtooth
+        r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: -0.5, depthWrite: false }); }             // then the fringe the cut threw away: opaque where the solid hair stops, fading to nothing on the skin
       const infl = 0.004 + 0.016 * Math.min(1, B.b.weights.heavy + 0.5 * B.b.weights.female_heavy);   // heavier morphs need more clearance
       if (!exposed) r.draw(B.g.gown, M, { color: [0.36, 0.55, 0.66], spec: 0.05, pattern: 5, cull: false, inflate: infl, ...o });
       r.draw(B.g.sheet, M, { color: sheetCol, spec: 0.05, pattern: 5, cull: false, ...o, breath: sheetBreath, cloth: true, blood: bloodSheet });   // the draped sheet's normals are not consistently outward: no inflate
@@ -901,7 +923,12 @@ export class Scene {
     // helpers: an instrument from the asset, a disc lying on the skin, a flexible tube along a quadratic curve
     const inst = (name, tip, axis, roll = 0, opts = {}) => this._instrument(name, tip, axis, roll, opts);
     const disc = (c, n, tan, rx, rz, col, extra = {}) => { const ey = vec3.norm(n); let ex = vec3.sub(tan, vec3.scale(ey, vec3.dot(tan, ey))); ex = vec3.norm(ex); const ez = vec3.cross(ex, ey); r.draw(fr.sph, mat4.multiply(mat4.fromBasis(ex, ey, ez, c), mat4.scaling(rx, 0.0015, rz)), { color: col, ...extra }); };
-    const hose = (a, ctrl, b, rad, col, extra = {}) => { let prev = a; for (let i = 1; i <= 12; i++) { const k = i / 12, q = [0, 1, 2].map(j => (1 - k) * (1 - k) * a[j] + 2 * (1 - k) * k * ctrl[j] + k * k * b[j]); seg(prev, q, rad, col, extra); prev = q; } };
+    const hose = (a, ctrl, b, rad, col, extra) => this._hose(a, ctrl, b, rad, col, extra);
+    // a line from the patient to something that does not rise with the head of the bed: it leaves from where the back section has carried its start, and hangs in the room from there
+    const line = (a, ctrl, b, rad, col, extra) => { const from = this.bent(a); this._hose(from, vec3.add(ctrl, vec3.scale(vec3.sub(from, a), 0.7)), b, rad, col, { ...extra, bend: false }); };
+    const kit = this.kit, stuck = (key, build, extra = {}) => { const g = this._stuck(key, build); r.draw(g, M, { color: [1, 1, 1], spec: 0.25, noShadow: true, ...o, ...extra }); return g; };   // drawn with the body's own options, so it moves as the skin does
+    const live = (f) => { const m = B.b.meshes?.body, k = B.b.scale; if (f?.v == null || !m) return f; const d = skinMove({ p: [0, 1, 2].map(i => m.pos[f.v * 3 + i]), n: f.n, w: [m.w[f.v * 2], m.w[f.v * 2 + 1]] }, o); return { ...f, p: [f.p[0] + d[0] * k, f.p[1] + d[1] * k, f.p[2] + d[2] * k] }; };   // a site on the chest, where it is at this instant
+    const film = (key, f, tan, rx, rz, alpha = 0.18) => { const look = { color: [0.92, 0.96, 1.0], alpha, spec: 1 }; if (!kit) { disc([f.p[0] + f.n[0] * 0.003, f.p[1] + f.n[1] * 0.003, f.p[2] + f.n[2] * 0.003], f.n, tan, rx, rz, look.color, { ...look, noShadow: true }); return; } stuck('film_' + key, k => k.film({ p: [(f.p[0] - CROWN_X) / B.b.scale, (f.p[1] - BED_TOP) / B.b.scale, f.p[2] / B.b.scale], n: f.n }, tan, rx, rz), look); };   // clear dressing
     const SF = (k) => this.siteFrame?.(k);
     const onSkin = (f, h = 0.002) => [f.p[0] + f.n[0] * h, f.p[1] + f.n[1] * h, f.p[2] + f.n[2] * h];
     const ride = (q) => { const left = (q[2] - W.sternum[2]) * (this.sideSign || 1) < 0; return [q[0], q[1] + 0.85 * (left ? breath[0] : breath[1]) - cpr.sink * B.b.scale, q[2]]; };   // things stuck on the chest rise with it
@@ -927,26 +954,40 @@ export class Scene {
     if (bl.ooze > 0) for (const k of [fl.ivAccess && 'rightArmIV', fl.aline && 'wristR', fl.ioAccess && 'ioR'].filter(Boolean)) {   // coagulopathy: the punctures ooze under their dressings
       const f = SF(k); if (f) disc(onSkin(f, 0.0025), f.n, [1, 0, 0], 0.004 + 0.012 * bl.ooze, 0.003 + 0.009 * bl.ooze, [0.42, 0.012, 0.018], { alpha: 0.9, spec: 0.9, noShadow: true });
     }
-    if (fl.padsOn) {                                            // multifunction pads stuck on the skin, red leads to the defibrillator
-      for (const [k, nm] of [['padRight', 'defibPadRight'], ['padLeft', 'defibPadLeft']]) { const f = SF(k) || { p: W[k], n: [0, 1, 0] }; inst(nm, ride(onSkin(f, 0.003)), f.n, 0, { noHand: true }); }
-      const pr = W.padRight; hose(up(pr, 0.02), [pr[0] + 0.3, 1.05, pr[2] - 0.35], [CART[0] + 0.19, 1.0, CART[2] + 0.17], 0.004, [0.72, 0.07, 0.06], { spec: 0.5 });
+    if (fl.padsOn && this.gest.ok('step_pads', this.t)) {       // multifunction pads stuck on the skin, their two cables over the chest to one plug, then to the defibrillator
+      const to = [CART[0] + 0.19, 1.0, CART[2] + 0.17];
+      if (kit) { stuck('pads', k => k.pads()); stuck('padCables', k => k.padCables(), { spec: 0.4 }); const q = localToWorld(M, kit.padPlug()); line(q, [q[0] - 0.25, 1.32, q[2] - 0.32], to, 0.0042, [0.20, 0.21, 0.24], { spec: 0.35 }); }
+      else { for (const [k, nm, turn] of [['padRight', 'defibPadRight', PAD_TURN[0]], ['padLeft', 'defibPadLeft', PAD_TURN[1]]]) { const f = SF(k) || { p: W[k], n: [0, 1, 0] }; inst(nm, ride(onSkin(f, 0.003)), f.n, turn, { noHand: true }); } const pr = W.padRight; line(up(pr, 0.02), [pr[0] + 0.3, 1.05, pr[2] - 0.35], to, 0.004, [0.72, 0.07, 0.06], { spec: 0.5 }); }
     }
-    if (fl.ecgLeads) {                                          // three foam electrodes with snaps, leads gathered toward the monitor
-      const st = SF('sternum') || { p: W.sternum, n: [0, 1, 0] }, lead = [[0.12, -0.09, [0.95, 0.95, 0.95]], [0.12, 0.09, [0.9, 0.2, 0.2]], [-0.07, 0.11, [0.2, 0.8, 0.3]]];   // LL on the lower left chest: above the sheet even on the smallest body (sheet top >= 0.11 m below the sternum)
-      for (const [dx, dz, col] of lead) {
-        const q = [st.p[0] + dx, st.p[1], st.p[2] + dz], n = this.normalAt(q), base = ride([q[0] + n[0] * 0.012, q[1] + n[1] * 0.012 - 0.008, q[2] + n[2] * 0.012]);
-        disc(base, n, [1, 0, 0], 0.02, 0.02, [0.96, 0.96, 0.94], { spec: 0.2 }); blob([base[0] + n[0] * 0.004, base[1] + n[1] * 0.004, base[2] + n[2] * 0.004], 0.005, 0.004, 0.005, [0.75, 0.77, 0.8], { spec: 0.9 });
-        hose([base[0] + n[0] * 0.006, base[1] + n[1] * 0.006, base[2] + n[2] * 0.006], [base[0] + 0.12, base[1] + 0.02, -0.45], [STAND[0] - 0.25, 0.95, STAND[1] + 0.35], 0.0018, col, { spec: 0.4 });
+    const mon = [STAND[0] - 0.06, 1.275, STAND[1] + 0.03];        // where the cables plug in, under the monitor
+    if (fl.ecgLeads) {                                          // three foam electrodes in the IEC colours, their leads lying over the chest to a yoke by the shoulder, one cable to the monitor
+      if (kit) { stuck('leads', k => k.leads(), { spec: 0.35 }); const q = localToWorld(M, kit.yoke()); line(q, [q[0] + 0.42, 0.97, q[2] - 0.30], mon, 0.0030, [0.52, 0.55, 0.60], { spec: 0.35 }); }
+      else { const st = W.sternum; for (const [dx, dz, col] of [[0.12, -0.09, LEAD_COLORS.RA], [0.12, 0.09, LEAD_COLORS.LA], [-0.07, 0.11, LEAD_COLORS.LL]]) { const q = ride([st[0] + dx, st[1] + 0.004, st[2] + dz]); disc(q, [0, 1, 0], [1, 0, 0], 0.02, 0.02, [0.96, 0.96, 0.94], { spec: 0.2 }); line(q, [q[0] + 0.12, q[1] + 0.08, -0.45], mon, 0.0018, col, { spec: 0.4 }); } }
+    }
+    // the finger clip and the cuff: their lines go up the edge of the mattress past the pillow, and from its corner behind the head of the bed to the monitor
+    const far = -(this.sideSign || -1), loom = (k) => [0.925, BED_TOP + 0.010, far * (0.375 + 0.018 * k)], toMon = (k, rad, col) => {
+      const a = loom(k), b = [a[0] + 0.115, BED_TOP - 0.13, a[2]], look = { spec: 0.35 }; hose(a, [b[0], BED_TOP + 0.022, a[2]], b, rad, col, look);   // over the end of the mattress and down
+      line(b, [b[0] + 0.03, 0.20, far * (0.10 + 0.05 * k)], [mon[0] + 0.03 + 0.03 * k, mon[1], mon[2]], rad, col, look);
+    };
+    const clip = fl.spo2Probe && kit && this._stuck('clip', k => k.clip());
+    if (clip) {
+      stuck('clip', null, { spec: 0.35 }); const a = this.moved(localToWorld(M, clip.port), [1, 0, 0]);
+      hose(a, [0.42, BED_TOP - 0.012, far * 0.50], loom(1), 0.0019, [0.30, 0.34, 0.42], { spec: 0.35 }); toMon(1, 0.0019, [0.30, 0.34, 0.42]);
+    } else if (fl.spo2Probe) { const f = SF('leftArm') || { p: W.leftArm, n: [0, 1, 0] }, tip = W.fingerL || [f.p[0] - 0.24, f.p[1], f.p[2] + 0.03]; blob(this.moved(up(tip, W.fingerL ? 0.004 : 0.015), [1, 0, 0]), 0.022, 0.012, 0.014, [0.18, 0.22, 0.28], { spec: 0.5 }); }
+    if (fl.nibp) {                                              // cuff round the upper arm: it fills when a pressure is taken, then lets go in steps
+      const dt = p.nibp?.t == null ? 99 : p.t - p.nibp.t, full = clamp(dt / 1.2, 0, 1) * (1 - smooth01(2.5, 9, dt));
+      if (kit) {
+        const g = stuck('cuff', k => k.cuff(), { spec: 0.12, inflate: 0.005 * full }), a = this.moved(localToWorld(M, g.port), [1, 0, 0]);
+        hose(a, [0.62, BED_TOP - 0.012, far * 0.47], loom(0), 0.0042, [0.16, 0.17, 0.20], { spec: 0.3 }); toMon(0, 0.0042, [0.16, 0.17, 0.20]);
       }
+      else { const a = W.leftArm; seg(this.moved([a[0] + 0.03, a[1] - 0.02, a[2]], [1, 0, 0]), this.moved([a[0] + 0.15, a[1] - 0.02, a[2]], [1, 0, 0]), 0.05, [0.2, 0.22, 0.28], { spec: 0.15 }); }
     }
-    if (fl.spo2Probe) { const f = SF('leftArm') || { p: W.leftArm, n: [0, 1, 0] }, tip = W.fingerL || [f.p[0] - 0.24, f.p[1], f.p[2] + 0.03]; blob(this.moved(up(tip, W.fingerL ? 0.004 : 0.015), [1, 0, 0]), 0.022, 0.012, 0.014, [0.18, 0.22, 0.28], { spec: 0.5 }); }
-    if (fl.nibp) { const a = W.leftArm; seg(this.moved([a[0] + 0.03, a[1] - 0.02, a[2]], [1, 0, 0]), this.moved([a[0] + 0.15, a[1] - 0.02, a[2]], [1, 0, 0]), 0.05, [0.2, 0.22, 0.28], { spec: 0.15 }); }
     if (fl.ivAccess && this.gest.ok('iv', this.t)) {            // 18 G cannula taped under a clear dressing, giving set to the IV pole
       const f = SF('rightArmIV') || { p: W.rightArmIV, n: [0, 1, 0] }, ax = this.armAxis(), dir = vec3.norm(vec3.add(vec3.scale(f.n, -1), vec3.scale(ax, 2.7)));
       const tip = vec3.add(f.p, vec3.scale(dir, 0.02)); inst('ivCannula', tip, vec3.scale(dir, -1), 0, { skip: ['steel'], noHand: true });
-      disc(onSkin(f, 0.003), f.n, ax, 0.022, 0.018, [0.92, 0.96, 1.0], { alpha: 0.18, spec: 1, noShadow: true });
+      film('iv', f, ax, 0.024, 0.019);
       const hub = vec3.add(f.p, vec3.add(vec3.scale(dir, -0.05), vec3.scale(f.n, 0.012)));
-      hose(hub, [hub[0] + 0.05, hub[1] + 0.25, hub[2] - 0.2], [POLE[0] + 0.07, 1.25, POLE[2]], 0.0025, ...(this._dripNow?.blood ? [[0.42, 0.0, 0.02], { alpha: 0.95, spec: 0.3 }] : [[0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 }]));   // red while blood runs in
+      line(hub, [hub[0] + 0.05, hub[1] + 0.25, hub[2] - 0.2], [POLE[0] + 0.07, 1.25, POLE[2]], 0.0025, ...(this._dripNow?.blood ? [[0.42, 0.0, 0.02], { alpha: 0.95, spec: 0.3 }] : [[0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 }]));   // red while blood runs in
     }
     // lines, tubes and catheters left in place after their procedure
     const PS = this.procSites || {}, R = this.sideSign || 1, inPlane = (f, d) => vec3.norm(vec3.sub(d, vec3.scale(f.n, vec3.dot(d, f.n))));
@@ -954,21 +995,21 @@ export class Scene {
     if (fl.ioAccess && PS.ioR && this.gest.ok('io', this.t)) {     // intraosseous needle in the tibia: short hub on a stabilising flange, extension set to the pole
       const f = PS.ioR, b = this.moved(onSkin(f, 0.002), [0, 0, 1]);
       disc(b, f.n, [1, 0, 0], 0.014, 0.014, [0.95, 0.95, 0.93], { spec: 0.2 }); seg(b, along(b, f.n, 0.014), 0.0055, [0.85, 0.18, 0.16], { spec: 0.5 });
-      hose(along(b, f.n, 0.014), [b[0] + 0.1, b[1] + 0.12, b[2] - R * 0.05], [POLE[0] + 0.07, 1.25, POLE[2]], 0.0022, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 });
+      line(along(b, f.n, 0.014), [b[0] + 0.1, b[1] + 0.12, b[2] - R * 0.05], [POLE[0] + 0.07, 1.25, POLE[2]], 0.0022, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 });
     }
     if (fl.aline && PS.wristR) {                                    // radial arterial cannula, red-striped pressure line to the transducer on the pole
       const f = PS.wristR, ax = this.armAxis(), dir = vec3.norm(vec3.add(vec3.scale(f.n, -1), vec3.scale(ax, -1.7)));
       inst('ivCannula', along(f.p, dir, 0.015), vec3.scale(dir, -1), 0, { skip: ['steel'], noHand: true });
-      disc(onSkin(f, 0.003), f.n, ax, 0.02, 0.016, [0.92, 0.96, 1.0], { alpha: 0.18, spec: 1, noShadow: true });
+      film('aline', f, ax, 0.022, 0.017);
       const hub = vec3.add(along(f.p, dir, -0.045), vec3.scale(f.n, 0.01));
-      hose(hub, [hub[0] + 0.1, hub[1] + 0.2, hub[2] - R * 0.1], [POLE[0] + 0.05, 1.12, POLE[2]], 0.0022, [0.92, 0.3, 0.28], { alpha: 0.85, spec: 0.8 });
+      line(hub, [hub[0] + 0.1, hub[1] + 0.2, hub[2] - R * 0.1], [POLE[0] + 0.05, 1.12, POLE[2]], 0.0022, [0.92, 0.3, 0.28], { alpha: 0.85, spec: 0.8 });
       r.draw(fr.ub, mat4.multiply(mat4.translation(POLE[0] + 0.05, 1.12, POLE[2]), mat4.scaling(0.025, 0.05, 0.02)), { color: [0.9, 0.92, 0.95], spec: 0.6 });   // transducer
     }
     if (fl.cvc) {                                                   // triple-lumen central catheter: hub sutured flat on the skin, three coloured lumens, clear dressing
       const site = [...(p.log || [])].reverse().find(e => e.type === 'procedure.central_line')?.site || 'ijv', f = PS[{ ijv: 'ijvR', scv: 'scvR', fem: 'femR' }[site] || 'ijvR'];
       if (f) {
         const tan = inPlane(f, site === 'fem' ? [-1, 0, 0] : site === 'scv' ? [0, 0, R] : [1, 0, 0]), side = vec3.norm(vec3.cross(f.n, tan)), a = onSkin(f, 0.004), b = along(a, tan, 0.03);
-        disc(onSkin(f, 0.003), f.n, tan, 0.04, 0.03, [0.92, 0.96, 1.0], { alpha: 0.2, spec: 1, noShadow: true });
+        film('cvc_' + site, f, tan, 0.042, 0.031, 0.2);
         seg(a, b, 0.0045, [0.95, 0.95, 0.94], { spec: 0.5 }); disc(along(a, tan, 0.012), f.n, side, 0.012, 0.005, [0.95, 0.95, 0.94], { spec: 0.4 });   // hub and suture wings
         for (const [i, col] of [[-1, [0.2, 0.35, 0.8]], [0, [0.95, 0.95, 0.95]], [1, [0.45, 0.26, 0.12]]]) {
           const e = vec3.add(along(b, tan, 0.045), vec3.scale(side, i * 0.016)); seg(b, e, 0.0016, [0.92, 0.94, 0.95], { alpha: 0.85, spec: 0.8 }); blob(e, 0.004, 0.004, 0.004, col, { spec: 0.5 });
@@ -979,13 +1020,13 @@ export class Scene {
       const f = { ...PS.nostril, p: this.moved(PS.nostril.p) }, b = this.moved(vec3.add(along(PS.nostril.p, f.n, 0.008), [0.012, 0, 0])), cheek = this.moved([b[0] - 0.03, b[1] - 0.045, b[2] + R * 0.09]);
       seg(f.p, b, 0.0026, [0.93, 0.9, 0.7], { alpha: 0.85, spec: 0.8 }); disc(along(b, f.n, 0.003), f.n, [1, 0, 0], 0.012, 0.007, [0.93, 0.92, 0.86], { spec: 0.1 });
       hose(b, [b[0] + 0.01, b[1] + 0.01, b[2] + R * 0.05], cheek, 0.0026, [0.93, 0.9, 0.7], { alpha: 0.85, spec: 0.8 });
-      hose(cheek, [cheek[0], cheek[1] + 0.04, R * 0.38], [W.airway[0] - 0.12, 0.66, R * 0.46], 0.0026, [0.93, 0.9, 0.7], { alpha: 0.85, spec: 0.8 });
-      blob([W.airway[0] - 0.12, 0.58, R * 0.465], 0.06, 0.08, 0.012, [0.9, 0.95, 0.9], { alpha: 0.35, spec: 0.9, noShadow: true });
-      seg([W.airway[0] - 0.12, 0.66, R * 0.465], [W.airway[0] - 0.12, 0.74, R * 0.44], 0.002, [0.85, 0.87, 0.9]);   // hanger on the bed frame
+      line(cheek, [cheek[0], cheek[1] + 0.04, R * 0.38], [W.airway[0] - 0.12, 0.66, R * 0.46], 0.0026, [0.93, 0.9, 0.7], { alpha: 0.85, spec: 0.8 });
+      blob([W.airway[0] - 0.12, 0.58, R * 0.465], 0.06, 0.08, 0.012, [0.9, 0.95, 0.9], { alpha: 0.35, spec: 0.9, noShadow: true, bend: false });
+      seg([W.airway[0] - 0.12, 0.66, R * 0.465], [W.airway[0] - 0.12, 0.69, R * 0.44], 0.002, [0.85, 0.87, 0.9], { bend: false });   // hanger on the fixed frame of the bed
     }
     if (fl.urineCath) {                                             // Foley catheter from under the sheet to a drainage bag hung on the bed frame, filling with this patient's urine
       const s0 = [W.femoral[0] - 0.1, W.femoral[1] + 0.02, W.femoral[2] + R * 0.08], bag = [W.femoral[0] - 0.05, 0.55, R * 0.47];
-      hose(s0, [s0[0], s0[1] + 0.03, R * 0.46], [bag[0], bag[1] + 0.12, bag[2]], 0.0035, [0.9, 0.85, 0.6], { alpha: 0.8, spec: 0.8 });
+      line(s0, [s0[0], s0[1] + 0.03, R * 0.46], [bag[0], bag[1] + 0.12, bag[2]], 0.0035, [0.9, 0.85, 0.6], { alpha: 0.8, spec: 0.8 });
       seg([bag[0], bag[1] + 0.13, bag[2]], [bag[0], 0.74, bag[2] - R * 0.03], 0.002, [0.85, 0.87, 0.9]);   // hanger
       blob(bag, 0.09, 0.13, 0.015, [0.92, 0.95, 0.97], { alpha: 0.3, spec: 1, noShadow: true });
       const ml = (p.vol.urine || 0) + (p.vol.urineBasal || 0) - (p.urine0 || 0), h = 0.13 * clamp(ml / 2000, 0.03, 1);
@@ -1016,7 +1057,7 @@ export class Scene {
       seg(y0, y1, 0.009, [0.9, 0.92, 0.93], { spec: 0.6 });                                                  // catheter mount + Y-piece
       for (const k of [-1, 1]) {                                                                            // inspiratory and expiratory limbs, corrugated
         const a = [y1[0], y1[1], y1[2] + k * 0.012], ctrl = [y1[0] + 0.25, y1[1] + 0.25, y1[2] + k * 0.08 + 0.1], b = [VENT[0] - 0.2, 1.08, VENT[2] - 0.12 + k * 0.05];
-        let prev = a; for (let i = 1; i <= 16; i++) { const t = i / 16, q = [0, 1, 2].map(j => (1 - t) * (1 - t) * a[j] + 2 * (1 - t) * t * ctrl[j] + t * t * b[j]); seg(prev, q, i % 2 ? 0.0105 : 0.0115, k < 0 ? [0.55, 0.68, 0.8] : [0.82, 0.86, 0.9], { alpha: 0.85, spec: 0.7 }); prev = q; }
+        line(a, ctrl, b, 0.0108, k < 0 ? [0.42, 0.60, 0.78] : [0.84, 0.87, 0.90], { rings: 42, spec: 0.35 });
       }
     }
     // chest compressions: the chest itself (compression weights), the monitor's CPR artefact, and the rescuer's two hands, heel of the
@@ -1056,7 +1097,7 @@ export class Scene {
       const L = 0.27, rad = 0.062, mid = vec3.add(conn, vec3.scale(ax, 0.05 + L / 2)), ex = vec3.norm(vec3.cross([0, 1, 0], ax)), ez = vec3.norm(vec3.cross(ax, ex));
       seg(conn, vec3.add(conn, vec3.scale(ax, 0.05)), 0.011, [0.92, 0.93, 0.95], { spec: 0.7 });                       // valve housing
       r.draw(fr.sph, mat4.multiply(mat4.fromBasis(ex, ax, ez, mid), mat4.scaling(rad * (1 + 0.15 * sq), L / 2, rad * (1 - 0.4 * sq))), { color: [0.42, 0.74, 0.52], alpha: 0.88, spec: 0.8, noShadow: true });   // the bag (green silicone), flattened as it is squeezed
-      const tail = vec3.add(conn, vec3.scale(ax, 0.05 + L)); hose(tail, vec3.add(tail, [0.15, -0.05, -0.05]), [ROOM.x1 - 0.05, 1.35, -0.35], 0.004, [0.3, 0.75, 0.45], { alpha: 0.85, spec: 0.6 });   // oxygen tubing to the wall outlet
+      const tail = vec3.add(conn, vec3.scale(ax, 0.05 + L)); line(tail, vec3.add(tail, [0.15, -0.05, -0.05]), [ROOM.x1 - 0.05, 1.35, -0.35], 0.004, [0.3, 0.75, 0.45], { alpha: 0.85, spec: 0.6 });   // oxygen tubing to the wall outlet
       const top = vec3.add(mid, vec3.scale(ez, rad * (1 - 0.4 * sq) + 0.004)), MH = inst('pressL', top, ez, 0, { toward: vec3.norm([1, 0.5, -0.2]), act: 0.3 + 0.7 * sq, sleeve: BAGGER_GOWN });
       const end = (M, cf) => (M && cf ? this.bent(mat4.transformPoint(M, cf.c)) : null);
       const eM = end(MM, this.hands[bg.mask ? 'hand_faceMask' : 'hand_press']?.cuff) || this.bent(vec3.add(conn, [0.25, 0.08, 0.12])), eH = end(MH, this.hands.hand_pressL.cuff);
@@ -1066,16 +1107,16 @@ export class Scene {
     const ch = p.chest, nk = p.neck;
     if (ch) {
       if (ch.needle && ch.side && this.gest.ok('needle', this.t)) {           // 14 G catheter left in the chest wall, perpendicular to the skin
-        const f = SF(`${ch.side}_${ch.needle.site || 'mcl2'}`) || { p: this.chestSites[ch.side].mal5, n: [0, 1, 0] };
+        const f = live(SF(`${ch.side}_${ch.needle.site || 'mcl2'}`)) || { p: this.chestSites[ch.side].mal5, n: [0, 1, 0] };
         inst('needle14G', vec3.add(f.p, vec3.scale(f.n, -0.045)), f.n, 0, { skip: ['steel', 'flash_orange'], noHand: true });
         if (!ch.needle.patent) disc(onSkin(f, 0.003), f.n, [1, 0, 0], 0.006, 0.006, [0.6, 0.05, 0.05], { spec: 0.8 });
       }
       if (ch.tube && ch.tube.side && this.gest.ok('tube', this.t)) {         // drain aimed at the apex, sutured, tubing to an underwater-seal bottle on the floor
-        const f = SF(`${ch.tube.side}_mal5`) || { p: this.chestSites[ch.tube.side].mal5, n: [0, 1, 0] };
+        const f = live(SF(`${ch.tube.side}_mal5`)) || { p: this.chestSites[ch.tube.side].mal5, n: [0, 1, 0] };
         const dir = vec3.norm(vec3.add(vec3.scale(f.n, -1), vec3.scale([1, 0, 0], 0.9)));
         inst('chestDrain', vec3.add(f.p, vec3.scale(dir, 0.11)), vec3.scale(dir, -1), 0, { noHand: true });
         const out = vec3.add(f.p, vec3.scale(dir, -0.35)), lat = ch.tube.side === 'R' ? -1 : 1, bottle = [f.p[0] - 0.35, 0.16, lat * 0.62];
-        hose(out, [out[0] - 0.05, 0.75, lat * 0.6], [bottle[0], 0.33, bottle[2]], 0.006, [0.85, 0.92, 0.95], { alpha: 0.65, spec: 1 });
+        line(out, [out[0] - 0.05, 0.75, lat * 0.6], [bottle[0], 0.33, bottle[2]], 0.006, [0.85, 0.92, 0.95], { alpha: 0.65, spec: 1 });
         r.draw(fr.cyl, mat4.multiply(mat4.translation(...bottle), mat4.scaling(0.075, 0.32, 0.075)), { color: [0.82, 0.92, 0.96], alpha: 0.35, spec: 1, noShadow: true });
         const lvl = 0.1 + 0.05 * Math.min(1, ch.tube.drained || 0), swing = 0.006 * Math.sin(this.breathPh);
         r.draw(fr.cyl, mat4.multiply(mat4.translation(bottle[0], bottle[1] - 0.16 + lvl / 2 + swing, bottle[2]), mat4.scaling(0.07, lvl, 0.07)), { color: [0.62, 0.12, 0.12], alpha: 0.75, spec: 0.8, noShadow: true });
@@ -1093,7 +1134,7 @@ export class Scene {
         const top = vec3.add(f.p, vec3.scale(f.n, 0.07)); seg(top, vec3.add(top, vec3.scale(f.n, 0.025)), 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
       } else if (nk.fona?.kind === 'cannula') { inst('needle14G', vec3.add(f.p, vec3.scale(f.n, -0.03)), f.n, 0, { skip: ['steel', 'flash_orange'], noHand: true }); }
     }
-    this.gest.draw({ r, fr, seg, blob, scene: this, inst, disc }, this.t);
+    this.gest.draw({ r, fr, seg, blob, scene: this, inst, disc, hose }, this.t);
     if (pc && this.eyeC) {                                          // penlight in a pen grip, swept in from the side onto the eyes and away again
       const sw = clamp((pu - 0.2) / 0.2, 0, 1) * clamp((0.92 - pu) / 0.14, 0, 1), side = this.sideSign || 1;
       const from = vec3.norm([-0.08, 0.6, side * (1.0 - 0.7 * sw)]), tip = vec3.add(this.eyeC, vec3.scale(from, 0.07 + 0.2 * (1 - Math.min(1, pu / 0.2)) + 0.2 * (1 - clamp((1 - pu) / 0.1, 0, 1))));
