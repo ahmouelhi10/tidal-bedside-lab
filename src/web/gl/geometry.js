@@ -104,19 +104,16 @@ export function loft(sections, seg = 28) {
 
 /** Merge meshes after applying a per-mesh transform function to positions (p)=>[x,y,z] and directions (n)=>[x,y,z]. */
 export function merge(list) {
-  const pos = [], nrm = [], w = [], idx = [], tint = [], anyTint = list.some(l => l.mesh.tint);
+  const size = (k) => list.reduce((s, l) => s + l.mesh[k].length, 0), n = size('pos') / 3, anyTint = list.some(l => l.mesh.tint);
+  const out = { pos: new Float32Array(n * 3), nrm: new Float32Array(n * 3), w: new Float32Array(n * 2), idx: new Uint32Array(size('idx')) }; if (anyTint) out.tint = new Float32Array(n * 3).fill(1);
+  let base = 0, at = 0;                                      // filled in place: a room of a thousand parts is put together while the page loads
   for (const { mesh, tp, tn } of list) {
-    const base = pos.length / 3;
-    for (let i = 0; i < mesh.pos.length; i += 3) {
-      const p = tp ? tp([mesh.pos[i], mesh.pos[i + 1], mesh.pos[i + 2]]) : [mesh.pos[i], mesh.pos[i + 1], mesh.pos[i + 2]];
-      const n = tn ? tn([mesh.nrm[i], mesh.nrm[i + 1], mesh.nrm[i + 2]]) : [mesh.nrm[i], mesh.nrm[i + 1], mesh.nrm[i + 2]];
-      pos.push(...p); nrm.push(...n);
-    }
-    for (let i = 0; i < mesh.w.length; i++) w.push(mesh.w[i]);
-    if (anyTint) { if (mesh.tint) for (let i = 0; i < mesh.tint.length; i++) tint.push(mesh.tint[i]); else for (let i = 0; i < mesh.pos.length; i++) tint.push(1); }
-    for (let i = 0; i < mesh.idx.length; i++) idx.push(base + mesh.idx[i]);
+    const o = base * 3;
+    for (const [from, to, f] of [[mesh.pos, out.pos, tp], [mesh.nrm, out.nrm, tn]]) if (!f) to.set(from, o); else for (let i = 0; i < from.length; i += 3) to.set(f([from[i], from[i + 1], from[i + 2]]), o + i);
+    out.w.set(mesh.w, base * 2); if (mesh.tint) out.tint.set(mesh.tint, o);
+    for (let i = 0; i < mesh.idx.length; i++) out.idx[at++] = base + mesh.idx[i];
+    base += mesh.pos.length / 3;
   }
-  const out = finish(pos, nrm, w, idx); if (anyTint) out.tint = new Float32Array(tint);
   return out;
 }
 

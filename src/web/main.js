@@ -3,6 +3,7 @@ import { Sim } from './sim.js';
 import { bodyProblem } from '/engine/anthropometrics.js';
 import { SCENARIOS } from '/engine/scenarios.js';
 import { rhythmNews } from '/engine/rhythm.js';
+import { mechanics, waveAt } from '/engine/mechanics.js';
 const SCEN_KIND = Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [k, v.kind]));
 import { Monitor, MonitorSound } from './monitor.js';
 import { Scene } from './scene.js';
@@ -31,6 +32,7 @@ try { scene = new Scene(glCanvas, monCanvas); } catch (e) {
   noGl = true; console.warn('WebGL2 unavailable:', e && e.message);
   scene = { hover: null, tone: 2, auto: false, pins: [], setCamera() {}, setPatient() {}, draw() {}, project() { return null; }, onHotspot: null };
 }
+scene.mech = { mechanics, waveAt };                       // for the curves on the ventilator's own screen
 const ui = new UI(root, { sim, scene, monitor, sound, glCanvas, monCanvas });
 ui.bronch = new Bronchoscope({ sim, scene, ui });
 ui.echoLab = new EchoLab({ sim, scene, ui });

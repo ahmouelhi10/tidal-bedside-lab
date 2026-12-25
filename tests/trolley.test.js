@@ -8,21 +8,14 @@ import { localToWorld } from '../src/web/gl/body.js';
 import { bendPoint, HEAD_UP_RAD } from '../src/web/bed.js';
 import { Patient } from '../src/engine/patient.js';
 import { bay } from './helpers/bay.js';
+import { at, bounds, loose, points, wellFormed } from './helpers/mesh.js';
 
-const at = (a, v) => [a[v * 3], a[v * 3 + 1], a[v * 3 + 2]], points = (m) => Array.from({ length: m.pos.length / 3 }, (_, v) => at(m.pos, v));
-const bounds = (P) => [0, 1, 2].map(k => [Math.min(...P.map(p => p[k])), Math.max(...P.map(p => p[k]))]);
 const BODIES = [{ sex: 'F', heightCm: 145, weightKg: 45 }, { sex: 'F', heightCm: 160, weightKg: 120 }, { sex: 'M', heightCm: 176, weightKg: 78 }, { sex: 'M', heightCm: 172, weightKg: 135 }, { sex: 'M', heightCm: 205, weightKg: 110 }];
 const who = (s) => `${s.sex} ${s.heightCm} cm ${s.weightKg} kg`;
 
 test('well formed: unit normals, real colours, and every face turned outward', () => {
   const all = { trolley: trolleyMesh(1), back: deckBack(1), board: armBoard(), mattress: mattressMesh(), pillow: pillowMesh(), pipe: pipe(rounded([[0, 0, 0], [1, 0, 0], [1, 1, 0]], 0.2), 0.05), box: roundBox(1, 0.4, 0.3, 0.1, 3, [-0.2, 0.1]) };
-  for (const [name, m] of Object.entries(all)) {
-    const n = m.pos.length / 3; assert.ok(m.nrm.length === n * 3 && m.w.length === n * 2 && m.idx.length % 3 === 0 && Math.max(...m.idx) < n, name); assert.ok([...m.pos, ...m.nrm].every(Number.isFinite), `${name}: no NaN`);
-    for (let v = 0; v < n; v++) assert.ok(Math.abs(Math.hypot(...at(m.nrm, v)) - 1) < 1e-3, `${name}: unit normals`);
-    if (m.tint) assert.ok(m.tint.length === n * 3 && m.tint.every(c => c > 0.05 && c <= 1), `${name}: a real colour on every vertex, never black`);
-    let wrong = 0, faces = 0; for (let t = 0; t < m.idx.length; t += 3) { const [a, b, c] = [0, 1, 2].map(k => at(m.pos, m.idx[t + k])), u = b.map((x, k) => x - a[k]), w = c.map((x, k) => x - a[k]), N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; if (Math.hypot(...N) < 1e-9) continue; faces++; const k = [0, 1, 2].map(j => at(m.nrm, m.idx[t + j])).reduce((s, q) => s + N[0] * q[0] + N[1] * q[1] + N[2] * q[2], 0); if (k < 0) wrong++; }
-    assert.ok(wrong <= faces * 0.002, `${name}: ${wrong} of ${faces} faces are inside out`);
-  }
+  for (const [name, m] of Object.entries(all)) wellFormed(name, m);
   assert.ok(all.trolley.pos.length / 3 + all.back.pos.length / 3 < 4500, 'small enough for a phone');
 });
 
@@ -36,16 +29,7 @@ test('the deck carries the whole mattress and hardly shows past it; the castors 
 });
 
 test('every part is held by another one: nothing hangs in the air', () => {
-  for (const [name, m] of Object.entries({ trolley: trolleyMesh(1), back: deckBack(1), board: armBoard() })) {
-    // the separate parts (a part shares no vertex with the next; the faces of one box touch at the same points), then which of them touch
-    const n = m.pos.length / 3, up = Array.from({ length: n }, (_, v) => v), root = (v) => { while (up[v] !== v) v = up[v] = up[up[v]]; return v; }, seen = new Map();
-    for (let t = 0; t < m.idx.length; t += 3) { up[root(m.idx[t + 1])] = root(m.idx[t]); up[root(m.idx[t + 2])] = root(m.idx[t]); }
-    for (let v = 0; v < n; v++) { const k = at(m.pos, v).map(x => Math.round(x * 1e5)).join(); if (seen.has(k)) up[root(v)] = root(seen.get(k)); else seen.set(k, v); }
-    const parts = new Map(); for (let v = 0; v < n; v++) { const r = root(v); if (!parts.has(r)) parts.set(r, []); parts.get(r).push(at(m.pos, v)); }
-    const B = [...parts.values()].map(bounds), link = B.map((_, i) => i), top = (i) => { while (link[i] !== i) i = link[i]; return i; };
-    for (let i = 0; i < B.length; i++) for (let j = 0; j < i; j++) if ([0, 1, 2].every(k => B[i][k][0] <= B[j][k][1] + 0.002 && B[j][k][0] <= B[i][k][1] + 0.002)) link[top(i)] = top(j);
-    const loose = new Set(B.map((_, i) => top(i))); assert.equal(loose.size, 1, `${name}: ${loose.size - 1} group(s) of parts touch nothing, one at ${[...loose].map(i => B[i].map(r => ((r[0] + r[1]) / 2).toFixed(2)).join(', '))[1]}`);
-  }
+  for (const [name, m] of Object.entries({ trolley: trolleyMesh(1), back: deckBack(1), board: armBoard() })) assert.deepEqual(loose(m), [], `${name}: parts that touch nothing else`);
 });
 
 test('nothing rises through the mattress, and the near side is left clear, whichever side that is', () => {

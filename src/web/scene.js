@@ -1,7 +1,7 @@
 // 3D clinical scene: an emergency bay (room, bed, equipment, staff), the procedural patient, camera orbit, hotspot picking and
 // world-to-screen projection for the floating markers. Read-only view of engine state.
 import { PAD_TURN, Gestures } from './gestures.js';
-import { breathPose, breathFrame, drapeWeights } from './breathing.js';
+import { breathPose, breathFrame, breathWave, drapeWeights } from './breathing.js';
 import { buildDrape, buildGown, tuckIn } from './gl/drape.js';
 import { FaceAnim } from './face.js';
 import { CprAnim } from './cpr-anim.js';
@@ -21,6 +21,8 @@ import { crewParts, clearView, bodyInWay } from './crew-view.js';
 import { Renderer, mat4, vec3 } from './gl/renderer.js';
 import { box, sphere, cylinder } from './gl/geometry.js';
 import { armBoard, deckBack, TROLLEY, trolleyMesh } from './gl/trolley.js';
+import { barrelMesh, bellowsMesh, cartMesh, domeMesh, glassMesh, lampMesh, monitorMesh, MOVING, plungerMesh, poleMesh, PORTS, roomMesh, SCREENS, standMesh, syringePumpMesh, ventMesh, wallsMesh } from './gl/furniture.js';
+import { drawVent } from './vent-screen.js';
 import { MATTRESS, mattressMesh, PILLOW, pillowMesh, undersideOf } from './gl/bedding.js';
 import { tube } from './gl/hose.js';
 import { SkinKit, skinMove, LEAD_COLORS } from './gl/on-skin.js';
@@ -86,13 +88,13 @@ const CROWN_X = 0.93, BED_TOP = 0.86, TONE_REF = [0.80, 0.60, 0.44];
 const ROOM = { x0: -3.0, x1: 1.95, z0: -2.6, z1: 3.7, h: 3.0 };
 const POLE = [0.0, 0, -0.8], CART = [-1.7, 0, -1.4], STAND = [1.55, -0.95], VENT = [1.45, 0, 0.95];
 /** Tall equipment a pulled-back camera (portrait phones) can end up behind: left out of the picture while it stands in the way (blocksView). */
-const TALL = { vent: { x: [VENT[0] - 0.3, VENT[0] + 0.3], y: [0, 1.58], z: [VENT[2] - 0.28, VENT[2] + 0.28] }, mon: { x: [STAND[0] - 0.45, STAND[0] + 0.45], y: [1.27, 1.83], z: [STAND[1] - 0.3, STAND[1] + 0.3] } };
+export const TALL = { vent: { x: [VENT[0] - 0.3, VENT[0] + 0.3], y: [0, 1.46], z: [VENT[2] - 0.28, VENT[2] + 0.28] }, mon: { x: [STAND[0] - 0.45, STAND[0] + 0.45], y: [1.27, 1.83], z: [STAND[1] - 0.3, STAND[1] + 0.3] } };
 const EQUIP = [
   { id: 'defib', label: 'hs_defib', c: [CART[0], 1.15, CART[2]], rad: 0.45, pin: [CART[0], 1.5, CART[2]] },
   { id: 'ivpole', label: 'hs_iv', c: [POLE[0], 1.55, POLE[2]], rad: 0.42, pin: [POLE[0], 2.25, POLE[2]] },
   { id: 'monitor', label: 'hs_monitor', c: [STAND[0], 1.55, STAND[1]], rad: 0.5, pin: [STAND[0], 2.05, STAND[1]] },
   { id: 'vent', label: 'hs_vent', c: [VENT[0], 0.95, VENT[2]], rad: 0.45, pin: [VENT[0], 1.5, VENT[2]] },
-  { id: 'meds', label: 'hs_meds', c: [-0.55, 1.5, ROOM.z0 + 0.15], rad: 0.7, pin: [-0.55, 2.2, ROOM.z0 + 0.2] },
+  { id: 'meds', label: 'hs_meds', c: [-0.55, 1.6, ROOM.z0 + 0.15], rad: 0.7, pin: [-0.55, 2.28, ROOM.z0 + 0.2] },
   { id: 'o2', label: 'hs_o2', c: [ROOM.x1 - 0.1, 1.4, 0], rad: 0.42, pin: [ROOM.x1 - 0.12, 1.85, 0] },
 ];
 // Camera presets. Every eye position stays inside the bay (x -3..1.95, z -2.6..3.7, y < 3): eye = target + dist * (cos p sin y, sin p, cos p cos y).
@@ -122,6 +124,8 @@ function TRS(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0) {
 }
 
 const IDENT = mat4.identity();
+/** A socket of a piece of equipment (PORTS of furniture.js) where that piece stands: o is its place on the floor, [x, z] or [x, 0, z]. */
+const plugAt = (o, q) => [o[0] + q[0], q[1], o[o.length - 1] + q[2]];
 
 export class Scene {
   constructor(canvas, monitorCanvas) {
@@ -130,9 +134,9 @@ export class Scene {
     this.g = {
       ub: r.upload(box(1, 1, 1)), cyl: r.upload(cylinder(1, 1, 18)), sph: r.upload(sphere(1, 1, 1, 16, 10)),
       trolley: r.upload(trolleyMesh(1)), deckBack: r.upload(deckBack(1)), armBoard: r.upload(armBoard()), mattress: r.upload(mattressMesh()), pillow: r.upload(pillowMesh()),   // setPatient fits the trolley's hinge and the pillow to each patient
-      monitorBody: r.upload(box(1.0, 0.56, 0.08)), hose: r.upload(tube(24, 10)), limb: r.upload(tube(168, 10)),   // a cable or giving set, and corrugated breathing tubing (hose.js)
-      pad: r.upload(cylinder(1, 0.02, 20)), bag: r.upload(sphere(1, 1.25, 0.5, 14, 10)),
-      wallW: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.h)), wallD: r.upload(plane(ROOM.z1 - ROOM.z0, ROOM.h)), floor: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0)),
+      room: r.upload(roomMesh(ROOM)), walls: r.upload(wallsMesh(ROOM)), lamps: r.upload(lampMesh(ROOM)), glass: r.upload(glassMesh(ROOM)), cart: r.upload(cartMesh()), pole: r.upload(poleMesh()), stand: r.upload(standMesh()), vent: r.upload(ventMesh()), syrPump: r.upload(syringePumpMesh()), plunger: r.upload(plungerMesh()), barrel: r.upload(barrelMesh()), dome: r.upload(domeMesh()), bellows: r.upload(bellowsMesh()),   // the room and its equipment (furniture.js)
+      monitorBody: r.upload(monitorMesh()), hose: r.upload(tube(24, 10)), limb: r.upload(tube(168, 10)),   // a cable or giving set, and corrugated breathing tubing (hose.js)
+      floor: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0)),
     };
     this.monTex = r.createTexture(monitorCanvas);
     this.yaw = CAMERAS.default.yaw; this.pitch = CAMERAS.default.pitch; this.dist = CAMERAS.default.dist; this.target = [...CAMERAS.default.target];
@@ -646,76 +650,35 @@ export class Scene {
       c: (x, y, z, rx, h, o = {}, rot = {}) => r.draw(g.cyl, TRS(x, y, z, rx, h, rx, rot.y || 0, rot.x || 0, rot.z || 0), o),
       s: (x, y, z, rx, ry, rz, o = {}) => r.draw(g.sph, TRS(x, y, z, rx, ry, rz), o),
     });
-    const { x0, x1, z0, z1, h } = ROOM, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    // shell: floor, ceiling and four inward-facing walls (none of them is drawn when seen from outside)
-    r.draw(g.floor, mat4.multiply(mat4.translation(cx, 0, cz), mat4.rotationX(-Math.PI / 2)), { color: [0.64, 0.64, 0.61], pattern: 1, spec: 0.14 });
-    r.draw(g.floor, mat4.multiply(mat4.translation(cx, h, cz), mat4.rotationX(Math.PI / 2)), { color: [0.88, 0.88, 0.87] });
-    r.draw(g.wallW, mat4.translation(cx, h / 2, z0), { color: [0.82, 0.81, 0.78], pattern: 2 });
-    r.draw(g.wallW, mat4.multiply(mat4.translation(cx, h / 2, z1), mat4.rotationY(Math.PI)), { color: [0.82, 0.81, 0.78], pattern: 2 });
-    r.draw(g.wallD, mat4.multiply(mat4.translation(x0, h / 2, cz), mat4.rotationY(Math.PI / 2)), { color: [0.79, 0.80, 0.77], pattern: 2 });
-    r.draw(g.wallD, mat4.multiply(mat4.translation(x1, h / 2, cz), mat4.rotationY(-Math.PI / 2)), { color: [0.79, 0.80, 0.77], pattern: 2 });
-    P.b(cx, 0.06, z0 + 0.02, x1 - x0, 0.12, 0.04, { color: [0.40, 0.43, 0.44] });                       // skirting, back wall
-    P.b(x1 - 0.02, 0.06, cz, 0.04, 0.12, z1 - z0, { color: [0.40, 0.43, 0.44] });
-    P.b(x0 + 0.02, 0.06, cz, 0.04, 0.12, z1 - z0, { color: [0.40, 0.43, 0.44] });
-    // ceiling lights
-    for (const [lx, lz] of [[-1.5, -0.8], [0.1, 0.4], [-1.2, 1.7]]) P.b(lx, h - 0.03, lz, 0.9, 0.05, 0.5, { color: [1, 1, 1], emissive: [0.95, 0.95, 0.9] });
-    // wall clock (shows the simulated time), back wall
-    const T = p.t, ckx = 0.95, cky = 2.3, ckz = z0 + 0.04;
-    P.c(ckx, cky, ckz + 0.01, 0.2, 0.03, { color: [0.96, 0.96, 0.96], spec: 0.3 }, { x: Math.PI / 2 });
-    P.c(ckx, cky, ckz, 0.215, 0.025, { color: [0.15, 0.17, 0.2] }, { x: Math.PI / 2 });
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; P.b(ckx + Math.sin(a) * 0.17, cky + Math.cos(a) * 0.17, ckz + 0.035, 0.012, 0.03, 0.006, { color: [0.1, 0.1, 0.1] }); }
-    const hand = (len, a, w, col) => r.draw(g.ub, mat4.multiply(mat4.multiply(mat4.translation(ckx, cky, ckz + 0.045), mat4.rotationZ(-a)), TRS(0, len / 2, 0, w, len, 0.006)), { color: col });
-    hand(0.1, 0.35 + (T / 43200) * Math.PI * 2, 0.014, [0.08, 0.08, 0.1]); hand(0.15, 0.8 + (T / 3600) * Math.PI * 2, 0.01, [0.08, 0.08, 0.1]); hand(0.17, (T / 60) * Math.PI * 2, 0.004, [0.85, 0.1, 0.1]);
-    // medication cabinet (back wall)
-    const mx = -0.55, my = 1.55, mz = z0 + 0.18;
-    P.b(mx, my, mz, 1.3, 1.1, 0.3, { color: [0.86, 0.88, 0.9], spec: 0.3 });
-    for (let sh = 0; sh < 3; sh++) {
-      const sy = my - 0.33 + sh * 0.33; P.b(mx, sy, mz + 0.05, 1.18, 0.02, 0.22, { color: [0.7, 0.72, 0.75] });
-      for (let k = 0; k < 9; k++) { const hue = (sh * 9 + k) % 6, col = [[0.78, 0.42, 0.38], [0.86, 0.78, 0.52], [0.48, 0.62, 0.74], [0.52, 0.70, 0.58], [0.90, 0.90, 0.90], [0.66, 0.58, 0.74]][hue]; P.b(mx - 0.5 + k * 0.125, sy + 0.07, mz + 0.05, 0.08, 0.12 + ((k * 7 + sh) % 3) * 0.02, 0.07, { color: col }); }
-    }
-    P.b(mx, my + 0.57, mz + 0.15, 1.2, 0.015, 0.015, { color: [0.4, 0.9, 0.7], emissive: [0.2, 0.6, 0.45] });
-    P.b(mx, my, mz + 0.152, 1.22, 1.02, 0.01, { color: [0.35, 0.5, 0.58], alpha: 0.55, spec: 0.6 });
-    // first-aid sign and protocol poster
-    P.b(-2.05, 1.8, z0 + 0.012, 0.42, 0.42, 0.012, { color: [0.1, 0.55, 0.3] }); P.b(-2.05, 1.8, z0 + 0.022, 0.26, 0.08, 0.008, { color: [1, 1, 1] }); P.b(-2.05, 1.8, z0 + 0.022, 0.08, 0.26, 0.008, { color: [1, 1, 1] });
-    P.b(x0 + 0.015, 1.7, -0.45, 0.012, 0.95, 0.7, { color: [0.97, 0.97, 0.95] }); P.b(x0 + 0.022, 2.12, -0.45, 0.008, 0.1, 0.7, { color: [0.25, 0.55, 0.75] });
-    for (let k = 0; k < 6; k++) P.b(x0 + 0.022, 1.95 - k * 0.12, -0.45 + (k % 2 ? 0.05 : -0.05), 0.008, 0.035, 0.5 - (k % 3) * 0.08, { color: [0.62, 0.66, 0.7] });
-    // curtain in the back-left corner
-    P.b(-2.45, 2.62, z0 + 0.12, 1.1, 0.03, 0.03, { color: [0.7, 0.72, 0.75], spec: 0.4 });
-    for (let k = 0; k < 11; k++) P.b(-2.95 + k * 0.1, 1.38, z0 + 0.14 + (k % 2) * 0.03, 0.1, 2.3, 0.025, { color: k % 2 ? [0.52, 0.60, 0.63] : [0.57, 0.65, 0.68] });
-    // door (left wall) with exit sign
-    const dz = 1.55; P.b(x0 + 0.03, 1.05, dz, 0.05, 2.1, 1.05, { color: [0.45, 0.4, 0.36] }); P.b(x0 + 0.06, 1.03, dz, 0.04, 2.0, 0.92, { color: [0.66, 0.54, 0.4], spec: 0.1 });
-    P.b(x0 + 0.09, 1.5, dz, 0.02, 0.5, 0.3, { color: [0.62, 0.8, 0.9], emissive: [0.05, 0.1, 0.12], alpha: 0.8 }); P.s(x0 + 0.1, 1.0, dz + 0.38, 0.03, 0.03, 0.03, { color: [0.8, 0.8, 0.82], spec: 0.6 });
-    P.b(x0 + 0.04, 2.35, dz, 0.04, 0.16, 0.5, { color: [0.1, 0.8, 0.4], emissive: [0.05, 0.5, 0.2] });
-    // headwall gas outlets (right wall, behind the head of the bed)
-    const hx = x1 - 0.04; P.b(hx, 1.35, 0, 0.08, 0.55, 1.25, { color: [0.82, 0.84, 0.86], spec: 0.3 });
-    for (const [oz, col] of [[-0.35, [0.1, 0.65, 0.3]], [0, [0.9, 0.78, 0.2]], [0.35, [0.95, 0.95, 0.95]]]) { P.c(hx - 0.06, 1.38, oz, 0.05, 0.06, { color: col, spec: 0.4 }, { z: Math.PI / 2 }); P.c(hx - 0.07, 1.38, oz, 0.025, 0.07, { color: [0.15, 0.15, 0.15] }, { z: Math.PI / 2 }); }
-    // oxygen flowmeter: the ball rises with the delivered flow
-    const o2 = p.o2 ? 1 : 0; P.b(hx - 0.07, 1.62, -0.35, 0.03, 0.22, 0.03, { color: [0.8, 0.9, 0.95], alpha: 0.5 }); P.s(hx - 0.075, 1.53 + o2 * 0.1, -0.35, 0.012, 0.012, 0.012, { color: [0.95, 0.9, 0.2], emissive: [0.3, 0.25, 0] });
+    if (r.mode !== 'main') return;                           // nothing fixed to the room throws a shadow on the bed
+    const { x0, x1, z0, z1 } = ROOM, white = [1, 1, 1];
+    r.draw(g.floor, mat4.multiply(mat4.translation((x0 + x1) / 2, 0, (z0 + z1) / 2), mat4.rotationX(-Math.PI / 2)), { color: [0.64, 0.64, 0.61], pattern: 1, spec: 0.14 });
+    r.draw(g.walls, IDENT, { color: white, pattern: 2 });
+    r.draw(g.room, IDENT, { color: white, spec: 0.2 }); r.draw(g.lamps, IDENT, { color: white, emissive: white });
+    // the clock's hands: the simulated time
+    const T = p.t, [kx, ky, kz] = MOVING.clock, hand = (len, a, w, col, up) => r.draw(g.ub, mat4.multiply(mat4.multiply(mat4.translation(kx, ky, z0 + kz + up), mat4.rotationZ(-a)), TRS(0, len / 2 - 0.02, 0, w, len, 0.003)), { color: col });
+    hand(0.12, 0.35 + (T / 43200) * Math.PI * 2, 0.014, [0.08, 0.08, 0.1], -0.005); hand(0.17, 0.8 + (T / 3600) * Math.PI * 2, 0.01, [0.08, 0.08, 0.1], 0); hand(0.19, (T / 60) * Math.PI * 2, 0.004, [0.85, 0.1, 0.1], 0.005);
+    // oxygen flowmeter: the ball rises with the flow (more for a richer mask); then the glass, over what is behind it
+    const [bx, by, bz] = MOVING.ball, o2 = p.o2 ? clamp((p.o2.fio2 - 0.21) / 0.64, 0.12, 1) : 0; P.s(x1 + bx, by + 0.008 + o2 * 0.14, bz, 0.010, 0.010, 0.010, { color: [0.95, 0.9, 0.2], emissive: [0.3, 0.25, 0] });
+    r.draw(g.glass, IDENT, { color: [0.80, 0.90, 0.95], alpha: 0.18, spec: 0.9 });
   }
 
   _equipment(p) {
-    const r = this.r, g = this.g, P = this._P, T = this.t, fl = p.flags;
+    const r = this.r, g = this.g, P = this._P, T = this.t, satin = { color: [1, 1, 1], spec: 0.3 };
     // crash cart + defibrillator
     const [cx, , cz] = CART;
-    P.b(cx, 0.45, cz, 0.7, 0.9, 0.5, { color: [0.58, 0.17, 0.16], spec: 0.3 }); P.b(cx, 0.92, cz, 0.74, 0.04, 0.54, { color: [0.85, 0.86, 0.88], spec: 0.3 });
-    for (let k = 0; k < 4; k++) { P.b(cx, 0.22 + k * 0.2, cz + 0.255, 0.64, 0.012, 0.01, { color: [0.35, 0.07, 0.07] }); P.b(cx, 0.31 + k * 0.2, cz + 0.262, 0.2, 0.018, 0.02, { color: [0.85, 0.85, 0.88], spec: 0.5 }); }
-    for (const [wx, wz] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.2], [0.3, 0.2]]) P.c(cx + wx, 0.04, cz + wz, 0.04, 0.05, { color: [0.12, 0.12, 0.13] });
-    const charged = p.defib.charged, charging = p.defib.chargeAt !== null && p.defib.chargeAt > p.t, pulse = 0.5 + 0.5 * Math.sin(T * 9);
-    P.b(cx, 1.06, cz, 0.38, 0.22, 0.28, { color: [0.22, 0.24, 0.27], spec: 0.3 }); P.b(cx, 1.19, cz, 0.2, 0.025, 0.2, { color: [0.15, 0.16, 0.18] });
-    const scr = charged ? [0.1 + 0.8 * pulse, 0.9 * pulse + 0.1, 0.15] : charging ? [0.9, 0.7, 0.1] : [0.1, 0.5, 0.55];
-    P.b(cx - 0.05, 1.08, cz + 0.145, 0.19, 0.11, 0.012, { color: [0.03, 0.05, 0.06], emissive: scr.map(v => v * 0.55) });
-    P.c(cx + 0.12, 1.06, cz + 0.15, 0.03, 0.025, { color: charged ? [1, 0.4 + 0.5 * pulse, 0.1] : [0.9, 0.45, 0.1], emissive: charged ? [0.8, 0.3, 0] : [0, 0, 0] }, { x: Math.PI / 2 });
-    P.c(cx + 0.22, 1.1, cz, 0.04, 0.13, { color: [0.75, 0.75, 0.78], spec: 0.3 }); P.c(cx - 0.22, 1.1, cz, 0.04, 0.13, { color: [0.75, 0.75, 0.78], spec: 0.3 });
+    r.draw(g.cart, mat4.translation(cx, 0, cz), satin);
+    // its screen repeats the monitor's, so the rhythm on it is the patient's; the shock button glows amber while it charges and flashes red once it is ready
+    const charged = p.defib.charged, charging = p.defib.chargeAt !== null && p.defib.chargeAt > p.t, pulse = 0.5 + 0.5 * Math.sin(T * 9), ds = SCREENS.defib;
+    r.drawQuad(this.monTex, mat4.multiply(mat4.translation(cx + ds.at[0], ds.at[1], cz + ds.at[2]), mat4.scaling(ds.w, ds.h, 1)), 0.9);
+    P.c(cx + 0.12, 1.06, cz + 0.152, 0.027, 0.018, { color: charged ? [1, 0.25 + 0.3 * pulse, 0.1] : [0.86, 0.42, 0.1], emissive: charged ? [0.35 + 0.6 * pulse, 0.12 + 0.12 * pulse, 0.02] : charging ? [0.75, 0.45, 0.02] : [0, 0, 0], noShadow: true }, { x: Math.PI / 2 });
     // IV pole (stand, pump, bags) and drip
     const px = POLE[0], pz = POLE[2];
-    P.c(px, 0.02, pz, 0.26, 0.04, { color: [0.6, 0.62, 0.66], spec: 0.3 });
-    P.c(px, 1.05, pz, 0.015, 2.1, { color: [0.7, 0.72, 0.75], spec: 0.4 });
-    P.b(px + 0.07, 1.25, pz, 0.14, 0.2, 0.1, { color: [0.85, 0.87, 0.9], spec: 0.3 });
+    r.draw(g.pole, mat4.translation(px, 0, pz), satin);
     // bags on the pole and their drip (drip.js): each bag empties as the engine runs it in, drops fall in the drip chamber
     const dr = this.drip.update(p); this._dripNow = dr;
-    P.b(px + 0.07, 1.3, pz + 0.052, 0.09, 0.05, 0.008, { color: [0.05, 0.08, 0.08], emissive: dr.fluid || dr.blood ? [0.1, 0.8, 0.4] : [0.05, 0.2, 0.2] });   // pump display
-    const pumpIn = [px + 0.07, 1.35, pz], clear = { alpha: 0.16, spec: 0.9, noShadow: true };
-    P.b(px + 0.07, 1.985, pz, 0.42, 0.012, 0.012, { color: [0.7, 0.72, 0.75], spec: 0.4 });                                // hook bar across the top of the pole
+    P.b(px + 0.07, 1.3, pz + 0.0525, 0.09, 0.05, 0.008, { noShadow: true, color: [0.05, 0.08, 0.08], emissive: dr.fluid || dr.blood ? [0.1, 0.8, 0.4] : [0.05, 0.2, 0.2] });   // pump display
+    const pumpIn = plugAt(POLE, PORTS.pumpIn), pumpOut = plugAt(POLE, PORTS.pumpOut), clear = { alpha: 0.16, spec: 0.9, noShadow: true };
     dr.bags.forEach((bg, i) => {
       const x = px + [0.1, -0.1, 0.24][i], k = Math.sqrt(bg.totalMl / 1000), hgt = 0.12 + 0.12 * k, w = 0.075 + 0.045 * k, top = 1.97, bot = top - hgt, fill = clamp(bg.leftMl / bg.totalMl, 0, 1), blood = bg.set === 'blood';
       if (fill > 0.004) { const lh = (hgt - 0.012) * fill; P.b(x, bot + 0.006 + lh / 2, pz, w - 0.012, lh, 0.006 + 0.012 * fill, { color: bg.color, alpha: blood ? 1 : 0.45, spec: blood ? 0.3 : 0.8, noShadow: !blood }); }
@@ -736,33 +699,35 @@ export class Scene {
     // syringe pumps clamped to the pole under the fluid pump (syringe.js): a 50 mL syringe each, the plunger pushed as the drug goes in
     const hc = (x0, x1, y, z, rad, o) => r.draw(g.cyl, mat4.multiply(mat4.translation((x0 + x1) / 2, y, z), mat4.multiply(mat4.rotationZ(Math.PI / 2), mat4.scaling(rad, Math.max(1e-4, x1 - x0), rad))), o);
     syringePumps(p).forEach((q, i) => {
-      const cx = px + 0.15, y = 1.06 - i * 0.14, zf = pz + 0.035, ys = y + 0.04 + 0.017, L = 0.11, x0 = cx - 0.1, lf = L * q.ml / SYRINGE_ML, seal = x0 + lf;
-      P.b(cx, y, pz, 0.26, 0.08, 0.12, { color: [0.88, 0.89, 0.9], spec: 0.3 });                                                                          // pump body
-      P.b(cx - 0.02, ys - 0.006, zf, 0.2, 0.01, 0.04, { color: [0.7, 0.72, 0.75], spec: 0.3 });                                                            // syringe cradle
-      P.b(cx + 0.065, y - 0.004, pz + 0.0605, 0.106, 0.056, 0.003, { color: [0.05, 0.06, 0.07], spec: 0.5 });                                         // screen bezel
+      const cx = px + 0.15, y = 1.06 - i * 0.14, zf = pz + 0.035, ys = y + 0.04 + 0.017, x0 = cx - 0.1, lf = 0.11 * q.ml / SYRINGE_ML, seal = x0 + lf;
+      r.draw(g.syrPump, mat4.translation(cx, y, pz), satin);                                                                                               // pump body, syringe cradle, screen bezel, pole clamp
       const sc = this._pumpScreen(i, pumpScreen(q, drugName(q.drug, q.drug[0].toUpperCase() + q.drug.slice(1)), { left: tr('pump_left'), end: tr('pump_end'), stop: tr('pump_stop') }), T);
       if (sc) r.drawQuad(sc, mat4.multiply(mat4.translation(cx + 0.065, y - 0.004, pz + 0.0625), mat4.scaling(0.096, 0.048, 1)), 1);                      // the rate, as the pump shows it
       if (lf > 0.0005) hc(x0, seal, ys, zf, 0.0135, { color: q.milky ? [0.95, 0.95, 0.92] : [0.84, 0.91, 0.95], alpha: q.milky ? 0.95 : 0.4, spec: 0.8, noShadow: !q.milky });   // the drug
-      hc(seal, seal + 0.006, ys, zf, 0.0138, { color: [0.12, 0.12, 0.13], spec: 0.4 });                                                                   // rubber seal
-      hc(seal + 0.006, seal + 0.12, ys, zf, 0.004, { color: [0.93, 0.94, 0.95], spec: 0.4 });                                                             // plunger rod
-      hc(seal + 0.12, seal + 0.124, ys, zf, 0.017, { color: [0.93, 0.94, 0.95], spec: 0.4 });                                                             // thumb plate
-      P.b(seal + 0.134, ys, zf, 0.018, 0.045, 0.04, { color: [0.55, 0.58, 0.62], spec: 0.3 });                                                            // the pump's driver pushing it
+      r.draw(g.plunger, mat4.translation(seal, ys, zf), satin);                                                                                            // rubber seal, rod, thumb plate and the pump's driver pushing it
       hc(x0 + 0.035, x0 + 0.075, ys, zf, 0.0147, { color: q.rgb, spec: 0.2 });                                                                  // drug label (ISO colour)
-      hc(x0, x0 + L, ys, zf, 0.0145, { color: [0.92, 0.95, 0.97], alpha: 0.22, spec: 0.9, noShadow: true });                                             // the barrel, see-through (after its contents)
-      hc(x0 - 0.014, x0, ys, zf, 0.004, { color: [0.92, 0.95, 0.97], alpha: 0.5, spec: 0.9 });                                                            // luer tip
-      this._hose([x0 - 0.014, ys, zf], [x0 - 0.08, ys - 0.02, zf + 0.04], [px + 0.07, 1.155, pz + 0.03], 0.0017, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9, noShadow: true });   // extension line into the IV line
+      r.draw(g.barrel, mat4.translation(x0, ys, zf), { color: [0.92, 0.95, 0.97], alpha: 0.22, spec: 0.9, noShadow: true });                             // the barrel and its luer tip, see-through (after its contents)
+      this._hose([x0 - 0.014, ys, zf], [x0 - 0.08, ys - 0.02, zf + 0.04], pumpOut, 0.0017, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9, noShadow: true });   // extension line into the IV line
     });
-    // patient monitor stand
-    P.c(STAND[0], 0.015, STAND[1], 0.27, 0.03, { color: [0.3, 0.3, 0.33], spec: 0.3 });
-    // anaesthesia machine / ventilator at the head of the bed (its shadow stays when it is cut away)
+    r.draw(g.stand, mat4.translation(STAND[0], 0, STAND[1]), satin);                                                       // the monitor's stand (the monitor itself: draw)
+    // anaesthesia machine at the head of the bed (its shadow stays when it is cut away)
     if (r.mode === 'main' && this.outOfShot?.vent) return;
-    const [vx, , vz] = VENT, ventOn = p.vent.mode === 'ctrl' && (p.airway.device === 'ett' || p.airway.device === 'bvm' || p.o2);
-    P.b(vx, 0.62, vz, 0.55, 1.2, 0.5, { color: [0.86, 0.88, 0.9], spec: 0.3 }); P.b(vx, 1.24, vz, 0.6, 0.04, 0.55, { color: [0.7, 0.73, 0.77], spec: 0.3 });
-    P.b(vx - 0.12, 1.12, vz - 0.05, 0.3, 0.22, 0.015, { color: [0.03, 0.06, 0.07], emissive: ventOn ? [0.05, 0.45, 0.5] : [0.02, 0.1, 0.12] }, -0.5);
-    for (const dy of [0.3, 0.5, 0.7]) P.b(vx, dy, vz + 0.255, 0.48, 0.012, 0.01, { color: [0.55, 0.58, 0.62] });
-    const bell = ventOn ? 0.5 + 0.5 * Math.sin(this.breathPh) : 0.5;
-    P.c(vx + 0.12, 1.42, vz, 0.07, 0.32, { color: [0.8, 0.9, 0.95], alpha: 0.4, spec: 0.5 }); P.c(vx + 0.12, 1.27 + 0.28 * (1 - bell * 0.6) * 0.5 + 0.02, vz, 0.065, 0.03, { color: [0.2, 0.25, 0.3] });
-    for (const [wx, wz] of [[-0.24, -0.2], [0.24, -0.2], [-0.24, 0.2], [0.24, 0.2]]) P.c(vx + wx, 0.04, vz + wz, 0.04, 0.05, { color: [0.12, 0.12, 0.13] });
+    const at = (v) => mat4.translation(VENT[0] + v[0], v[1], VENT[2] + v[2]), on = p.vent.mode === 'ctrl' && !this.bag && !!(p.airway.device === 'ett' || p.airway.device === 'bvm' || p.o2);
+    r.draw(g.vent, at([0, 0, 0]), satin);
+    // the bellows stands full at the end of expiration and sinks by the volume it gives with each breath; without a ventilated patient it lies collapsed
+    const give = on ? clamp(p.vent.vt, 0, 1500) * 1e-6 / (Math.PI * 0.060 ** 2) * breathWave(this.breathPh / (Math.PI * 2), 0.33, 5, true) : 0, tall = on ? 0.212 - give : 0.055;
+    r.draw(g.bellows, mat4.multiply(at(MOVING.bellows), mat4.scaling(1, tall / MOVING.bellowsH, 1)), { color: [0.16, 0.17, 0.19], spec: 0.25 });
+    r.draw(g.dome, at(MOVING.bellows), { color: [0.85, 0.93, 0.97], alpha: 0.16, spec: 0.9 });
+    const vs = SCREENS.vent, tex = r.mode === 'main' && this._ventScreen(p, on);
+    if (tex) r.drawQuad(tex, mat4.multiply(at(vs.at), mat4.multiply(mat4.rotationZ(-vs.lean), mat4.multiply(mat4.rotationY(-Math.PI / 2), mat4.scaling(vs.w, vs.h, 1)))), 1.05);
+  }
+  /** The ventilator's screen (vent-screen.js), drawn again at most five times a second and only while something on it changes. */
+  _ventScreen(p, on) {
+    if (typeof document === 'undefined') return null;
+    const v = p.vent, words = { rr: tr('vent_rr'), peep: tr('vent_peep'), standby: tr('vent_standby') }, key = on ? [v.vt, v.rate, v.peep, v.fio2, words.rr, Math.floor(p.t * 5)].join() : words.standby;
+    const S = this._ventScr ||= { c: Object.assign(document.createElement('canvas'), { width: 352, height: 240 }), tex: null, key: null };
+    if (S.key !== key) { S.key = key; drawVent(S.c.getContext('2d'), 352, 240, p, on, this.mech, words); if (S.tex) this.r.updateTexture(S.tex, S.c); else S.tex = this.r.createTexture(S.c); }
+    return S.tex;
   }
 
   /** Draw one frame. p: Patient (or the preview patient behind the menu). */
@@ -856,11 +821,10 @@ export class Scene {
       r.bend = null; }
     // monitor on its stand: the screen shows the very same canvas as the HUD monitor
     const [standX, standZ] = STAND;
-    r.draw(fr.cyl, mat4.multiply(mat4.translation(standX, 0.7, standZ), mat4.scaling(0.025, 1.4, 0.025)), { color: [0.3, 0.3, 0.32] });
     const monShown = r.mode !== 'main' || !this.outOfShot.mon;
-    if (monShown) r.draw(fr.monitorBody, mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), { color: [0.12, 0.13, 0.15], spec: 0.2 });
+    if (monShown) r.draw(fr.monitorBody, mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), { color: [1, 1, 1], spec: 0.2 });
     if (r.mode === 'main') { const now = performance.now(); if (now - (this._monAt || 0) > 30) { this._monAt = now; r.updateTexture(this.monTex, this.monitorCanvas); } }   // the bedside screen copies the HUD monitor at most ~30 times a second (a canvas upload is slow on iPhone Safari)
-    if (monShown) r.drawQuad(this.monTex, mat4.multiply(mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), mat4.multiply(mat4.translation(0, 0, 0.05), mat4.scaling(0.94, 0.5, 1))), 1.15);   // screen decal 1 cm in front of the bezel
+    if (monShown) r.drawQuad(this.monTex, mat4.multiply(mat4.multiply(mat4.translation(standX, 1.55, standZ), mat4.rotationY(-0.55)), mat4.multiply(mat4.translation(0, 0, 0.0415), mat4.scaling(0.94, 0.5, 1))), 1.15);   // the screen lies on the front of the housing
 
     // ---------------- patient
     r.bend = this.bendU;
@@ -964,11 +928,11 @@ export class Scene {
       const f = SF(k); if (f) disc(onSkin(f, 0.0025), f.n, [1, 0, 0], 0.004 + 0.012 * bl.ooze, 0.003 + 0.009 * bl.ooze, [0.42, 0.012, 0.018], { alpha: 0.9, spec: 0.9, noShadow: true });
     }
     if (fl.padsOn && this.gest.ok('step_pads', this.t)) {       // multifunction pads stuck on the skin, their two cables over the chest to one plug, then to the defibrillator
-      const to = [CART[0] + 0.19, 1.0, CART[2] + 0.17];
+      const to = plugAt(CART, PORTS.defib);
       if (kit) { stuck('pads', k => k.pads()); stuck('padCables', k => k.padCables(), { spec: 0.4 }); const q = localToWorld(M, kit.padPlug()); line(q, [q[0] - 0.25, 1.32, q[2] - 0.32], to, 0.0042, [0.20, 0.21, 0.24], { spec: 0.35 }); }
       else { for (const [k, nm, turn] of [['padRight', 'defibPadRight', PAD_TURN[0]], ['padLeft', 'defibPadLeft', PAD_TURN[1]]]) { const f = SF(k) || { p: W[k], n: [0, 1, 0] }; inst(nm, ride(onSkin(f, 0.003)), f.n, turn, { noHand: true }); } const pr = W.padRight; line(up(pr, 0.02), [pr[0] + 0.3, 1.05, pr[2] - 0.35], to, 0.004, [0.72, 0.07, 0.06], { spec: 0.5 }); }
     }
-    const mon = [STAND[0] - 0.06, 1.275, STAND[1] + 0.03];        // where the cables plug in, under the monitor
+    const mon = plugAt(STAND, PORTS.leads);                      // the cables plug into the module under the monitor
     if (fl.ecgLeads) {                                          // three foam electrodes in the IEC colours, their leads lying over the chest to a yoke by the shoulder, one cable to the monitor
       if (kit) { stuck('leads', k => k.leads(), { spec: 0.35 }); const q = localToWorld(M, kit.yoke()); line(q, [q[0] + 0.42, 0.97, q[2] - 0.30], mon, 0.0030, [0.52, 0.55, 0.60], { spec: 0.35 }); }
       else { const st = W.sternum; for (const [dx, dz, col] of [[0.12, -0.09, LEAD_COLORS.RA], [0.12, 0.09, LEAD_COLORS.LA], [-0.07, 0.11, LEAD_COLORS.LL]]) { const q = ride([st[0] + dx, st[1] + 0.004, st[2] + dz]); disc(q, [0, 1, 0], [1, 0, 0], 0.02, 0.02, [0.96, 0.96, 0.94], { spec: 0.2 }); line(q, [q[0] + 0.12, q[1] + 0.08, -0.45], mon, 0.0018, col, { spec: 0.4 }); } }
@@ -976,7 +940,7 @@ export class Scene {
     // the finger clip and the cuff: their lines go up the edge of the mattress past the pillow, and from its corner behind the head of the bed to the monitor
     const far = -(this.sideSign || -1), loom = (k) => [0.925, BED_TOP + 0.010, far * (0.375 + 0.018 * k)], toMon = (k, rad, col) => {
       const a = loom(k), b = [a[0] + 0.115, BED_TOP - 0.13, a[2]], look = { spec: 0.35 }; hose(a, [b[0], BED_TOP + 0.022, a[2]], b, rad, col, look);   // over the end of the mattress and down
-      line(b, [b[0] + 0.03, 0.20, far * (0.10 + 0.05 * k)], [mon[0] + 0.03 + 0.03 * k, mon[1], mon[2]], rad, col, look);
+      line(b, [b[0] + 0.03, 0.20, far * (0.10 + 0.05 * k)], plugAt(STAND, k ? PORTS.clip : PORTS.cuff), rad, col, look);
     };
     const clip = fl.spo2Probe && kit && this._stuck('clip', k => k.clip());
     if (clip) {
@@ -996,7 +960,7 @@ export class Scene {
       const tip = vec3.add(f.p, vec3.scale(dir, 0.02)); inst('ivCannula', tip, vec3.scale(dir, -1), 0, { skip: ['steel'], noHand: true });
       film('iv', f, ax, 0.024, 0.019);
       const hub = vec3.add(f.p, vec3.add(vec3.scale(dir, -0.05), vec3.scale(f.n, 0.012)));
-      line(hub, [hub[0] + 0.05, hub[1] + 0.25, hub[2] - 0.2], [POLE[0] + 0.07, 1.25, POLE[2]], 0.0025, ...(this._dripNow?.blood ? [[0.42, 0.0, 0.02], { alpha: 0.95, spec: 0.3 }] : [[0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 }]));   // red while blood runs in
+      line(hub, [hub[0] + 0.05, hub[1] + 0.25, hub[2] - 0.2], plugAt(POLE, PORTS.pumpOut), 0.0025, ...(this._dripNow?.blood ? [[0.42, 0.0, 0.02], { alpha: 0.95, spec: 0.3 }] : [[0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 }]));   // red while blood runs in
     }
     // lines, tubes and catheters left in place after their procedure
     const PS = this.procSites || {}, R = this.sideSign || 1, inPlane = (f, d) => vec3.norm(vec3.sub(d, vec3.scale(f.n, vec3.dot(d, f.n))));
@@ -1004,15 +968,15 @@ export class Scene {
     if (fl.ioAccess && PS.ioR && this.gest.ok('io', this.t)) {     // intraosseous needle in the tibia: short hub on a stabilising flange, extension set to the pole
       const f = PS.ioR, b = this.moved(onSkin(f, 0.002), [0, 0, 1]);
       disc(b, f.n, [1, 0, 0], 0.014, 0.014, [0.95, 0.95, 0.93], { spec: 0.2 }); seg(b, along(b, f.n, 0.014), 0.0055, [0.85, 0.18, 0.16], { spec: 0.5 });
-      line(along(b, f.n, 0.014), [b[0] + 0.1, b[1] + 0.12, b[2] - R * 0.05], [POLE[0] + 0.07, 1.25, POLE[2]], 0.0022, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 });
+      line(along(b, f.n, 0.014), [b[0] + 0.1, b[1] + 0.12, b[2] - R * 0.05], plugAt(POLE, PORTS.pumpOut), 0.0022, [0.86, 0.93, 0.97], { alpha: 0.75, spec: 0.9 });
     }
     if (fl.aline && PS.wristR) {                                    // radial arterial cannula, red-striped pressure line to the transducer on the pole
       const f = PS.wristR, ax = this.armAxis(), dir = vec3.norm(vec3.add(vec3.scale(f.n, -1), vec3.scale(ax, -1.7)));
       inst('ivCannula', along(f.p, dir, 0.015), vec3.scale(dir, -1), 0, { skip: ['steel'], noHand: true });
       film('aline', f, ax, 0.022, 0.017);
       const hub = vec3.add(along(f.p, dir, -0.045), vec3.scale(f.n, 0.01));
-      line(hub, [hub[0] + 0.1, hub[1] + 0.2, hub[2] - R * 0.1], [POLE[0] + 0.05, 1.12, POLE[2]], 0.0022, [0.92, 0.3, 0.28], { alpha: 0.85, spec: 0.8 });
-      r.draw(fr.ub, mat4.multiply(mat4.translation(POLE[0] + 0.05, 1.12, POLE[2]), mat4.scaling(0.025, 0.05, 0.02)), { color: [0.9, 0.92, 0.95], spec: 0.6 });   // transducer
+      line(hub, [hub[0] + 0.1, hub[1] + 0.2, hub[2] - R * 0.1], plugAt(POLE, PORTS.transducer), 0.0022, [0.92, 0.3, 0.28], { alpha: 0.85, spec: 0.8 });
+      r.draw(fr.ub, mat4.multiply(mat4.translation(...plugAt(POLE, PORTS.transducer)), mat4.scaling(0.025, 0.05, 0.02)), { color: [0.9, 0.92, 0.95], spec: 0.6 });   // transducer
     }
     if (fl.cvc) {                                                   // triple-lumen central catheter: hub sutured flat on the skin, three coloured lumens, clear dressing
       const site = [...(p.log || [])].reverse().find(e => e.type === 'procedure.central_line')?.site || 'ijv', f = PS[{ ijv: 'ijvR', scv: 'scvR', fem: 'femR' }[site] || 'ijvR'];
@@ -1065,7 +1029,7 @@ export class Scene {
       const y0 = up([face[0] + 0.21, face[1] + 0.07, face[2]], 0.03), y1 = [y0[0] + 0.06, y0[1] + 0.02, y0[2]];
       seg(y0, y1, 0.009, [0.9, 0.92, 0.93], { spec: 0.6 });                                                  // catheter mount + Y-piece
       for (const k of [-1, 1]) {                                                                            // inspiratory and expiratory limbs, corrugated
-        const a = [y1[0], y1[1], y1[2] + k * 0.012], ctrl = [y1[0] + 0.25, y1[1] + 0.25, y1[2] + k * 0.08 + 0.1], b = [VENT[0] - 0.2, 1.08, VENT[2] - 0.12 + k * 0.05];
+        const a = [y1[0], y1[1], y1[2] + k * 0.012], ctrl = [y1[0] + 0.25, y1[1] + 0.25, y1[2] + k * 0.08 + 0.1], b = plugAt(VENT, PORTS.limbs[k < 0 ? 0 : 1]);
         line(a, ctrl, b, 0.0108, k < 0 ? [0.42, 0.60, 0.78] : [0.84, 0.87, 0.90], { rings: 42, spec: 0.35 });
       }
     }

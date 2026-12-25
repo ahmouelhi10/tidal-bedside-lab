@@ -241,7 +241,7 @@ void main(){
     if (uTexMode > 1) n = perturb(n, vWP, vUV, texture(uNormalMap, vUV).xyz * 2.0 - 1.0);
   }
   float rough = clamp(1.0 - uSpec * 1.7, 0.2, 0.95), f0 = 0.04, wrap = 0.0, sss = 0.0, spMul = 1.0;
-  vec3 em = pow(uEmissive, vec3(2.2)) * 3.2;
+  vec3 em = pow(uEmissive * vTint, vec3(2.2)) * 3.2;                // the tint is the light's own colour, so lamps of several colours are one mesh
   float gloss = 0.0;
   if (uPattern == 1) { // seamless hospital vinyl: fine speckle, faint welded seams every 2 m, scuffs, satin sheen
     float sp = vnoise(vWP * 140.0), sp2 = vnoise(vWP * 37.0), scuff = smoothstep(0.62, 0.9, vnoise(vec3(vWP.x * 1.3, 0.0, vWP.z * 4.0)));

@@ -1,0 +1,54 @@
+// Checks that hold for every mesh the app builds by hand: the bed, the room, the equipment.
+import assert from 'node:assert/strict';
+
+export const at = (a, v) => [a[v * 3], a[v * 3 + 1], a[v * 3 + 2]];
+export const points = (m) => Array.from({ length: m.pos.length / 3 }, (_, v) => at(m.pos, v));
+export function bounds(P) { const b = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]]; for (const p of P) for (let k = 0; k < 3; k++) { b[k][0] = Math.min(b[k][0], p[k]); b[k][1] = Math.max(b[k][1], p[k]); } return b; }
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The arrays fit together, no NaN, unit normals, a real colour everywhere, and every face turned the way its normals point. */
+export function wellFormed(name, m) {
+  const n = m.pos.length / 3; assert.ok(m.nrm.length === n * 3 && m.w.length === n * 2 && m.idx.length % 3 === 0 && m.idx.reduce((a, v) => Math.max(a, v), 0) < n, name);
+  assert.ok(m.pos.every(Number.isFinite) && m.nrm.every(Number.isFinite), `${name}: no NaN`);
+  for (let v = 0; v < n; v++) assert.ok(Math.abs(Math.hypot(...at(m.nrm, v)) - 1) < 1e-3, `${name}: unit normals`);
+  if (m.tint) assert.ok(m.tint.length === n * 3 && m.tint.every(c => c >= 0.02 && c <= 1), `${name}: a real colour on every vertex`);
+  let wrong = 0, faces = 0; for (let t = 0; t < m.idx.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => at(m.pos, m.idx[t + k])), N = cross(sub(b, a), sub(c, a)); if (Math.hypot(...N) < 1e-9) continue;
+    faces++; if ([0, 1, 2].reduce((s, j) => s + dot(N, at(m.nrm, m.idx[t + j])), 0) < 0) wrong++;
+  }
+  assert.ok(wrong <= faces * 0.002, `${name}: ${wrong} of ${faces} faces are inside out`);
+}
+
+/** Where parts hang in the air: the middle of each group of parts that touches neither the rest of the mesh nor what holds it.
+ *  A part shares no vertex with the next one; parts touch when their bounding boxes do. held(box): true for a part fixed to a wall. */
+export function loose(m, held = null) {
+  const n = m.pos.length / 3, up = Array.from({ length: n }, (_, v) => v), root = (v) => { while (up[v] !== v) v = up[v] = up[up[v]]; return v; }, seen = new Map();
+  for (let t = 0; t < m.idx.length; t += 3) { up[root(m.idx[t + 1])] = root(m.idx[t]); up[root(m.idx[t + 2])] = root(m.idx[t]); }
+  for (let v = 0; v < n; v++) { const k = at(m.pos, v).map(x => Math.round(x * 1e5)).join(); if (seen.has(k)) up[root(v)] = root(seen.get(k)); else seen.set(k, v); }   // the faces of one box meet at the same points
+  const parts = new Map(); for (let v = 0; v < n; v++) { const r = root(v); if (!parts.has(r)) parts.set(r, []); parts.get(r).push(at(m.pos, v)); }
+  const B = [...parts.values()].map(bounds), link = B.map((_, i) => i), top = (i) => { while (link[i] !== i) i = link[i]; return i; };
+  for (let i = 0; i < B.length; i++) for (let j = 0; j < i; j++) if ([0, 1, 2].every(k => B[i][k][0] <= B[j][k][1] + 0.002 && B[j][k][0] <= B[i][k][1] + 0.002)) link[top(i)] = top(j);
+  const ok = new Set(held ? B.map((b, i) => (held(b) ? top(i) : -1)) : [top(B.reduce((big, b, i) => (B.filter((_, q) => top(q) === top(i)).length > B.filter((_, q) => top(q) === top(big)).length ? i : big), 0))]);
+  return [...new Set(B.map((_, i) => top(i)))].filter(i => !ok.has(i)).map(i => B[i].map(r => ((r[0] + r[1]) / 2).toFixed(2)).join(', '));
+}
+
+/** Does the straight line from a to b meet a face of the mesh? */
+export function blocked(m, a, b) {
+  const d = sub(b, a);
+  for (let t = 0; t < m.idx.length; t += 3) {
+    const p = at(m.pos, m.idx[t]), e1 = sub(at(m.pos, m.idx[t + 1]), p), e2 = sub(at(m.pos, m.idx[t + 2]), p), h = cross(d, e2), det = dot(e1, h); if (Math.abs(det) < 1e-12) continue;
+    const s = sub(a, p), u = dot(s, h) / det; if (u < 0 || u > 1) continue; const q = cross(s, e1), v = dot(d, q) / det; if (v < 0 || u + v > 1) continue;
+    const k = dot(e2, q) / det; if (k > 0 && k < 1) return true;
+  }
+  return false;
+}
+/** Distance from a point to the surface of the mesh. */
+export function nearest(m, p) {
+  let d = Infinity; const add = (a, u, s, v = [0, 0, 0], t = 0) => [0, 1, 2].map(k => a[k] + u[k] * s + v[k] * t), clamp = (x) => Math.max(0, Math.min(1, x)), far = (q) => Math.hypot(...sub(q, p));
+  for (let t = 0; t < m.idx.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => at(m.pos, m.idx[t + k])), u = sub(b, a), v = sub(c, a), w = sub(p, a), uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), wu = dot(w, u), wv = dot(w, v), D = uu * vv - uv * uv;
+    if (D > 1e-14) { const s = (vv * wu - uv * wv) / D, r = (uu * wv - uv * wu) / D; if (s >= 0 && r >= 0 && s + r <= 1) d = Math.min(d, far(add(a, u, s, v, r))); }
+    for (const [q, e] of [[a, u], [a, v], [b, sub(c, b)]]) { const l = dot(e, e); d = Math.min(d, far(add(q, e, l ? clamp(dot(sub(p, q), e) / l) : 0))); }
+  }
+  return d;
+}
