@@ -869,7 +869,9 @@ export class Scene {
       r.draw(B.g[sx('eyebrows')], M, { color: [1, 1, 1], spec: 0.05, albedo: A(sx('eyebrows')).albedo, alphaCut: -1, cull: false, depthWrite: false, noShadow: true, ...o });
       if (B.g.eyelashes) r.draw(B.g.eyelashes, M, { color: [1, 1, 1], spec: 0.05, albedo: A('eyelashes').albedo, alphaCut: -1, cull: false, depthWrite: false, noShadow: true, ...o });
       const grey = Math.min(1, Math.max(0, (B.spec.age - 45) / 35));
-      r.draw(B.g[sx('hair')], M, { color: [1 + grey * 1.6, 1 + grey * 1.55, 1 + grey * 1.5], spec: 0.2, pattern: 4, albedo: A(sx('hair')).albedo, alphaCut: 0.5, cull: false, noShadow: true, ...o });
+      { const hairCol = { color: [1 + grey * 1.6, 1 + grey * 1.55, 1 + grey * 1.5], spec: 0.2, pattern: 4, albedo: A(sx('hair')).albedo, cull: false, noShadow: true, ...o };
+        r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: 0.5 });                                   // the solid hair, which writes depth
+        r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: -1, depthWrite: false }); }               // and over it the fringe the cut-off threw away, faded: a hairline, not a sawtooth
       const infl = 0.004 + 0.016 * Math.min(1, B.b.weights.heavy + 0.5 * B.b.weights.female_heavy);   // heavier morphs need more clearance
       if (!exposed) r.draw(B.g.gown, M, { color: [0.36, 0.55, 0.66], spec: 0.05, pattern: 5, cull: false, inflate: infl, ...o });
       r.draw(B.g.sheet, M, { color: sheetCol, spec: 0.05, pattern: 5, cull: false, ...o, breath: sheetBreath, cloth: true, blood: bloodSheet });   // the draped sheet's normals are not consistently outward: no inflate
