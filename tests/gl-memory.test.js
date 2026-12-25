@@ -27,3 +27,29 @@ test('releasing twice, or nothing at all, is harmless', () => {
   const { alive, gl } = fakeGl(), r = Object.assign(Object.create(Renderer.prototype), { gl }), g = r.upload(mesh(true));
   r.release(g); r.release(g); r.release(null); r.release(undefined); assert.equal(alive.buffer.size, 0);
 });
+
+test('the drawing buffer is sized from a box that is measured only when it changes', () => {
+  const { gl } = fakeGl(), reads = { n: 0 };
+  const cv = { width: 0, height: 0, get clientWidth() { reads.n++; return 390; }, get clientHeight() { return 844; } };
+  let fire = null; globalThis.ResizeObserver = class { constructor(fn) { fire = fn; } observe() {} };   // iOS Safari has had one since 13.4
+  globalThis.window = { devicePixelRatio: 3 };
+  try {
+    const r = Object.assign(Object.create(Renderer.prototype), { gl, canvas: cv, q: { dpr: 2 }, _boxed: true, _ro: new ResizeObserver(() => { r._boxed = true; }) });
+    r.resize(); assert.equal(r.w, 780, 'the buffer is the box times the pixel ratio, capped by the quality step');
+    const once = reads.n; assert.ok(once > 0);
+    for (let i = 0; i < 30; i++) r.resize();
+    assert.equal(reads.n, once, 'half a second of frames: the page is never laid out again');
+    fire(); r.resize(); assert.ok(reads.n > once, 'the phone was turned: measured again');
+  } finally { delete globalThis.ResizeObserver; delete globalThis.window; }
+});
+
+test('a browser with no ResizeObserver measures every frame, as it always did', () => {
+  const { gl } = fakeGl(), reads = { n: 0 };
+  const cv = { width: 0, height: 0, get clientWidth() { reads.n++; return 800; }, get clientHeight() { return 600; } };
+  globalThis.window = { devicePixelRatio: 1 };
+  try {
+    const r = Object.assign(Object.create(Renderer.prototype), { gl, canvas: cv, q: { dpr: 2 }, _boxed: true, _ro: null });
+    for (let i = 0; i < 5; i++) r.resize();
+    assert.equal(reads.n, 5); assert.equal(r.w, 800);
+  } finally { delete globalThis.window; }
+});

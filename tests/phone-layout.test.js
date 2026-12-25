@@ -14,7 +14,7 @@ const ALL = { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true };
 
 /** The part of ui.js that phone.js works on: the same elements in the same order, and the same open and close functions. */
 function mkUi(p = mk(), screen = true) {
-  page.phone(screen); const n = page.node, d = { root: n('app') }, ui = { dom: d, root: d.root, monitor: {}, menuOpen: false, panelOpen: false, level: 'beginner', teach: false, effLines: [], coach: null,
+  page.phone(screen); const n = page.node, d = { root: n('app') }, ui = { dom: d, root: d.root, monitor: { watch() {} }, menuOpen: false, panelOpen: false, level: 'beginner', teach: false, effLines: [], coach: null,
     sim: { patient: p, speed: 1, finished: false, scenarioId: null, setSpeed(v) { this.speed = v; } } };
   Object.assign(d, { clock: n('clock'), speed: n('seg'), btnLog: n('ghost', 'button'), btnBrief: n('ghost', 'button'), liveChip: n('live-chip', 'button'), btnNew: n('ghost', 'button'), btnFinish: n('primary', 'button'),
     opts: n('opts', 'details'), optActs: n('opt-acts'), optIcon: n('', 'span'), band: n('band'), cprBar: n('cprbar'), say: n('say'), left: n('hud-left'), card: n('scen'), panelWrap: n('hud-panel'), right: n('hud-right'), monWrap: n('monWrap'), monAttach: n('mon-attach', 'button'), effects: n('card'), logBox: n('logpop'), dock: n('hud-dock'), toast: n('toast') });

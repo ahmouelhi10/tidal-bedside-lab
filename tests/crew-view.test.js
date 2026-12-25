@@ -65,7 +65,8 @@ test('somebody walking past the lens is left out of the picture; their arms alon
 });
 
 /** A scene without a screen: only what the camera needs. */
-const scene = (crew = []) => Object.assign(Object.create(Scene.prototype), { canvas: { clientWidth: 393, clientHeight: 688 }, t: 10, yaw: -0.5, pitch: 0.4, dist: 3.1, target: [0.05, 0.9, 0], camVel: { yaw: 0, pitch: 0, dist: 0, target: [0, 0, 0] }, auto: false, returnAt: null, goal: null, _crew: crew, world: null });
+const mkScene = (s) => { s._measure(); return s; };   // the real Scene measures its canvas in the constructor and once a frame
+const scene = (crew = []) => mkScene(Object.assign(Object.create(Scene.prototype), { canvas: { clientWidth: 393, clientHeight: 688 }, t: 10, yaw: -0.5, pitch: 0.4, dist: 3.1, target: [0.05, 0.9, 0], camVel: { yaw: 0, pitch: 0, dist: 0, target: [0, 0, 0] }, auto: false, returnAt: null, goal: null, _crew: crew, world: null }));
 const there = (parts, to = 'C') => [{ to, there: parts }];
 const [PAD, PADN, PADEYE] = SITES.padRight, unit = vec3.norm(PADEYE);
 

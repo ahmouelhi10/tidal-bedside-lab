@@ -61,7 +61,7 @@ test('phones start no lower than 1.5 device pixels per CSS pixel', () => {
 test('a phone held upright looks along the bed, and close-ups are not pulled back like the overview', () => {
   const src = read('scene.js');
   // the overview turns toward the foot of the bed as the screen gets narrower, instead of only standing further back
-  const mk = (w, h) => Object.assign(Object.create(Scene.prototype), { canvas: { clientWidth: w, clientHeight: h } });
+  const mk = (w, h) => { const s = Object.assign(Object.create(Scene.prototype), { canvas: { clientWidth: w, clientHeight: h } }); s._measure(); return s; };   // the real one measures in its constructor and once a frame
   const wide = mk(1280, 800), tall = mk(393, 852), square = mk(700, 860);
   const cw = wide._overview(), ct = tall._overview(), cs = square._overview();
   assert.equal(wide.along, 0, 'a wide screen: the overview it always had');

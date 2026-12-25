@@ -42,10 +42,32 @@ test('rows: a trace never shares its place with a line of text, and a row with n
   const four = rowBands(262, 1, [1, 1, 1, 1].map(Boolean)).rows[0].h, three = rowBands(262, 1, [true, true, false, true]).rows[0].h; assert.ok(three > four * 1.25);
 });
 
-/** A canvas that remembers its drawing calls. */
+test('the canvas is measured when its box changes, not on every frame (a layout on a phone costs more than the drawing)', () => {
+  const seen = [];
+  globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; } observe(el) { seen.push(el); } };   // iOS Safari has had one since 13.4
+  try {
+    const { m, S, frames } = play();
+    frames(1); const first = S.box.n; assert.ok(first > 0, 'the first frame measures');
+    S.box.n = 0; frames(60); assert.equal(S.box.n, 0, 'a second of frames with the same box asks the page for nothing');
+    assert.equal(seen[0], S.cv, 'the canvas is watched instead');
+    m._ro.fn(); frames(1); assert.ok(S.box.n > 0, 'the box changed: measured again');
+    S.box.n = 0; globalThis.window = { devicePixelRatio: 3 }; frames(1); assert.ok(S.box.n > 0, 'moved to a sharper screen: measured again');
+    globalThis.window = { devicePixelRatio: 1 };
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test('without a ResizeObserver the canvas is measured every frame, as it always was', () => {
+  const { S, frames } = play();
+  frames(1); S.box.n = 0; frames(10); assert.ok(S.box.n >= 10, 'an old browser keeps the safe behaviour');
+});
+
+/** A canvas that remembers its drawing calls, and counts how often the page was asked for its size on screen. */
 function screen(w = 420, h = 262) {
   const calls = [], ctx = new Proxy({ measureText: (s) => ({ width: String(s).length * 6 }) }, { get: (o, k) => (k in o ? o[k] : (...a) => { calls.push([k, ...a]); }), set: (o, k, v) => { o[k] = v; calls.push(['set', k, v]); return true; } });
-  return { calls, cv: { clientWidth: w, clientHeight: h, width: 0, height: 0, getContext: () => ctx, animate() { calls.push(['flash']); } } };
+  const box = { n: 0 }, cv = { width: 0, height: 0, getContext: () => ctx, animate() { calls.push(['flash']); } };
+  Object.defineProperty(cv, 'clientWidth', { get() { box.n++; return w; } });
+  Object.defineProperty(cv, 'clientHeight', { get() { return h; } });
+  return { calls, box, cv };
 }
 const ALL = { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true };
 const play = (items = ALL, prep = null, touch = false) => {

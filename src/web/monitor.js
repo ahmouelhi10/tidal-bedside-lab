@@ -125,19 +125,33 @@ export class Monitor {
     // a canvas shadow under every trace, redrawn each frame, is what a phone struggles with: the glow is for mice and big screens
     this.glow = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
     this.strip = null;                                                          // { cv }: a second, small canvas that shows the ECG alone (the phone's vital signs strip, phone.js)
+    // Asking a canvas how wide it is on screen makes the browser lay the page out there and then. Done every frame, as
+    // this used to be, a phone pays for a whole layout 60 times a second for a size that changes almost never, so the
+    // box is watched instead and measured only when it really changes.
+    this._boxed = true; this._dprSeen = -1;
+    this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { this._boxed = true; }) : null;
+    this._ro?.observe(this.cv);
   }
   setSound(s) { this.sound = s; }
 
-  resize() {
+  /** Watch a second canvas too (the phone's vital-signs strip), so its size is measured only when it changes. */
+  watch(cv) { this._boxed = true; this._ro?.observe(cv); }
+
+  resize(measure = true) {
+    const dpr0 = Math.min(window.devicePixelRatio || 1, 2);
+    if (!measure && dpr0 === this._dprSeen) return;                             // same box, same screen: no need to measure again
+    this._dprSeen = dpr0;
     // not on screen (the case menu, a phone showing the strip): the 3D bedside screen still copies this canvas, so it keeps a readable size
     const c = this.cv, shown = c.clientWidth > 0, dpr = shown ? Math.min(window.devicePixelRatio || 1, 2) : 1, w = Math.max(200, Math.floor((shown ? c.clientWidth : 320) * dpr)), h = Math.max(120, Math.floor((shown ? c.clientHeight : 200) * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.trace.x = [0, 0, 0, 0]; this.trace.y = [null, null, null, null]; this.ctx.fillStyle = COL.bg; this.ctx.fillRect(0, 0, w, h); this._textKey = this._numKey = null; }
     this.dpr = dpr;
   }
 
-  /** The strip's canvas at its size on screen, or null while it is not shown. */
-  _stripSize() {
-    const S = this.strip, c = S?.cv; if (!c || !c.clientWidth) return null;
+  /** The strip's canvas at its size on screen, or null while it is not shown. measure false: the box has not changed since the last frame. */
+  _stripSize(measure = true) {
+    const S = this.strip, c = S?.cv; if (!c) return null;
+    if (!measure) return S.ctx ? S : null;
+    if (!c.clientWidth) { S.ctx = null; return null; }
     const d = Math.min(window.devicePixelRatio || 1, 2), w = Math.floor(c.clientWidth * d), h = Math.floor(c.clientHeight * d);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; S.ctx = c.getContext('2d'); S.x = 0; S.y = null; }
     S.d = d; return S;
@@ -161,7 +175,8 @@ export class Monitor {
 
   /** Advance waveform time by realDt (s) and draw. p: Patient. */
   update(realDt, p) {
-    this.resize(); const ctx = this.ctx, W = this.cv.width, H = this.cv.height, d = this.dpr, S = this._stripSize();
+    const measure = !this._ro || this._boxed; this._boxed = false;             // a canvas is measured when its box changed, not every frame (it costs the browser a layout)
+    this.resize(measure); const ctx = this.ctx, W = this.cv.width, H = this.cv.height, d = this.dpr, S = this._stripSize(measure);
     const m = p.monitor, f = p.flags, arrested = p.arrest.arrested, key = f.ecgLeads ? p.arrest.key : null;
     const numW = Math.floor(W * (H / d < 150 || W / d < 330 ? 0.36 : 0.32)), trW = W - numW - Math.round(2 * d), B = rowBands(H, d, [f.ecgLeads, f.spo2Probe, f.aline, f.capnography].map(Boolean));
     if (B.key !== this._rowsKey) { this._rowsKey = B.key; this.trace.x = [0, 0, 0, 0]; this.trace.y = [null, null, null, null]; this._textKey = null; ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, trW, H); }   // a sensor was attached or came off: new rows, a fresh sweep

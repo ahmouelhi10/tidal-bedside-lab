@@ -36,7 +36,7 @@ export class PhoneUI {
       el('span', { class: 'vs-trace' }, ecg, this._rhythm = el('span', { class: 'vs-rhythm', hidden: true })), ...this._vals.map(x => x.box),
       el('span', { class: 'vs-off' }, el('b', { text: t('mon_attach') }), this._offSub = el('span', { text: t('mon_attach_sub') })));
     d.top.append(d.strip);
-    if (u.monitor) u.monitor.strip = { cv: ecg };
+    if (u.monitor) { u.monitor.strip = { cv: ecg }; u.monitor.watch(ecg); }
     d.monFold = el('button', { type: 'button', class: 'x mon-fold', 'aria-label': t('ph_mon_fold'), title: t('ph_mon_fold'), onclick: () => this.bigMonitor(false) });   // a chevron drawn in CSS, not a character
     d.monWrap.append(d.monFold);
     // the cards: a small button each, and one sheet that shows the one asked for

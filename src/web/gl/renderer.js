@@ -419,6 +419,11 @@ export class Renderer {
     const gl = canvas.getContext('webgl2', { antialias: false, stencil: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available in this browser.');
     this.gl = gl; this.canvas = canvas;
+    // Asking the canvas how big it is on screen makes the browser lay the whole page out. Every frame, on a phone with a
+    // busy interface, that costs more than the drawing, so the box is watched and measured only when it really changes.
+    this.cssW = canvas.clientWidth || 0; this.cssH = canvas.clientHeight || 0; this._boxed = true;
+    this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { this._boxed = true; }) : null;
+    this._ro?.observe(canvas);
     this.prog = program(gl, VS, FS); this.progShadow = program(gl, VS_SHADOW, FS_SHADOW); this.progTex = program(gl, VS_TEX, FS_TEX);
     this.u = uniforms(gl, this.prog, ['uModel', 'uVP', 'uBreath', 'uCompress', 'uColor', 'uEmissive', 'uSpec', 'uAlpha', 'uPattern', 'uEye', 'uLightPos', 'uLightDir', 'uLightK', 'uLightVP', 'uShadow', 'uDirect', 'uAlbedo', 'uNormalMap', 'uTexMode', 'uAlphaCut', 'uInflate', 'uCompDir', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uPupil', 'uBloodA', 'uBloodB', 'uBloodDry', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uFlex', 'uFlex2', 'uFlex3']);
     this.us = uniforms(gl, this.progShadow, ['uModel', 'uVP', 'uBreath', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uFlex', 'uFlex2', 'uFlex3', 'uCompress', 'uInflate', 'uCompDir']);
@@ -564,7 +569,8 @@ export class Renderer {
   updateTexture(t, canvas2d) { if (this.mode === 'shadow') return; const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d); }
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, this.q.dpr), c = this.canvas;
-    const w = Math.max(2, Math.floor(c.clientWidth * dpr)), h = Math.max(2, Math.floor(c.clientHeight * dpr));
+    if (!this._ro || this._boxed) { this._boxed = false; this.cssW = c.clientWidth; this.cssH = c.clientHeight; }   // only when the box changed: see the constructor
+    const w = Math.max(2, Math.floor(this.cssW * dpr)), h = Math.max(2, Math.floor(this.cssH * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     this.w = w; this.h = h; this.aspect = w / h;
   }

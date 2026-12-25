@@ -130,14 +130,18 @@ export class Scene {
     this.faceAnim = new FaceAnim(); this.wakeAnim = new WakeAnim(); this.bedAnim = new BedAnim(); this._bedT = null; this.pupilAnim = new PupilAnim(); this.cprAnim = new CprAnim(); this.bodyAnim = new BodyAnim(); this.skinAnim = new SkinAnim();
     this.camVel = { yaw: 0, pitch: 0, dist: 0, target: [0, 0, 0] }; this.hh = 0;   // camera velocity (per s) and hand-held strength (camera-rig.js)
     this.reduceMotion = typeof matchMedia === 'function' && !!matchMedia('(prefers-reduced-motion: reduce)')?.matches;
+    this._measure();
     this.gest = new Gestures(); this.rescuerHands = true; this.rescuerAnim = new RescuerAnim(); this._crew = []; this._crewKey = ''; this._out = {}; this.drip = new DripAnim(); this.pins = []; this._bindInput(canvas);
   }
 
   /** The overview, turned for the shape of the screen. A bed lies across a wide screen, but a phone held upright is tall and
    *  narrow: there the camera swings round toward the foot of the bed and looks along it, so the patient fills the height
    *  instead of lying as a thin strip across the middle. `along` is how far it has swung (0 on a wide screen, 1 on a phone). */
+  /** The canvas size on screen. Asking the element for it makes the browser lay the whole page out, and the camera, the
+   *  framing, the insets and the pins all want it, so it is read once a frame and kept here. */
+  _measure() { const r = this.r, c = this.canvas; if (r?.cssW) { this.cw = r.cssW; this.ch = r.cssH; return; } this.cw = c?.clientWidth || 0; this.ch = c?.clientHeight || 0; }
   _alongBed() {
-    const w = this.canvas?.clientWidth, h = this.canvas?.clientHeight, asp = w > 0 && h > 0 ? w / h : 2;   // before the page is laid out: the wide overview, and draw() aims again once the size is known
+    const asp = this.cw > 0 && this.ch > 0 ? this.cw / this.ch : 2;   // before the page is laid out: the wide overview, and draw() aims again once the size is known
     return clamp((0.95 - asp) / 0.45, 0, 1);
   }
   _overview() {
@@ -184,7 +188,7 @@ export class Scene {
   /** A close framing during CPR: from where the rescuers leave the site in view (crew-view.js). Otherwise the framing as it is. */
   _clear(o, n = null) {
     if (!this._crew.length || !(o.dist < 2)) return o;
-    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight), zoom = asp < 1.25 ? 1 + 0.35 * (Math.min(2.1, 1.25 / asp) - 1) : 1;   // portrait: draw() stands a little further back
+    const asp = this.cw / Math.max(1, this.ch), zoom = asp < 1.25 ? 1 + 0.35 * (Math.min(2.1, 1.25 / asp) - 1) : 1;   // portrait: draw() stands a little further back
     return clearView(o, this._crew.flatMap(c => c.there), { n, zoom });
   }
   /** The rescuers arrived or changed places: if one of them now stands in the view being held, look from where the site is clear. */
@@ -258,7 +262,7 @@ export class Scene {
   frameStepSite(key, dist = 0.62) {
     const f = this.siteFrame(key); if (!f) return false;
     const eye = this.operatorEye(key, f.p), d = vec3.sub(eye, f.p), L = Math.hypot(...d);
-    const narrow = this.canvas.clientWidth < 600 ? 1.3 : 1;                    // phones: the free band is narrow, step back so the site keeps some context
+    const narrow = this.cw < 600 ? 1.3 : 1;                    // phones: the free band is narrow, step back so the site keeps some context
     this.frameSite(f.p, vec3.scale(d, 1 / L), Math.min(dist * narrow, L), null, f.n); return true;
   }
   /** Site key of an engine event, for the operator's viewpoint during its gesture. */
@@ -317,7 +321,7 @@ export class Scene {
       if (g.t0 > this.t + 0.05) { this.calmUntil = g.t0 + g.dur; this.returnAt = g.t0 + g.dur + 0.6; this.slowReturn = true; return; }   // queued behind one still going: the camera is already there, it just stays
       const port = vec3.add(g.f.p, vec3.scale(g.f.n, 0.02)), back = vec3.norm(vec3.add(g.f.n, vec3.scale(g.arm, -1.6)));   // the syringe lies back from the port along the forearm
       const aim = vec3.add(port, vec3.scale(back, 0.05)), eye = this.operatorEye('rightArmIV', aim), d = vec3.sub(eye, aim), L = Math.hypot(...d), P = g.phs;   // aim at the middle of the syringe: port and plunger both in view
-      const narrow = this.canvas.clientWidth < 600 ? 1.3 : 1, near = 0.5 * narrow, close = 0.34 * narrow;
+      const narrow = this.cw < 600 ? 1.3 : 1, near = 0.5 * narrow, close = 0.34 * narrow;
       this.frameSite(aim, vec3.scale(d, 1 / L), Math.min(near, L), 2.6, g.f.n);
       const T0 = Math.max(this.t, g.t0);                                         // a queued injection starts when the one before it ends
       if (!g.plan.pump && P.push[1] - P.push[0] > 1) this.dolly = { from: Math.min(near, L), to: Math.min(close, L), t0: T0 + P.push[0], t1: T0 + P.push[1] };
@@ -603,7 +607,7 @@ export class Scene {
     const m = this.r.vp, [x, y, z] = this.bent(p);
     const cw = m[3] * x + m[7] * y + m[11] * z + m[15]; if (cw < 0.05) return null;
     const nx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / cw, ny = (m[1] * x + m[5] * y + m[9] * z + m[13]) / cw;
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const w = this.cw, h = this.ch;
     return { x: (nx * 0.5 + 0.5) * w, y: (0.5 - ny * 0.5) * h, visible: Math.abs(nx) < 1.05 && Math.abs(ny) < 1.05 };
   }
 
@@ -737,7 +741,7 @@ export class Scene {
 
   /** Draw one frame. p: Patient (or the preview patient behind the menu). */
   draw(realDt, p) {
-    const r = this.r, B = this.body; if (!B) return; this.t += realDt;
+    const r = this.r, B = this.body; if (!B) return; this.t += realDt; this._measure();
     { const a = this.bedAnim.update(Math.max(realDt, this._bedT == null ? 0 : p.t - this._bedT), p); this._bedT = p.t;   // head of the bed (bed.js)
       this.bendU = a && this.world ? [this.world.femoral[0] + 0.04, BED_TOP, a, 0] : null; }
     // camera rig (camera-rig.js): presets are reached by a velocity-matched minimum-jerk move (setCamera), an action frames its site and then glides back to the overview (focus),
@@ -767,7 +771,7 @@ export class Scene {
     const hh = handheld(this.t, this.hh), tgt = this.target.map((v, i) => v + hh.target[i]);
     if (!this.dragging && this.releasedAt != null && this.t - this.releasedAt > 3) { const k = 1 - Math.exp(-realDt * 1.6); this.off.yaw *= 1 - k; this.off.pitch *= 1 - k; }
     const yawV = this.yaw + this.off.yaw + hh.yaw, pitchV = clamp(this.pitch + this.off.pitch + hh.pitch, 0.08, 1.52);
-    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    const asp = this.cw / Math.max(1, this.ch);
     // a narrow screen sees less across, so the camera stands back; looking along the bed (_overview) already fits it, so there it stands back less
     const pull = (asp < 1.25 ? (Math.min(2.1, 1.25 / asp) - 1) * (0.35 + 0.65 * smooth01(1.4, 2.7, this.dist)) : 0) * (1 - 0.55 * (this.view === 'default' ? this.along || 0 : 0)), D = (this.dist + lift) * (1 + hh.dist) * (1 + pull);   // portrait screens: pull back so the whole bay still fits; a close-up only a little, so the arm or face stays large
     const eye = [tgt[0] + D * Math.cos(pitchV) * Math.sin(yawV), tgt[1] + D * Math.sin(pitchV), tgt[2] + D * Math.cos(pitchV) * Math.cos(yawV)];
@@ -777,8 +781,8 @@ export class Scene {
     eye[0] = clamp(eye[0], ROOM.x0 + 0.15, ROOM.x1 - 0.15); eye[2] = clamp(eye[2], ROOM.z0 + 0.15, ROOM.z1 - 0.15); eye[1] = clamp(eye[1], 0.4, ROOM.h - 0.12);   // never leave the bay
     const cam = { eye, target: tgt, fov: 0.85 }; this._eye = eye; this._tgt = tgt;
     this.outOfShot = { vent: blocksView(eye, tgt, TALL.vent), mon: blocksView(eye, tgt, TALL.mon) };
-    { const W = Math.max(1, this.canvas.clientWidth), goal = clamp((this.inset.l - this.inset.r) / W, -0.5, 0.5); this.shift += (goal - this.shift) * (1 - Math.exp(-realDt * 5)); r.shiftX = this.shift;
-      const H = Math.max(1, this.canvas.clientHeight), goalY = clamp(((this.inset.b || 0) - (this.inset.t || 0)) / H, -0.7, 0.7); this.shiftY += (goalY - this.shiftY) * (1 - Math.exp(-realDt * 5)); r.shiftY = this.shiftY; }
+    { const W = Math.max(1, this.cw), goal = clamp((this.inset.l - this.inset.r) / W, -0.5, 0.5); this.shift += (goal - this.shift) * (1 - Math.exp(-realDt * 5)); r.shiftX = this.shift;
+      const H = Math.max(1, this.ch), goalY = clamp(((this.inset.b || 0) - (this.inset.t || 0)) / H, -0.7, 0.7); this.shiftY += (goalY - this.shiftY) * (1 - Math.exp(-realDt * 5)); r.shiftY = this.shiftY; }
 
     // ---------------- physiology -> appearance
     const sao2 = p.resp.sao2, arrested = p.arrest.arrested, perf = p.circ.mapArt;
