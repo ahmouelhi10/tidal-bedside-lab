@@ -39,7 +39,9 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .x { min-width: 34px; min-height: 34px; }
   .reflect textarea { font-size: 16px; }
   .co-all summary, .co-learn summary, .lab-note summary { padding: 8px 0; }     /* what folds away is opened with a finger */
+  .br-chip { min-height: 32px; }
 }
+@media (pointer: coarse) and (min-width: 861px) and (max-height: 800px) { .panel button { min-height: 32px; } }   /* a tablet on its side: the denser panel of a short screen (styles.css), still for a finger */
 /* ?fps: frame rate and picture quality step, top left above everything */
 .fpsbox { position: fixed; left: calc(4px + env(safe-area-inset-left)); top: calc(4px + env(safe-area-inset-top)); z-index: 99; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,.7); color: #7fffb0; font: 12px/1.3 ui-monospace, monospace; pointer-events: none; }
 /* touch screens: no frosted glass. Safari re-blurs every glass panel each time the 3D view below it moves, which costs most of a phone's frame. Surfaces get more opaque instead. */
@@ -65,7 +67,7 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
 /* holding an instrument on a phone: the panel steps aside so the patient can be seen, and the hint fits on one line under the top bar */
 .ho-chip { width: max-content; max-width: calc(100vw - 24px); }
 .ho-on .alarm > .alarm-t { visibility: hidden; }                 /* on a large screen the hint takes the banner's place; the red edge goes on pulsing */
-@media (max-width: 1040px), (max-height: 520px) { .ho-on .hud-left, .ho-on .hud-panel { opacity: 0; pointer-events: none; transition: opacity .15s; } }   /* and on a tablet, where it covers half of the patient */
+@media (max-width: 1100px), (max-height: 520px) { .ho-on .hud-left, .ho-on .hud-panel { opacity: 0; pointer-events: none; transition: opacity .15s; } }   /* and on a tablet, where it covers half of the patient */
 @media (max-width: 600px), (max-height: 520px) {
   .ho-on .say { opacity: 0; transition: opacity .15s; }
   .ho-chip { top: calc(var(--toph, 56px) + 2px); gap: 8px; padding: 4px 4px 4px 12px; font-size: 13px; }
@@ -163,7 +165,7 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
 @media (max-width: 900px), (max-height: 520px) {
   body:is(:has(.echo), :has(.bronch)) :is(.hud-left, .hud-right, .hud-dock, .hud-low) { display: none; }
 }
-@media (max-width: 1040px) { body:has(.bronch) :is(.hud-left, .hud-right, .hud-dock, .hud-low) { display: none; } }   /* a tablet on its side: the echo window leaves the panel beside it, the scope does not */
+@media (max-width: 1100px) { body:has(.bronch) :is(.hud-left, .hud-right, .hud-dock, .hud-low) { display: none; } }   /* a tablet on its side: the echo window leaves the panel beside it, the scope does not */
 
 /* ================================================================ a case on a phone (phone.js)
    The patient and the vital signs stay in view and one other thing is open at a time. From top to bottom: a row of controls, the
@@ -176,19 +178,21 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .hud-left { bottom: 124px; }
 }
 /* how wide the right-hand column is in a narrow window */
-@media (min-width: 601px) and (max-width: 1040px) { :root { --rightcol: 34vw; } }
+@media (min-width: 601px) and (max-width: 1100px) { :root { --rightcol: 34vw; } }
 @media (min-width: 601px) and (max-width: 860px) { :root { --rightcol: min(34vw, 240px); } }
+/* the nurse's question stands beside the right-hand column, not on the CPR advice or the coach in it */
+@media (min-width: 601px) and (max-width: 1200px) and (min-height: 521px) { .team-box { --col: min(360px, var(--rightcol, 34vw)); left: calc((100vw - var(--col) - 16px) / 2); width: min(440px, calc(100vw - var(--col) - 46px)); } }
 @media (min-width: 601px) and (max-width: 860px) and (min-height: 801px) { .scen { max-height: 46dvh; } }
-/* a tablet, a narrow window: what is said for a moment (the arrest, CPR quality, an injection, the patient's words) stands under the monitor, where phone.js moves it */
-@media (min-width: 601px) and (max-width: 1040px) and (min-height: 521px) {
-  .hud-right > .band > * { position: static; transform: none; flex: none; width: auto; max-width: none; box-shadow: none; }
-  .hud-right > .band > .alarm-t { justify-content: center; padding: 8px 12px; border-radius: var(--r); font-size: 12px; letter-spacing: .05em; line-height: 1.25; text-align: center; white-space: normal; }
-  .hud-right > .band > .cprbar { padding: 8px 10px; background: rgba(8, 11, 15, .92); } .hud-right > .band .cq-row { grid-template-columns: 66px minmax(0, 1fr) 52px; gap: 6px; }
-  .hud-right > .band > .inj { justify-content: center; flex-wrap: wrap; border-radius: var(--r); }
+/* what is said for a moment (the arrest, CPR quality, an injection, the patient's words), under the monitor: phone.js moves it there in a narrow window and beside the ward's wide panel */
+.hud-right > .band > * { position: static; transform: none; flex: none; width: auto; max-width: none; box-shadow: none; }
+.hud-right > .band > .alarm-t { justify-content: center; padding: 8px 12px; border-radius: var(--r); font-size: 12px; letter-spacing: .05em; line-height: 1.25; text-align: center; white-space: normal; }
+.hud-right > .band > .cprbar { padding: 8px 10px; background: rgba(8, 11, 15, .92); } .hud-right > .band .cq-row { grid-template-columns: 66px minmax(0, 1fr) 52px; gap: 6px; }
+.hud-right > .band > .inj { justify-content: center; flex-wrap: wrap; border-radius: var(--r); }
+@media (min-width: 601px) and (max-width: 1100px) and (min-height: 521px) {
   .hud-right { width: var(--rightcol); }
   .ho-chip { left: calc((100vw - var(--rightcol) - 14px) / 2); top: calc(var(--toph, 56px) + 4px); max-width: calc(100vw - var(--rightcol) - 38px); }
 }
-@media (min-width: 601px) and (max-width: 1040px) and (min-height: 521px) and (max-height: 800px) { .hud-right:has(.cprbar:not([hidden])) > .card { display: none; } }   /* a tablet on its side: during CPR its card has the coach's place; the dock still points at the next step */
+@media (min-width: 601px) and (max-width: 1100px) and (min-height: 521px) and (max-height: 800px) { .hud-right:has(.cprbar:not([hidden])) > .card { display: none; } }   /* a tablet on its side: during CPR its card has the coach's place; the dock still points at the next step */
 @media (max-width: 600px), (max-height: 520px) {
   :root { --dockh: calc(54px + env(safe-area-inset-bottom)); --edge-l: max(8px, env(safe-area-inset-left)); --edge-r: max(8px, env(safe-area-inset-right)); --free: calc(100% - var(--toph, 104px) - var(--dockh)); --sheet: max(250px, var(--free) * .58); }
 

@@ -13,7 +13,8 @@
 //    anything said for a moment (the arrest, CPR quality, the patient's words, a hint) lying across a panel or a card;
 //  - warns: a control under 32 px (touch screens); text under 10.5 px.
 // Sizes: se 375x553, i15 393x659, i16 393x688, max 430x739 (portrait), i15L 852x342, i16L 760x269, seL 667x325 (landscape);
-// tablets, mini 744x1040 and pad 820x1090 (portrait), padL 1024x670 (landscape); lap 1366x650, a 1366x768 laptop inside its browser.
+// tablets, mini 744x1040 and pad 820x1090 (portrait), padL 1024x670 and miniL 1133x670 (landscape); lap 1366x650, a 1366x768 laptop
+// inside its browser.
 // Each size and language runs in its own Chrome, a few at once, with the 3D picture coarse and slow (the layout is what is checked).
 // Screenshots of every screen go to dist/phone-check/ (look at them: a check cannot see taste).
 // Usage: npm run phone   (PHONE_ONLY=se,i15L limits the sizes; PHONE_JOBS=2 limits how many run at once; PHONE_SHARP=1 draws the
@@ -36,6 +37,7 @@ const VPS = [
   { id: 'mini', w: 744, h: 1040, big: true },      // iPad mini, portrait (the height under Safari's bars is an estimate)
   { id: 'pad', w: 820, h: 1090, big: true },       // iPad and iPad Air, portrait (same)
   { id: 'padL', w: 1024, h: 670, big: true },      // the narrowest iPad on its side (same)
+  { id: 'miniL', w: 1133, h: 670, big: true },     // iPad mini on its side: the narrowest window that gets the wide layout (same)
   { id: 'lap', w: 1366, h: 650, big: true, mouse: true },   // the smallest common laptop, with the browser's own bars taken off
 ].filter(v => !ONLY || ONLY.split(',').includes(v.id));
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
@@ -92,6 +94,8 @@ const RULE = `(() => {
     const seen = (e) => { for (let a = e; a; a = a.parentElement) if (+getComputedStyle(a).opacity < 0.1) return null; return box(e); }, solid = [['the panel', d.panelWrap], ['the briefing', d.card], ['the monitor', d.monWrap], ...[...d.right.querySelectorAll('.card')].map(c => ['the card ' + (c.querySelector('h3')?.textContent || ''), c])];
     for (const [n, e] of [['the arrest banner', d.alarmText], ['the CPR card', d.cprBar], ["the patient's words", d.say], ['the injection label', d.inj], ['the signs', document.getElementById('signsBanner')], ['the hint', document.querySelector('.ho-chip')]]) { const a = seen(e); if (!a || !a.width) continue;
       for (const [m, f] of solid) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
+    for (const [n, e] of [['the pointer', d.dockTip], ["the nurse's question", document.querySelector('.tm-card')]]) { const a = e && getComputedStyle(e).visibility !== 'hidden' && seen(e); if (!a || !a.width) continue;   // they may stand on the section they speak of
+      for (const [m, f] of [...solid.filter(([m]) => m === 'the monitor' || m.startsWith('the card')), ['the CPR card', d.cprBar]]) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
     return out;
   }
   const open = [['panel', d.panelWrap], ['briefing', d.card], ['card', u.phone.card ? d.right : null], ['log', d.logBox]].filter(([, e]) => box(e)).map(([k]) => k); if (open.length > 1) out.push('two sheets open: ' + open.join(' + '));
@@ -121,7 +125,7 @@ if (!process.env.PHONE_CHILD) {
       a.small.forEach(x => warnSmall.add(x.replace(/ \d+x\d+$/, ''))); a.tiny.forEach(x => warnTiny.add(x));
     }
   }
-  if (warnSmall.size) console.log(`warn: ${warnSmall.size} controls under 32 px, e.g. ${[...warnSmall].slice(0, 6).join(', ')}`);
+  if (warnSmall.size) console.log(`warn: ${warnSmall.size} controls under 32 px, e.g. ${[...warnSmall].slice(0, 20).join(', ')}`);
   if (warnTiny.size) console.log(`warn: text under 10.5 px: ${[...warnTiny].slice(0, 6).join(' | ')}`);
   console.log(`phone: ${fails ? 'FAIL, ' + fails + ' problem(s)' : 'OK'} in ${Math.round((Date.now() - t0) / 1000)} s`);
   process.exit(fails ? 1 : 0);
@@ -245,7 +249,9 @@ try {
     // the infectiology ward and the echo lab
     for (const [v, name] of [['infect', 'ward'], ['echo', 'echo']]) {
       await ev(`(() => { ${U}.menuView('${v}', 'list'); const b = document.querySelector('.menuBody .scard'); b && b.click(); })()`); await sleep(300);
-      await ev(`document.getElementById('btnStart')?.click()`); await sleep(1800); await closeModals(); await snap(name);
+      await ev(`document.getElementById('btnStart')?.click()`); await sleep(1800); await closeModals();
+      if (name === 'ward') await ev(`(async () => { for (let i = 0; i < 100 && document.querySelector('.say')?.hidden; i++) { ${wait(100)} } })()`);   // with the patient's first words
+      await snap(name);
       await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *, .echo *, .echo')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } })()`) && await snap(name + '-bottom');
       await ev(`${U}.openMenu()`);
     }

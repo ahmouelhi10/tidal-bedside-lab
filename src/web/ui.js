@@ -474,15 +474,20 @@ export class UI {
     if (this.phone?.on && this.panelOpen) { tip.style.visibility = 'hidden'; return; }   // phones: an open section fills the space the bubble would need; the pulsing control and the step card say it
     tip.style.visibility = '';
     if (this.phone?.on && !this.phone.side) { tip.style.transform = ''; return; }               // a phone upright: a line across the screen on top of the dock (phone.css), an arrow on the button itself
-    if (box && innerHeight > 520 && box.right - R.left + 12 + w <= R.width - 8) {            // a control in a section: beside the section, so it hides none of its fields
+    const col = this.dom.right?.getClientRects().length ? this.dom.right.getBoundingClientRect() : null, edge = (col ? col.left - R.left : R.width) - 8;   // the monitor and the cards beside the patient stay clear of it
+    if (box && innerHeight > 520 && box.right - R.left + 12 + w <= edge) {                   // a control in a section: beside the section, so it hides none of its fields
       const y = Math.max(8, Math.min(r.top + r.height / 2 - R.top - h / 2, R.height - h - 8));
       tip.style.transform = `translate(${Math.round(box.right - R.left + 12)}px, ${Math.round(y)}px)`; return;
+    }
+    if (box && innerHeight > 520 && box.bottom - R.top + 16 + h <= this.dom.dock.getBoundingClientRect().top - R.top) {   // a wide section leaves no room beside it: just under it
+      const left = box.left - R.left, x = Math.max(left, Math.min(r.left + r.width / 2 - R.left - w / 2, Math.min(box.right - R.left, edge) - w));
+      tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(box.bottom - R.top + 8)}px)`; return;
     }
     if (a.classList.contains('dockbtn') && getComputedStyle(this.dom.dock).flexDirection === 'column') {   // a side dock (phone on its side): beside the button
       const y = Math.max(8, Math.min(r.top + r.height / 2 - R.top - h / 2, R.height - h - 8));
       tip.style.transform = `translate(${Math.round(r.right - R.left + 10)}px, ${Math.round(y)}px)`; return;
     }
-    const x = Math.max(16, Math.min(r.left + r.width / 2 - R.left - w / 2, R.width - w - 16)), y = Math.max(8, r.top - R.top - h - 10);
+    const y = Math.max(8, r.top - R.top - h - 10), x = Math.max(16, Math.min(r.left + r.width / 2 - R.left - w / 2, (col && y < col.bottom - R.top ? edge : R.width - 16) - w));
     tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
   buildDock() {

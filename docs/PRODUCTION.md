@@ -35,7 +35,7 @@ Status on 30 November 2026: the code, tests, live check and four security audit 
 
 Use the live site on mobile data, not Wi-Fi, once in portrait and once in landscape.
 
-Before picking up the phone, run `npm run phone` on a computer: it checks every screen at seven iPhone sizes, three tablet sizes and a small laptop in EN and FR and leaves screenshots in `dist/phone-check/`. The real phone is still needed for what it cannot emulate (Safari's WebKit engine, the moving toolbar, the notch, touch drag, heat).
+Before picking up the phone, run `npm run phone` on a computer: it checks every screen at seven iPhone sizes, four tablet sizes and a small laptop in EN and FR and leaves screenshots in `dist/phone-check/`. The real phone is still needed for what it cannot emulate (Safari's WebKit engine, the moving toolbar, the notch, touch drag, heat).
 
 1. The start screen loads in under 10 s; the section list is readable without zooming, disclaimer strip included.
 2. Start a physiology case: the 3D patient appears (or the "3D disabled" notice on an old phone), and the monitor shows moving curves.

@@ -6,8 +6,8 @@
 //   - what the app says for a moment (CPR line, injection under way, the patient's words, notices) stacks in one band under the
 //     strip instead of floating over the patient.
 // Larger screens keep their layout: the elements go back to where ui.js built them, and the bar stays on one row whatever the
-// width, the language and the case put in it (fitBar). Where the window is narrow, what is said for a moment stands under the
-// monitor, in the right-hand column: over the patient there is no room for it that an open panel would not cover.
+// width, the language and the case put in it (fitBar). Where the window is narrow, and beside the ward's wide panel, what is said
+// for a moment stands under the monitor, in the right-hand column: over the patient there is no room for it (placeBand).
 // Display only: it reads the engine and never changes it. The layout itself is in phone.css, under the same media conditions.
 import { t, rhythmName } from './i18n.js';
 import { el } from './dom.js';
@@ -16,7 +16,7 @@ import { stripVitals, monitorConnected, seenRhythm } from './vitals-strip.js';
 export const PHONE = '(max-width: 600px), (max-height: 520px)';
 export const ON_ITS_SIDE = '(max-height: 520px) and (min-width: 601px)';
 /** A tablet or a narrow window: nothing fits between an open panel on the left and the column on the right. */
-export const NARROW = '(min-width: 601px) and (max-width: 1040px) and (min-height: 521px)';
+export const NARROW = '(min-width: 601px) and (max-width: 1100px) and (min-height: 521px)';
 /** Cards of the right-hand column that a phone opens as a sheet, each from its own small button. */
 const CARDS = ['coach', 'effects', 'teach'];
 
@@ -60,10 +60,14 @@ export class PhoneUI {
     const d = this.ui.dom, on = this.on; if (!d?.strip) return;
     if (on) { d.optActs.append(d.btnLog, d.btnBrief, d.btnNew, d.liveChip); d.top.append(d.monWrap); d.band.append(d.toast); }
     else { d.cardHead.after(d.monWrap); this.ui.root.append(d.toast); d.speed.classList.remove('open'); this.card = null; this.setTall(false); }
-    if (this._narrow.matches) { d.monWrap.after(d.band); d.band.prepend(d.alarmText); } else { d.alarm.append(d.alarmText); d.alarm.after(d.band); }
-    this._barKey = null; this._names(on); this.bigMonitor(false); this.sync();
+    this._under = null; this.placeBand(); this._barKey = null; this._names(on); this.bigMonitor(false); this.sync();
   }
 
+  /** What is said for a moment stands over the patient, or under the monitor where an open panel leaves no room for it there: in a narrow window, and beside the ward's wide panel. */
+  placeBand() {
+    const d = this.ui.dom, under = !this.on && (this._narrow.matches || d.left.classList.contains('ward-mode')); if (under === this._under) return;
+    this._under = under; if (under) { d.monWrap.after(d.band); d.band.prepend(d.alarmText); } else { d.alarm.append(d.alarmText); d.alarm.after(d.band); }
+  }
   /** The bar's short names: the clock without its word, Finish in one word. A phone always has them. */
   _names(short) { const d = this.ui.dom; d.top.classList.toggle('bar-short', short); put(d.btnFinish, t(short ? 'ph_finish' : 'finish')); d.btnFinish.title = t('finish'); }
 
@@ -83,7 +87,7 @@ export class PhoneUI {
   /** What is open, for the stylesheet: body[data-sheet] is '' | 'panel' | 'brief' | 'card'. */
   sync() {
     const u = this.ui, d = u.dom; if (!d?.strip) return;
-    this.fitBar();
+    this.placeBand(); this.fitBar();
     const play = !!u.sim.patient && !u.menuOpen, inMenu = play && [...d.optActs.children].some(b => !b.hidden), open = !this.on || !play ? '' : !d.panelWrap.hidden ? 'panel' : !d.card.hidden ? 'brief' : this.card ? 'card' : '';
     if (document.body.dataset.sheet !== open) { document.body.dataset.sheet = open; if (!open) this.setTall(false); }
     d.strip.hidden = d.cardTabs.hidden = !play; d.optActs.hidden = !inMenu;

@@ -85,6 +85,8 @@ test('in a narrow window what is said for a moment stands under the monitor, whe
   const u = mkUi(mk(), false), d = u.dom, said = [d.cprBar, d.say], home = () => { assert.deepEqual(order(d.band), said); assert.deepEqual(order(d.alarm), [d.alarmText]); assert.equal(d.root.children.indexOf(d.band), d.root.children.indexOf(d.alarm) + 1); };
   home(); page.phone('narrow'); assert.equal(d.right.children.indexOf(d.band), d.right.children.indexOf(d.monWrap) + 1, 'right under the monitor'); assert.deepEqual(order(d.band), [d.alarmText, ...said], 'the arrest first');
   assert.ok(!u.phone.on && d.top.children.includes(d.btnLog), 'it is still a large screen'); page.phone(true); assert.ok(d.root.children.includes(d.band) && d.alarm.children.includes(d.alarmText)); page.phone('narrow'); page.phone(false); home();
+  d.left.classList.add('ward-mode'); u.phone.sync(); assert.equal(d.right.children.indexOf(d.band), d.right.children.indexOf(d.monWrap) + 1, "beside the ward's wide panel too, on any large screen");
+  page.phone(true); assert.ok(d.root.children.includes(d.band), 'but not on a phone'); page.phone(false); assert.ok(d.right.children.includes(d.band)); d.left.classList.remove('ward-mode'); u.phone.sync(); home();
   const css = read('phone.css'); assert.ok(css.includes(`@media ${NARROW} {`), NARROW); assert.match(css, /\.hud-right > \.band > \* \{ position: static;/);
 });
 

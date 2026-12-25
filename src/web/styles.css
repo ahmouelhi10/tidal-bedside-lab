@@ -137,6 +137,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
   background: rgba(255, 255, 255, .94); color: #14202b; font-size: 14px; line-height: 1.35; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); pointer-events: none; }
 .say b { margin-right: 6px; color: #3d5a73; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .say span { font-style: italic; }
+@media (min-width: 1101px) and (max-width: 1300px) and (min-height: 521px) { .say { left: calc(50% - 16px); max-width: min(420px, calc(100vw - 744px)); } }   /* centred between the panel and the monitor, not on the window */
 .alarm-t::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25); animation: alarm 1s ease-in-out infinite; }
 .alarm-t { z-index: 1; }   /* above the pulsing edge */
 .alarm-t[data-mode=hypox] { background: #ffb21f; color: #261700; box-shadow: 0 8px 26px rgba(255, 178, 31, .4); }
@@ -406,14 +407,14 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .bronch { container: scope / inline-size; }
 @container scope (max-width: 890px) { .br-head { flex-wrap: wrap; } .br-vit { order: 3; width: 100%; } }
 /* a laptop: the scope stands at the right, over the monitor whose numbers it repeats, and ends above the dock: the panel and the dock stay in reach */
-@media (min-width: 1041px) and (min-height: 561px) {
+@media (min-width: 1101px) and (min-height: 561px) {
   .bronch { max-height: calc(100dvh - 186px); } .br-map { height: clamp(64px, 100dvh - 582px, 160px); } .br-view { width: min(400px, 100%, 100dvh - 356px); }
   @container scope (max-width: 890px) { .br-map { height: clamp(64px, 100dvh - 624px, 160px); } .br-view { width: min(400px, 100%, 100dvh - 398px); } }   /* its head takes two lines */
 }
-@media (min-width: 1041px) and (max-width: 1799px) { .bronch { left: auto; right: 16px; transform: none; width: min(920px, 100vw - 438px); } body:has(.bronch) .hud-right { display: none; } }
-@media (min-width: 1041px) and (max-width: 1200px) { .bronch { width: calc(100vw - 376px); } }
+@media (min-width: 1101px) and (max-width: 1799px) { .bronch { left: auto; right: 16px; transform: none; width: min(920px, 100vw - 438px); } body:has(.bronch) .hud-right { display: none; } }
+@media (min-width: 1101px) and (max-width: 1200px) { .bronch { width: calc(100vw - 376px); } }
 body:has(.bronch) .dock-tip { visibility: hidden; }              /* it would stand half under the window, which says the step itself */
-@media (min-width: 1041px) and (max-height: 780px) { .br-foot { display: none; } .br-body { padding: 12px 16px; } }
+@media (min-width: 1101px) and (max-height: 780px) { .br-foot { display: none; } .br-body { padding: 12px 16px; } }
 @media (max-width: 600px) { .br-body { grid-template-columns: 1fr; } .br-pad { order: 2; } .br-side { order: 3; } }
 @media (min-width: 601px) and (max-width: 760px) and (min-height: 800px) { .br-body { grid-template-columns: 180px minmax(0, 1fr); } .br-center { grid-column: 1 / -1; grid-row: 1; } .br-view { width: clamp(240px, 100dvh - 680px, 400px); } .bronch:has(.br-guide:not([hidden])) .br-view { width: clamp(240px, 100dvh - 740px, 400px); } }   /* a tablet held upright: the image over its controls, all of it on one screen */
 .db-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: var(--s4); }   /* four actions do not fit a phone on one line */
