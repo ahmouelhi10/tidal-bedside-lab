@@ -52,3 +52,21 @@ export function nearest(m, p) {
   }
   return d;
 }
+
+/** Height of a mesh over a point of the bed (its top), or -Infinity beside it. keep(triangle corners): which triangles count. */
+export function top(m, keep = () => true, cell = 0.02) {
+  const cells = new Map(), P = m.pos, I = m.idx;
+  for (let t = 0; t < I.length; t += 3) {
+    if (!keep(I[t], I[t + 1], I[t + 2])) continue; const v = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], lo = (k) => Math.floor(Math.min(...v.map(i => P[i + k])) / cell), hi = (k) => Math.floor(Math.max(...v.map(i => P[i + k])) / cell);
+    for (let a = lo(0); a <= hi(0); a++) for (let b = lo(2); b <= hi(2); b++) { const k = a * 65536 + b, l = cells.get(k); if (l) l.push(t); else cells.set(k, [t]); }
+  }
+  return (x, z) => {
+    let y = -Infinity;
+    for (const t of cells.get(Math.floor(x / cell) * 65536 + Math.floor(z / cell)) || []) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, det = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]); if (Math.abs(det) < 1e-12) continue;
+      const u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / det, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / det, w = 1 - u - v;
+      if (u >= -1e-6 && v >= -1e-6 && w >= -1e-6) y = Math.max(y, u * P[a + 1] + v * P[b + 1] + w * P[c + 1]);
+    }
+    return y;
+  };
+}

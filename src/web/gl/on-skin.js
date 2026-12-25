@@ -93,8 +93,8 @@ export class Chart {
  *  trunk, used where a line leaves something stuck there. o: the options the body itself is drawn with. */
 export function skinMove({ p, n, w }, o) {
   const F = o.bFrame, cr = F.axes.slice(0, 3), an = F.axes.slice(3, 6), lf = F.axes.slice(6, 9), c = dot(p, cr), lat = dot(p, lf) - F.ref[2];
-  const [L, R, A] = o.breath || [0, 0, 0], [, sink, , belly] = o.cpr || [0, 0, 0, 0], tc = smooth(F.ref[0] - 0.035, F.ref[0] + 0.045, c), side = smooth(-0.04, 0.04, lat);
-  const g = 1 + (0.45 - 1) * smooth(F.ref[0], F.ref[1], c), chest = w[0] * tc * (R + (L - R) * side) * g, belliedOut = w[0] * (1 - tc) * A;
+  const [L, R, A] = o.breath || [0, 0, 0], [, sink, , belly] = o.cpr || [0, 0, 0, 0], tc = smooth(F.ref[0] - 0.035, F.ref[0] + 0.045, c), ribs = smooth(F.ref[0] - 0.1, F.ref[0] + 0.05, c), side = smooth(-0.04, 0.04, lat);
+  const g = 1 + (0.45 - 1) * smooth(F.ref[0], F.ref[1], c), chest = w[0] * ribs * (R + (L - R) * side) * g, belliedOut = w[0] * (1 - ribs) * A;
   const dc = sub(p, F.compPt), press = (o.compress || 0) * Math.max(w[1], w[0] * Math.exp(-dot(dc, dc) / (2 * 0.15 * 0.15)));
   let d = add([0, 0, 0], norm(add(n, cr, 0.3)), chest); d = add(d, norm(add(an, n, 0.35)), belliedOut);
   d = add(d, an, -sink + belly * w[0] * (1 - tc) * smooth(F.ref[0] - 0.3, F.ref[0] - 0.05, c));

@@ -67,10 +67,10 @@ export function survey({ pos, idx }, kind, { x0, x1, E, nx, nz, n, X, Z }) {
 /** Spread a height map to its neighbours (within r cells, falling off by half the distance): sampled from above, a steep flank
  *  would otherwise rise between two samples and cut through the cloth (and breathing moves a flank sideways). */
 function spread(h, { nx, nz, n }, r, c) {
-  const out = new Float32Array(n);
+  const out = new Float32Array(n), R = Math.floor(r);
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
     let m = h[i * nz + k];
-    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
       const ii = i + a, kk = k + b; if (ii < 0 || kk < 0 || ii >= nx || kk >= nz || a * a + b * b > r * r) continue;
       const v = h[ii * nz + kk] - 0.5 * c * Math.hypot(a, b); if (v > m) m = v;
     }
@@ -78,9 +78,18 @@ function spread(h, { nx, nz, n }, r, c) {
   }
   return out;
 }
+/** The highest the body reaches at a point or at the eight points around it. No skin can show between a cloth that keeps above this
+ *  and the points it was sampled at, however steep the flank: with the four nearest alone, a flank that runs askew comes through. */
+const around = (h, G) => spread(h, G, 1.5, 0);
 /** The arms stay on top of a cloth H: wherever an arm (its top: hi) lies higher than the body right there (near: the height map, spread
  *  by one step so a flank beside the arm does not show through), the cloth runs just under the skin of the arm. */
 function underArm(H, j, hi, near, gap) { if (hi[j] > near[j]) H[j] = Math.min(H[j], Math.max(near[j] + gap, hi[j] - gap)); }
+/** The cells of a mask and those within so many steps of them. */
+function grow(mask, { nx, nz }, steps) {
+  const a = Uint8Array.from(mask);
+  for (let p = 0; p < steps; p++) { const q = Uint8Array.from(a); for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const j = i * nz + k; if (!q[j] && ((i > 0 && q[j - nz]) || (i < nx - 1 && q[j + nz]) || (k > 0 && q[j - 1]) || (k < nz - 1 && q[j + 1]))) a[j] = 1; } }
+  return a;
+}
 /** Cloth held up by base: it spans hollows and sags a little. */
 function tension(base, { nx, nz }, steps, sag) {
   const H = Float32Array.from(base);
@@ -160,7 +169,7 @@ export function buildGown(body, ls, scale = 1) {
   for (let it = 0; it < 2; it++) { const q = Float32Array.from(d); for (let i = 1; i < nx - 1; i++) for (let k = 1; k < nz - 1; k++) { let m = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) m += q[(i + a) * nz + k + b]; d[i * nz + k] = m / 9; } }
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const f = Math.min(0, X(i) - notch - nl) / nl, g = Z(k) / nw; d[i * nz + k] = Math.min(d[i * nz + k], (Math.hypot(f, g) - 1) * Math.min(nl, nw)); }
   // 3. the cloth: on the body, spanning its hollows; along its edges it settles
-  const near = spread(h, G, 1, c);
+  const near = around(h, G);
   const base = spread(h, G, Math.max(1, Math.round(L(D.wide) / c)), c).map(v => (v > L(0.004) ? v + L(D.clear) : L(0.003))), H = tension(base, G, D.steps, L(D.sag));
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
     const j = i * nz + k, x = X(i) * s, z = Z(k) * s, e = smooth(d[j] / L(0.06)); H[j] = base[j] + (H[j] - base[j]) * e;
@@ -200,60 +209,45 @@ export function buildDrape(body, ls, scale = 1, gown = null) {
   const G = gridOf(ls.abdomen[0] + L(D.topAboveNavel), ls.femoral[0] - L(D.belowGroin), E, c), { nx, nz, X, Z } = G;
   // 1. height of the body under each grid point (top surface), and of the gown on it; the arms are left out: they lie on top
   const kind = body.region ? Uint8Array.from(body.region, r => (r === 5 ? 2 : 1)) : new Uint8Array(body.pos.length / 3).fill(1), { h: skin, lo: aLo, hi: aHi } = survey(body, kind, G);
-  const beside = spread(skin, G, 1, c), worn = gown && spread(Float32Array.from({ length: nx * nz }, (_, j) => gown.at(X((j / nz) | 0), Z(j % nz))), G, 1, c), rest = Float32Array.from({ length: nz }, (_, k) => Math.max(skin[k], gown ? gown.at(X(0), Z(k)) : 0));     // what lies under the upper edge
-  if (gown) for (let j = 0; j < worn.length; j++) if (worn[j] > L(0.004)) skin[j] = Math.max(skin[j], worn[j] - L(D.clear - D.onGown));
+  const beside = around(skin, G), none = L(0.004), arm = Uint8Array.from(aLo, v => (v < Infinity ? 1 : 0)), byArm = grow(arm, G, 4), worn = gown && spread(Float32Array.from({ length: nx * nz }, (_, j) => gown.at(X((j / nz) | 0), Z(j % nz))), G, 1, c), rest = Float32Array.from({ length: nz }, (_, k) => Math.max(skin[k], gown ? gown.at(X(0), Z(k)) : 0));     // what lies under the upper edge
+  if (gown) for (let j = 0; j < worn.length; j++) if (worn[j] > none && (beside[j] > none || !byArm[j])) skin[j] = Math.max(skin[j], worn[j] - L(D.clear - D.onGown));   // beside an arm the gown hangs free, and the arm presses it down with the sheet (tuckIn)
   // 2. the cloth: on the body or the mattress, spanning hollows with a slight sag
-  const h = spread(skin, G, Math.max(1, Math.round(L(0.02) / c)), c), bare = spread(skin, G, 1, c);
-  const base = Float32Array.from(h, (v) => v > L(0.004) ? v + L(D.clear) : L(0.003)), H = tension(base, G, D.steps, L(D.sag));   // on the bare mattress it lies flat
+  const h = spread(skin, G, Math.max(1, Math.round(L(0.02) / c)), c);
+  const base = Float32Array.from(h, (v) => v > none ? v + L(D.clear) : L(0.003)), H = tension(base, G, D.steps, L(D.sag));   // on the bare mattress it lies flat
   // the edges carry no tension: the last hand's breadth of cloth settles onto the skin (no gap to see under at the top edge)
   const T = Math.max(2, Math.round(L(0.09) / c)), Tb = Math.max(2, Math.round(L(0.05) / c));
   for (let i = 0; i < nx; i++) {
     const e = i < T ? i / T : nx - 1 - i < Tb ? (nx - 1 - i) / Tb : 1; if (e >= 1) continue;
     const f = smooth(e); for (let k = 0; k < nz; k++) { const j = i * nz + k; H[j] = base[j] + (H[j] - base[j]) * f; }
   }
-  // 3. folds where the cloth spans free, a hem at the ends, the upper edge turned down over itself
+  // 3. the arms lie on top and press the cloth down (cap: how high it may come under each). Where nothing of the body is right beside
+  //    an arm the cloth passes under it; along an arm pressed into the flank it stays on the body, just under the skin of the arm.
+  //    Around them it finds its way down, closer to the body than elsewhere
+  const cap = new Float32Array(nx * nz).fill(Infinity), zone = grow(arm, G, Math.round(L(0.08) / c)), up = (i) => (i > 0 ? -nz : 0), dn = (i) => (i < nx - 1 ? nz : 0);   // the row beside; along the ends, the row itself
+  for (let j = 0; j < H.length; j++) {
+    if (!arm[j]) continue; const under = aLo[j] - L(0.003);
+    if (beside[j] < none || under > beside[j] + L(0.005)) cap[j] = Math.max(L(0.002), under); else if (aHi[j] > beside[j]) cap[j] = Math.max(beside[j], aHi[j] - L(0.01)) + L(0.005);
+  }
+  const low = Float32Array.from(base, (v, j) => (byArm[j] ? Math.min(v, beside[j] > none ? beside[j] + L(0.005) : L(0.002)) : v));
+  for (let it = 0; it < 60; it++) for (let i = 0; i < nx; i++) for (let k = 1; k < nz - 1; k++) { const j = i * nz + k; if (zone[j]) H[j] = Math.min(H[j], cap[j], Math.max(low[j], (H[j - 1] + H[j + 1] + H[j + up(i)] + H[j + dn(i)]) / 4 - L(D.sag))); }
+  // 4. folds where the cloth spans free, a hem at the ends, the upper edge turned down over itself
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
     const j = i * nz + k, free = Math.min(1, Math.max(0, (H[j] - base[j]) / L(0.03))), x = X(i) * s, z = Z(k) * s;
     H[j] += L(0.0045) * free * Math.sin(z * 2 * Math.PI / 0.075 + 1.3 * Math.sin(x * 9)) + L(0.0012) * Math.sin(x * 23 + z * 7) * Math.sin(z * 17 - x * 5);
     const end = Math.min(i, nx - 1 - i); if (end < 2) H[j] += L(0.004) * (2 - end) / 2;   // the hem is a double layer, slightly raised
     if (G.x0 - X(i) < L(D.turned) + L(0.004) * Math.sin(z * 11)) H[j] += L(0.0035);
+    if (H[j] > cap[j]) H[j] = cap[j];
   }
-  // the arms lie on top: under a hand or forearm resting on the bare mattress, or clear of the body, the cloth runs just below
-  // it; along an arm pressed into the flank it stays on the body but never rises over the arm.
-  // "Bare mattress" and "clear" are judged on the spread height map: right beside a big flank the cloth is not pulled down,
-  // or the cloth between that sample and the flank would cut through the hip and show it in a hole
-  const held = new Uint8Array(nx * nz), most = new Float32Array(nx * nz).fill(Infinity); let soft = new Uint8Array(nx * nz);
-  for (let j = 0; j < H.length; j++) {
-    if (aLo[j] === Infinity) continue;
-    if (h[j] < L(0.004)) H[j] = Math.min(H[j], Math.max(L(0.002), aLo[j] - L(0.003)));
-    else if (aLo[j] - L(0.003) > h[j] + L(D.clear)) H[j] = Math.min(H[j], aLo[j] - L(0.003));
-    else { const y = H[j]; underArm(H, j, aHi, beside, L(0.005)); if (H[j] < y) { most[j] = H[j]; soft[j] = 1; } continue; }
-    held[j] = 1;
-  }
-  // ...beside such an arm the cloth finds its way down over a few centimetres, without an edge where the arm begins
-  const up = (i) => (i > 0 ? -nz : 0), dn = (i) => (i < nx - 1 ? nz : 0);             // the row beside; along the ends, the row itself
-  for (let p = 0; p < 4; p++) { const q = Uint8Array.from(soft); for (let i = 0; i < nx; i++) for (let k = 1; k < nz - 1; k++) { const j = i * nz + k; if (q[j - 1] || q[j + 1] || q[j + up(i)] || q[j + dn(i)]) soft[j] = 1; } }
-  for (let it = 0; it < 12; it++) for (let i = 0; i < nx; i++) for (let k = 1; k < nz - 1; k++) { const j = i * nz + k; if (soft[j] && !held[j]) H[j] = Math.min(most[j], Math.max(bare[j] + L(0.005), 0.4 * H[j] + 0.15 * (H[j - 1] + H[j + 1] + H[j + up(i)] + H[j + dn(i)]))); }
-  // ...and the cloth around a resting hand is drawn down with it (no tent wall beside the hand): a slope limit, never below the body
-  const rise = L(0.007), near = Uint8Array.from(held);
-  for (let p = 0, R = Math.round(L(0.08) / c); p < R; p++) {                          // within 8 cm of the hand
-    const prev = Uint8Array.from(near);
-    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const j = i * nz + k; if (!prev[j] && ((i > 0 && prev[j - nz]) || (i < nx - 1 && prev[j + nz]) || (k > 0 && prev[j - 1]) || (k < nz - 1 && prev[j + 1]))) near[j] = 1; }
-  }
-  for (let it = 0; it < 30; it++) for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-    const j = i * nz + k; if (held[j] || !near[j]) continue;
-    let m = Infinity; if (i > 0) m = Math.min(m, H[j - nz]); if (i < nx - 1) m = Math.min(m, H[j + nz]); if (k > 0) m = Math.min(m, H[j - 1]); if (k < nz - 1) m = Math.min(m, H[j + 1]);
-    if (H[j] > m + rise) H[j] = Math.min(H[j], Math.max(base[j], m + rise));
-  }
-  // 4. vertices: the top over the mattress, then each side falling over the edge in K rows. One more row closes the upper edge:
-  //    its hem turns down onto what is under it, so nobody looks in under the sheet
+  // 5. vertices: the top over the mattress, then each side falling over the edge in K rows. One more row closes the upper edge:
+  //    its hem turns down and ends well inside what is under it, so that it still does when that sinks faster than the cloth as the
+  //    patient breathes out: nobody looks in under the sheet
   const K = 12, cols = nz + 2 * K, P = [], UV = [], R = [];
   const legs = ls.femoral[0] - L(0.05);
   for (let row = -1; row < nx; row++) {
     const i = Math.max(0, row), x = X(i), edge = (side) => H[i * nz + (side > 0 ? nz - 1 : 0)];
     for (let q = 0; q < cols; q++) {
       let y, z, xx = x;
-      if (q >= K && q < K + nz) { z = Z(q - K); y = H[i * nz + q - K]; if (row < 0) { y = Math.min(y, Math.max(0, rest[q - K] - L(0.002))); xx = x - L(0.003); } }
+      if (q >= K && q < K + nz) { z = Z(q - K); y = H[i * nz + q - K]; if (row < 0) { y = Math.min(y, Math.max(0, rest[q - K] - L(0.028))); xx = x - L(0.003); } }
       else {
         const side = q < K ? -1 : 1, kk = q < K ? K - q : q - (K + nz - 1), u = kk / K;             // 0 at the edge .. 1 at the bottom of the fall
         const round = Math.sin(Math.min(1, u * 2.2) * Math.PI / 2);                                    // over the edge: a rounded turn, then straight down
@@ -272,7 +266,22 @@ export function buildDrape(body, ls, scale = 1, gown = null) {
     const fi = (G.x0 - x) / (G.x0 - G.x1) * (nx - 1), fk = (z + E) / (2 * E) * (nz - 1); if (fi < 0 || fk < 0 || fi > nx - 1 || fk > nz - 1) return Infinity;
     const i = Math.min(nx - 2, Math.floor(fi)), k = Math.min(nz - 2, Math.floor(fk)), u = fi - i, v = fk - k; return (H[i * nz + k] * (1 - v) + H[i * nz + k + 1] * v) * (1 - u) + (H[(i + 1) * nz + k] * (1 - v) + H[(i + 1) * nz + k + 1] * v) * u;
   };
-  return { pos: Float32Array.from(P), nrm: N, uv: Float32Array.from(UV), idx: Uint32Array.from(I), w: new Float32Array(n * 2), region: Uint8Array.from(R), grid: { nx: nx + 1, nz, cols, K }, at };
+  const node = (x, z) => { const i = Math.round((G.x0 - x) / (G.x0 - G.x1) * (nx - 1)), k = Math.round((z + E) / (2 * E) * (nz - 1)); return i < 0 || k < 0 || i >= nx || k >= nz ? -1 : (i + 1) * cols + K + k; };   // the nearest point of its grid, as a vertex number
+  return { pos: Float32Array.from(P), nrm: N, uv: Float32Array.from(UV), idx: Uint32Array.from(I), w: new Float32Array(n * 2), region: Uint8Array.from(R), grid: { nx: nx + 1, nz, cols, K }, at, node, edge: G.x0 };
 }
-/** The end of the gown goes under the sheet: beside an arm, where the sheet dives below it, the gown would otherwise stand through it. */
-export function tuckIn(gown, sheet, scale = 1) { for (let v = 0; v < gown.pos.length; v += 3) { const y = sheet.at(gown.pos[v], gown.pos[v + 2]) - 0.002 / (scale || 1); if (gown.pos[v + 1] > y) gown.pos[v + 1] = Math.max(0, y); } return gown; }
+/** The end of the gown goes under the sheet: its points there move to the nearest points of the sheet's own grid, below them. On a
+ *  grid of its own it would cut through the sheet wherever that dives down a steep flank (beside an arm); lowered until it did not,
+ *  it would leave the skin bare along the edge of the sheet. They also breathe as the sheet does, by its weights and straight up
+ *  (skin: the direction a point moves in, apart from the normal that lights it): their own breath would push them out through it
+ *  on a steep flank. They lie close under it, up to 6 mm higher than on the skin: that moves outward there too, and would come
+ *  through them. */
+export function tuckIn(gown, sheet, scale = 1) {
+  const s = scale || 1, P = gown.pos, Q = sheet.pos; gown.skin = Float32Array.from(gown.nrm);
+  for (let v = 0; v < P.length / 3; v++) {
+    const p = v * 3, q = P[p] > sheet.edge + GOWN.cell / 2 / s ? -1 : sheet.node(P[p], P[p + 2]); if (q < 0) continue;
+    const x = Q[q * 3], z = Q[q * 3 + 2], y = gown.at(x, z) || P[p + 1];
+    gown.uv[v * 2] += (x - P[p]) * s; gown.uv[v * 2 + 1] += (z - P[p + 2]) * s;
+    P[p] = x; P[p + 1] = Math.min(y + 0.006 / s, Math.max(0, Q[q * 3 + 1] - 0.002 / s)); P[p + 2] = z; gown.skin.set([0, 1, 0], p); gown.w[v * 2] = sheet.w[q * 2];
+  }
+  return gown;
+}

@@ -10,31 +10,17 @@ import { buildGlbBody } from '../src/web/gl/patient-glb.js';
 import { buildDrape, buildGown, cut, DRAPE, tuckIn } from '../src/web/gl/drape.js';
 import { skinMove } from '../src/web/gl/on-skin.js';
 import { breathFrame } from '../src/web/breathing.js';
+import { top } from './helpers/mesh.js';
 
 const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'web', 'assets');
 const raw = fs.readFileSync(path.join(ASSETS, 'patient.glb')), asset = parseGlb(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), meta = JSON.parse(fs.readFileSync(path.join(ASSETS, 'patient.json'), 'utf8'));
 const F = (weightKg, heightCm = 163, age = 45) => ({ sex: 'F', age, heightCm, weightKg }), M = (weightKg, heightCm = 175, age = 45) => ({ sex: 'M', age, heightCm, weightKg });
 const name = (s) => `${s.sex} ${s.heightCm} cm ${s.weightKg} kg ${s.age} y`;
 const BODIES = [F(42, 150, 80), F(65), F(98, 165, 56), F(120, 160), M(50), M(78), M(110), M(135, 172, 41), M(160)];   // BMI 16 to 52; the case list goes up to the last but one
+const EXTREMES = [F(35, 150, 80), M(67, 210), M(250, 210)];                                                             // the lightest, the tallest, the heaviest the simulator accepts
+const BROADEST = [F(150, 160, 50), F(168, 161, 20), F(250, 197)];   // women of BMI 59 to 65: their thighs bulge out over their hands, so from straight above there is no hand to look for (bedclothes.test.js looks from the side)
 const build = (s) => { const B = buildGlbBody(asset, meta, s); return { ...B, body: B.meshes.body }; };
 
-/** Height of a mesh over a point of the bed (its top), or -Infinity beside it. keep(triangle corners): which triangles count. */
-function top(m, keep = () => true, cell = 0.02) {
-  const cells = new Map(), P = m.pos, I = m.idx;
-  for (let t = 0; t < I.length; t += 3) {
-    if (!keep(I[t], I[t + 1], I[t + 2])) continue; const v = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], lo = (k) => Math.floor(Math.min(...v.map(i => P[i + k])) / cell), hi = (k) => Math.floor(Math.max(...v.map(i => P[i + k])) / cell);
-    for (let a = lo(0); a <= hi(0); a++) for (let b = lo(2); b <= hi(2); b++) { const k = a * 65536 + b, l = cells.get(k); if (l) l.push(t); else cells.set(k, [t]); }
-  }
-  return (x, z) => {
-    let y = -Infinity;
-    for (const t of cells.get(Math.floor(x / cell) * 65536 + Math.floor(z / cell)) || []) {
-      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, det = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]); if (Math.abs(det) < 1e-12) continue;
-      const u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / det, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / det, w = 1 - u - v;
-      if (u >= -1e-6 && v >= -1e-6 && w >= -1e-6) y = Math.max(y, u * P[a + 1] + v * P[b + 1] + w * P[c + 1]);
-    }
-    return y;
-  };
-}
 const arm = (B) => (a, b, c) => B.region[a] === 5 && B.region[b] === 5 && B.region[c] === 5, notArm = (B) => (a, b, c) => B.region[a] !== 5 && B.region[b] !== 5 && B.region[c] !== 5;
 
 test('the body weighs what the patient weighs, at every size (volume times 1.01 kg/L)', () => {
@@ -81,7 +67,7 @@ const inhaled = (m, F, depth) => {
 };
 
 test('the gown covers the trunk, nothing shows through it even at the top of a sigh, and the arms come out of its sleeves', () => {
-  for (const s of BODIES) {
+  for (const s of [...BODIES, ...EXTREMES, ...BROADEST]) {
     const { body: B, landmarks: ls, scale } = build(s), g = buildGown(B, ls, scale), mm = 1 / (1000 * scale), F = { ...breathFrame(ls, [0, 1, 0]), compPt: ls.sternum };
     for (const a of [g.pos, g.nrm, g.uv, g.w, g.jw, g.tint]) assert.ok(a.every(Number.isFinite), name(s));
     for (const depth of [0, 0.02]) {
@@ -101,7 +87,7 @@ test('the gown covers the trunk, nothing shows through it even at the top of a s
 });
 
 test('the sheet: over the gown and the body, and the forearms and hands rest on it, whole', () => {
-  for (const s of BODIES) {
+  for (const s of [...BODIES, ...EXTREMES]) {
     const { body: B, landmarks: ls, scale } = build(s), g = buildGown(B, ls, scale), over = buildDrape(B, ls, scale, g), trunk = top(B, notArm(B)), limb = top(B, arm(B)), mm = 1 / (1000 * scale), edge = ls.abdomen[0] + DRAPE.topAboveNavel / scale;
     const gown = top(tuckIn(g, over, scale)), step = 0.006;
     for (const [what, m, under] of [['over the gown', over, (x, z) => Math.max(trunk(x, z), gown(x, z))], ['on the skin', buildDrape(B, ls, scale), trunk]]) {

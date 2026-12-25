@@ -56,7 +56,7 @@ export function breathPose(p, cycles) {
   const pat = clamp(p.airway?.patency ?? 1, 0, 1), para = ppv ? 0 : clamp((0.5 - pat) / 0.4, 0, 1);
   const effort = 1 + 0.6 * para;
   const chestMove = amp * effort * (cShare * (1 - para) - 0.55 * para) * wC;
-  const abdMove = amp * effort * aShare * wA;
+  const abdMove = Math.min(0.07, amp * effort * aShare) * wA;   // no belly rises more than 7 cm: a sigh, a high block and a closing airway multiply to far more
   // side by side: pneumothorax collapse, endobronchial tube
   const side = { L: 1, R: 1 };
   if (ch.side) side[ch.side] *= 1 - 0.85 * clamp(ch.air || 0, 0, 1) - 0.1 * tens;
@@ -85,13 +85,18 @@ export function breathFrame(ls, anterior) {
  * The cloth then rises at least as much as the belly under it and never lets the skin poke through. */
 export function drapeWeights(cloth, body, rad = 0.035) {
   const cell = rad, key = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell), grid = new Map();
-  const nb = body.pos.length / 3, sb = body.w.length / nb, nc = cloth.pos.length / 3, sc = cloth.w.length / nc;
-  for (let i = 0; i < nb; i++) { const w = body.w[i * sb]; if (w <= 0.01) continue; const k = key(body.pos[i * 3], body.pos[i * 3 + 2]); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+  const nb = body.pos.length / 3, sb = body.w.length / nb, nc = cloth.pos.length / 3, sc = cloth.w.length / nc, P = body.pos, B = body.w, I = body.idx || [];
+  const put = (x, z, w) => { if (w <= 0.01) return; const k = key(x, z); (grid.get(k) || grid.set(k, []).get(k)).push(x, z, w); };
+  for (let i = 0; i < nb; i++) put(P[i * 3], P[i * 3 + 2], B[i * sb]);
+  // ...and halfway along the edges: the points of a very heavy body lie so far apart that a sheet led by them alone rose in scallops,
+  // and the belly came through it at a sigh
+  for (let t = 0; t < I.length; t++) { const a = I[t], b = I[t % 3 === 2 ? t - 2 : t + 1]; if (a < b) put((P[a * 3] + P[b * 3]) / 2, (P[a * 3 + 2] + P[b * 3 + 2]) / 2, (B[a * sb] + B[b * sb]) / 2); }
   const w = Float32Array.from(cloth.w);
   for (let j = 0; j < nc; j++) {
     const x = cloth.pos[j * 3], z = cloth.pos[j * 3 + 2], gx = Math.floor(x / cell), gz = Math.floor(z / cell); let best = 0;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of grid.get((gx + a) + ',' + (gz + b)) || []) {
-      const d = Math.hypot(body.pos[i * 3] - x, body.pos[i * 3 + 2] - z); if (d < rad) best = Math.max(best, body.w[i * sb] * (1 - 0.3 * d / rad));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const s = grid.get((gx + a) + ',' + (gz + b)); if (!s) continue;
+      for (let i = 0; i < s.length; i += 3) { const d = Math.hypot(s[i] - x, s[i + 1] - z); if (d < rad) best = Math.max(best, s[i + 2] * (1 - 0.3 * Math.max(0, 2 * d / rad - 1))); }   // whole within half of it, a little less further out
     }
     w[j * sc] = best;
   }

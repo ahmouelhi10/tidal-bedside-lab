@@ -132,11 +132,12 @@ vec3 cprDisp(vec3 p, vec3 n, float wb, float wc, out float wcomp){
   d += an * (uCpr.w * wb * (1.0 - tc) * smoothstep(uBRef.x - 0.3, uBRef.x - 0.05, c));
   return d;
 }
-// breathing wall: left / right chest (pump handle: anterior and a little cranial, most at the lower sternum) and abdomen
+// breathing wall: left / right chest (pump handle: anterior and a little cranial, most at the lower sternum) and abdomen. The rib margin
+// slopes, so one gives way to the other over 15 cm; over 8 the points of a very heavy body lay too far apart for it, and skin came through the gown
 vec3 breathDisp(vec3 p, vec3 n, float w){
   if (w <= 0.0) return vec3(0.0);
   float c = dot(p, uBAxes[0]), lat = dot(p, uBAxes[2]) - uBRef.z;
-  float tc = smoothstep(uBRef.x - 0.035, uBRef.x + 0.045, c), side = smoothstep(-0.04, 0.04, lat);
+  float tc = smoothstep(uBRef.x - 0.1, uBRef.x + 0.05, c), side = smoothstep(-0.04, 0.04, lat);
   float g = mix(1.0, 0.45, smoothstep(uBRef.x, uBRef.y, c));
   if (uCloth > 0.5) return w * (tc * mix(uBreath.y, uBreath.x, side) + (1.0 - tc) * uBreath.z) * uBAxes[1];   // draped cloth: lifted straight up by the body under it
   vec3 dC = normalize(n + 0.3 * uBAxes[0]), dA = normalize(uBAxes[1] + 0.35 * n);   // mostly anterior: the draped sheet's normals are not consistently outward
