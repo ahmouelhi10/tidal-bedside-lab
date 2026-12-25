@@ -51,3 +51,44 @@ test('pneumonia: the chest exam finds crackles at the right base, and the stetho
   const n = scen('svt', 1); n.run(5); const b = n.dispatch({ type: 'exam.chest' });
   assert.ok(!b.findings.some(f => f.startsWith('crackles_')) && auscultation(n, b.findings).crackles === 0, 'no crackles without pneumonia');
 });
+
+// A patient feels pain, fever, nausea or a bleed that the monitor does not show, and a cuff reading can be minutes old:
+// what they say is read from the body (voice.js ailing()). These three tests hold that.
+const MUTE = {                                                           // patients who cannot speak, and why
+  tube_desat: 'intubated from the start', anaphylaxis: 'intubated from the start', tension_ptx: 'intubated from the start',
+  mh_crisis: 'intubated and paralysed', status_epilepticus: 'fitting until it is treated',
+  hypoglycaemia: 'GCS 8 until the glucose is given', hyponatraemia: 'GCS 8 until the sodium is corrected',
+};
+const GASPING = new Set(['copd_exacerbation', 'pulmonary_oedema', 'opioid_pea']);   // too short of oxygen for words of their own
+
+test('every patient who can speak says what is wrong with them while the case runs', () => {
+  for (const id of Object.keys(SCENARIOS)) {
+    const p = scen(id, 3), s = new Speaker(), said = [];
+    const until = Math.min(SCENARIOS[id].durationS ?? 600, 600);        // a spinal block, nausea or sepsis takes minutes to be felt
+    for (let i = 0; i < until * 10; i++) { p.run(0.1); const l = s.say(p, id, scores(p)); if (l) said.push(l.key); }
+    if (MUTE[id]) { assert.deepEqual(said, [], `${id}: ${MUTE[id]}`); continue; }
+    assert.ok(said.length, `${id}: says nothing at all`);
+    if (!GASPING.has(id)) assert.ok(said.includes(id), `${id}: never says what is wrong with them, only ${[...new Set(said)].join(', ')}`);
+    else assert.ok(said.every(k => k === 'breathless'), `${id}: ${[...new Set(said)].join(', ')}`);
+  }
+});
+
+test('a cuff reading minutes old does not silence a patient whose body is still ill', () => {
+  const p = scen('echo_tamponade', 1); p.run(5);
+  assert.ok(p.circ.sbp < 100 && p.monitor.sbp >= 100, `the body ${p.circ.sbp.toFixed(0)}, the last cuff ${p.monitor.sbp}`);
+  assert.equal(line(p, 'echo_tamponade')?.key, 'echo_tamponade');
+  const w = scen('inf_pyelo', 1); w.run(5);                              // sepsis: fever and aches, with vital signs the monitor calls fair
+  assert.equal(line(w, 'inf_pyelo')?.key, 'inf_pyelo');
+  assert.equal(line(w, 'inf_pyelo', 1)?.key, 'confused', 'and then the sepsis takes their words');
+});
+
+test('once the cause is treated they say they feel better', () => {
+  const p = scen('hemorrhage', 3), s = new Speaker(), said = [];
+  for (let i = 0; i < 3000; i++) { p.run(0.1); if (Math.round(p.t) === 30) { p.dispatch({ type: 'bleed.control', method: 'pressure' }); p.dispatch({ type: 'iv.access' }); p.dispatch({ type: 'blood.transfuse', kind: 'prbc' }); }
+    const l = s.say(p, 'hemorrhage', scores(p)); if (l) said.push(l.key); }
+  assert.equal(said[0], 'hemorrhage'); assert.ok(said.includes('better'), said.join(', '));
+  const g = scen('hypoglycaemia', 3), sg = new Speaker(), gs = [];       // unconscious, then awake and shaky, then well
+  for (let i = 0; i < 3000; i++) { g.run(0.1); if (Math.round(g.t) === 20) { g.dispatch({ type: 'iv.access' }); g.dispatch({ type: 'drug.bolus', drug: 'glucose', amount: 25 }); }
+    const l = sg.say(g, 'hypoglycaemia', scores(g)); if (l) gs.push(l.key); }
+  assert.deepEqual([gs[0], gs[1]], ['hypoglycaemia', 'better'], gs.join(', '));
+});

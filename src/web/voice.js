@@ -1,7 +1,8 @@
 // The patient's voice and what the stethoscope hears, read from the engine (pure, no DOM, display only).
 //  - patientLine(): what the patient says now, from their state: nothing when they cannot speak (cardiac arrest, unconscious,
 //    paralysed, a tube or a supraglottic device in the airway, a seizure, hardly breathing); confused words when drowsy;
-//    gasped words when short of oxygen or breathing very fast; otherwise the complaint of the case while it is still unwell,
+//    gasped words when short of oxygen or breathing very fast; otherwise the complaint of the case while it is still unwell
+//    (ailing(): read from the body, since a patient feels pain, fever or nausea that no monitor shows),
 //    and relief once the vital signs are back to normal. Lines are short, written for this simulator (EN/FR).
 //  - Speaker decides when: on a change of what they would say (at least GAP_S apart), else every REPEAT_S of simulated time.
 //  - auscultation(): each lung's breath sounds from the chest findings (absent / reduced), wheeze from bronchospasm, crackles
@@ -55,8 +56,9 @@ export const LINES = Object.freeze({
   status_epilepticus: [L('What... happened?', 'Qu\'est-ce... qui s\'est passé ?')],
 });
 
-/** Cases whose words are not about being unwell (a patient waiting for the anaesthetic): said whatever the vital signs. */
-const CALM = new Set(['obese_rsi', 'cico']);
+/** Cases whose words are not about being unwell, so they are said whatever the vital signs: a patient waiting for the
+ *  anaesthetic, and the few minutes before a collapse, where the patient feels it and the monitor shows nothing yet. */
+const CALM = new Set(['obese_rsi', 'cico', 'witnessed_vf']);
 
 /** What the patient would say now: { key, i, text: {en, fr} } or null when they cannot speak. n: how many lines said so far
  *  (picks among the variants in turn); sc: scores(p). */
@@ -73,9 +75,25 @@ export function patientLine(p, scenarioId, n = 0, sc = null) {
   if (gcs <= 12) return pick('confused');
   if (sat < 85 || rr >= 30) return pick('breathless');
   if (sc.rass != null && sc.rass >= 2) return pick('agitated');
-  const m = p.monitor || {}, ok = (sc.news2 != null ? sc.news2 <= 2 : sat >= 94 && rr <= 20) && (m.sbp == null || m.sbp >= 100) && (m.hr == null || (m.hr >= 50 && m.hr <= 110));
-  if (ok && !CALM.has(scenarioId)) return scenarioId && LINES[scenarioId] && n > 0 ? pick('better') : null;   // back to normal: relief, once something has been said
+  if (p.ward && !p.ward.vitals().alert && n > 0) return pick('confused');  // the ward's own course: once they have said what is wrong, the sepsis takes their words
+  const c = p.circ || {}, hr = c.hr ?? 72, sbp = c.sbp ?? 120;             // the body, not the monitor: a cuff reading minutes old says nothing about how they feel
+  const well = sat >= 94 && rr <= 20 && sbp >= 100 && hr >= 50 && hr <= 110 && !ailing(p);
+  if (well && !CALM.has(scenarioId)) return scenarioId && LINES[scenarioId] && n > 0 ? pick('better') : null;   // back to normal: relief, once something has been said
   return LINES[scenarioId] ? pick(scenarioId) : null;
+}
+
+/** Still unwell from what the case is about, where the vital signs do not show it: pain, fever, nausea, bleeding, a bad
+ *  electrolyte, the first signs of local anaesthetic toxicity, the minutes after a fit. Thresholds are design values. */
+function ailing(p) {
+  if (p.ward) return p.ward.s > 0.3;                                       // the infection is still running (fever, aches)
+  if (p.stElevation) return true;                                          // the chest pain of an infarct
+  if ((p.ponv?.nausea ?? 0) > 0.35) return true;
+  if ((p.vol?.rates?.bleed ?? 0) > 0 || (p.varix && !p.varix.controlled)) return true;
+  if ((p.crises?.laCns ?? 0) > 0.3) return true;                           // metallic taste and tingling lips, before the seizure
+  if (p.crises?.se?.ever && !p.crises.se.active) return true;              // just after a fit: "what happened?"
+  const l = p.lytes || {};
+  if ((l.k ?? 4) > 6 || (l.na ?? 140) < 130 || (l.na ?? 140) > 150 || (l.glucose ?? 5) < 4) return true;
+  return (p.circ?.sbp ?? 120) >= 180;                                      // the headache of a hypertensive emergency
 }
 
 /** When to speak: say() returns the line to say now, or null. Keeps its own state; reset at each case. */

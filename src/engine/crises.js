@@ -27,7 +27,7 @@ export class Crises {
     this.br = 0;                                     // bronchospasm actually present 0..1
     this.mhAt = null; this.mh = 0;                   // malignant hyperthermia: onset time, hypermetabolism 0..1
     this.lysis = 0;                                  // trauma hyperfibrinolysis 0..1
-    this.seizure = false; this.laCv = 0;             // LAST state
+    this.seizure = false; this.laCv = 0; this.laCns = 0;   // LAST state: cardiovascular and nervous-system toxicity, 1 = the threshold
     this.pace = { on: false, rate: 70, mA: 0 }; this.captured = false;
     this.se = { active: false, since: null, ever: false, bzExp: 0 };   // status epilepticus (generalised convulsive); bzExp: minutes seizing under a benzodiazepine
     this.qtDrug = 0;                                 // QTc prolongation (ms) from QT-prolonging drugs or a congenital long QT
@@ -81,7 +81,7 @@ export class Crises {
     const sink = 1 - 0.5 * hill(ce('lipid'), 20, 2);
     const cns = Math.max(ce('lidocaine') / LA_TOXIC.lidocaine.cns, ce('bupivacaine') / LA_TOXIC.bupivacaine.cns) * sink;
     const cv = Math.max(ce('lidocaine') / LA_TOXIC.lidocaine.cv, ce('bupivacaine') / LA_TOXIC.bupivacaine.cv) * sink;
-    this.laCv = cv;
+    this.laCv = cv; this.laCns = cns;
     // ---- status epilepticus: benzodiazepines first (less effective the longer it lasts), levetiracetam second line, anaesthetic doses
     //      of propofol for refractory seizures (REF glauser2016, silbergleit2012, esett2019; hazard sizes REF design, calibrated in
     //      tests/seizure.test.js). Without a long-acting drug a stopped seizure can come back.
