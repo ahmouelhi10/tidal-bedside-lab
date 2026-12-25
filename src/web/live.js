@@ -3,7 +3,7 @@
 // streams a state summary every second, and applies the instructor's changes as ordinary logged engine events.
 // LiveConsole (instructor's browser): joins with the code, shows the true physiology and the learner's actions, and sends
 // changes (vf, bleed, tension pneumothorax ...) and debrief markers.
-import { t, errText } from './i18n.js';
+import { t, errText, rhythmName } from './i18n.js';
 import { rhythmLabelKey } from '/engine/rhythm.js';
 import { el } from './dom.js';
 
@@ -141,7 +141,7 @@ export class LiveConsole {
     const T = s.truth || {}, S = s.shown || {};
     const tile = (label, v, shown, cls = '') => el('div', { class: 'lv-tile ' + cls }, el('i', { text: label }), el('b', { text: v }), el('span', { class: 'small muted', text: shown === undefined ? t('lv_truth_only') : shown == null ? t('lv_not_shown') : t('lv_shown', { v: shown }) }));
     this.d.vit.replaceChildren(
-      el('div', { class: 'lv-tile wide ' + (s.arrested ? 'bad' : '') }, el('i', { text: t('lv_rhythm') }), el('b', { text: s.rhythm + (s.arrested ? ' · ' + t('lv_arrest') : '') }), el('span', { class: 'small muted', text: `${t('lv_time')} ${mmss(s.t)}${s.speed === 0 ? ' · ' + t('paused') : s.speed > 1 ? ` · ${s.speed}×` : ''}${s.finished ? ' · ' + t('lv_finished') : ''}` })),
+      el('div', { class: 'lv-tile wide ' + (s.arrested ? 'bad' : '') }, el('i', { text: t('lv_rhythm') }), el('b', { text: rhythmName(s.rhythm) + (s.arrested ? ' · ' + t('lv_arrest') : '') }), el('span', { class: 'small muted', text: `${t('lv_time')} ${mmss(s.t)}${s.speed === 0 ? ' · ' + t('paused') : s.speed > 1 ? ` · ${s.speed}×` : ''}${s.finished ? ' · ' + t('lv_finished') : ''}` })),
       tile('HR', T.hr, S.hr, 'hr'), tile(t('ec_bp'), `${T.sbp}/${T.dbp}`, S.sbp == null ? null : `${S.sbp}/${S.dbp}`, 'co'), tile('SpO₂', T.spo2 + ' %', S.spo2 == null ? null : S.spo2 + ' %', 'sp'),
       tile('EtCO₂', T.etco2, S.etco2), tile(t('ec_rr'), T.rr, S.rr), tile('T°', T.temp?.toFixed?.(1) ?? T.temp, S.temp),
       tile('K⁺', T.k?.toFixed?.(1) ?? T.k, undefined), tile(t('lv_lost'), (T.lost ?? 0) + ' %', undefined));

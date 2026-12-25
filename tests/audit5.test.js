@@ -318,5 +318,5 @@ test('the trend graph is not drawn while it is hidden, and the monitor glow is o
   assert.match(ui, /drawTrend\(\) \{\s*\n\s*const c = this\.dom\.trend; if \(!c \|\| !c\.clientWidth\) return;/, 'a hidden trend canvas was still repainted every frame');
   const mon = fs.readFileSync(path.join(ROOT, 'src/web/monitor.js'), 'utf8');
   assert.match(mon, /this\.glow = !\(typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\)/);
-  assert.match(mon, /if \(row\.on && this\.glow\) \{ ctx\.shadowColor/);
+  assert.match(mon, /glow: rows\[i\]\.on && this\.glow \? /);                       // what is really drawn is tested in tests/monitor.test.js
 });

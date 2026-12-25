@@ -2,12 +2,13 @@
 import { Sim } from './sim.js';
 import { bodyProblem } from '/engine/anthropometrics.js';
 import { SCENARIOS } from '/engine/scenarios.js';
+import { rhythmNews } from '/engine/rhythm.js';
 const SCEN_KIND = Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [k, v.kind]));
 import { Monitor, MonitorSound } from './monitor.js';
 import { Scene } from './scene.js';
 import { PHONE_TIER } from './gl/renderer.js';
 import { UI } from './ui.js';
-import { initLang, t, errText } from './i18n.js';
+import { initLang, t, errText, rhythmName } from './i18n.js';
 import { Bronchoscope } from './bronchoscope.js';
 import { HandsOn } from './handson.js';
 import { EchoLab } from './echo.js';
@@ -60,10 +61,10 @@ sim.addEventListener('note', (e) => ui.log(ui.noteText(e.detail.text)));
 sim.addEventListener('engineEvent', (e) => {
   const x = e.detail;
   if (x.type === 'rhythm') {
-    ui.log(`${x.from} → ${x.to}`);
-    if (x.to === 'NSR' || x.to === 'SINUS') ui.toast(t('ev_rosc'));
-    else if (['VF', 'VT_PULSELESS', 'TORSADES', 'PEA', 'ASYSTOLE'].includes(x.to)) ui.toast(t('ev_arrest') + ': ' + x.to, true);
-  } else ui.log(x.type);
+    ui.log(`${rhythmName(x.from)} → ${rhythmName(x.to)}`);
+    const news = rhythmNews(x.from, x.to);
+    if (news === 'rosc') ui.toast(t('ev_rosc')); else if (news === 'arrest') ui.toast(t('ev_arrest') + ': ' + rhythmName(x.to), true);
+  } else ui.log(t('ev_' + x.type));
 });
 sim.addEventListener('action', (e) => { try { scene.gesture?.(e.detail.event, e.detail.result, { arrested: !!sim.patient?.arrest?.arrested, speed: sim.speed }); } catch (err) { console.warn('gesture skipped:', err && err.message); }
    const r = e.detail.result, no = r && r.ok === false, d = no && e.detail.event.type === 'defib.shock' ? t('ev_shock_try') : ui.describe(e.detail.event);   // a refused shock was not delivered

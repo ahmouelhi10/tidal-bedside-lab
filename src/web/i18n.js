@@ -99,7 +99,7 @@ const FR = {
   pr_needle: 'Exsufflation à l\'aiguille (pneumothorax sous tension)', pr_pericardio: 'Péricardiocentèse (tamponnade)', pr_pci: 'Angioplastie primaire / reperfusion', pr_lysis: 'Thrombolyse (EP / infarctus)', pr_hyperk: "Traiter l'hyperkaliémie (calcium, insuline-glucose)",
   od_monitor: 'Surveillance', od_ecg: 'Électrodes ECG', od_spo2: 'Capteur SpO2', od_nibp: 'Brassard PNI (mesure maintenant)', od_aline: 'Cathéter artériel', od_capno: 'Capnographie', od_temp: 'Sonde de température', od_iv: 'Voie veineuse',
   od_orders: 'Prescriptions', od_ecg12: 'ECG 12 dérivations', od_trop: 'Troponine', od_aspirin: 'Aspirine 324 mg', od_cath: 'Activer la salle de cathétérisme', od_ttm: 'Contrôle de la température', od_env: 'Environnement', od_ambient: 'Température de la salle (°C)', od_cover: 'Couverture chauffante', od_warmer: 'Air pulsé chaud 38 °C', od_cool: 'Refroidissement passif', od_set: 'Régler',
-  mon_hr: 'FC', mon_spo2: 'SpO2', mon_nibp: 'PNI', mon_abp: 'PAS', mon_etco2: 'EtCO2', mon_rr: 'FR', mon_temp: 'Temp', mon_off: 'Non branché', mon_rhythm: 'Rythme', mon_ii: 'II', mon_pleth: 'PLETH', mon_co2: 'CO2',
+  mon_hr: 'FC', mon_spo2: 'SpO2', mon_nibp: 'PNI', mon_abp: 'PAi', mon_etco2: 'EtCO2', mon_rr: 'FR', mon_temp: 'Temp', mon_off: 'Non branché', mon_rhythm: 'Rythme', mon_ii: 'II', mon_pleth: 'PLETH', mon_co2: 'CO2',
   tr_title: 'Tendances (10 dernières min)', log: 'Journal des actions', teach_title: 'Physiologie réelle (invisible au lit du patient)', shortcuts: "Cliquez sur le patient ou le matériel : thorax = RCP, tête = voies aériennes, bras = voie veineuse, chariot = défibrillateur. La caméra suit l'action d'elle-même. Guidé = gestes étape par étape, de vos propres mains. Touches : C compression, Espace pause, 1-5 vitesse.",
   score_title: 'Débriefing', score_total: 'Score', score_server: 'Vérification serveur', verified: 'vérifié par rejeu', unverified: 'NON vérifié (journal, empreinte ou changements du formateur différents)', lv_needtoken: "Ce serveur n'accepte les changements que du formateur : saisissez le jeton formateur (API_TOKEN) dans le champ en haut de cette console, puis renvoyez.", db_played_out: 'Vous avez terminé à {at} : les {rest} restantes se sont déroulées sans vous et comptent dans le score.', offline: 'hors ligne - noté localement', learning: "Objectifs d'apprentissage",
   close: 'Fermer', objectives: 'Objectifs', time: 'Temps', timeleft: 'Durée du scénario',
@@ -636,6 +636,8 @@ export function t(key, vars) {
   if (typeof v === 'string' && vars) v = v.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : ''));
   return v;
 }
+/** A rhythm of the engine in the reader's words: the monitor, the log, the arrest alert and the instructor's screen never show its code. */
+export const rhythmName = (key) => (key ? (lang === 'fr' ? FR : EN)[`rh_${key}`] ?? String(key).replace(/_/g, ' ') : '');
 export const drugName = (k, fallback) => (lang === 'fr' ? DRUG_FR[k] : null) || fallback || k;
 // The 19 later cases in French (title, summary, objectives)
 Object.assign(SCEN_FR, {
@@ -942,6 +944,17 @@ Object.assign(FR, {
   cc_back: 'Toutes les listes', cc_note: 'Aide pédagogique, pas encore relue par un clinicien. En soins réels, suivez votre protocole local.', cc_used: 'Listes ouvertes : {x}.',
 });
 CRITERION_FR.txa = 'Acide tranexamique 1 g IV dans les 3 h (tôt de préférence)';
+// the rhythms (RHYTHMS in rhythm.js), as short as a monitor writes them
+Object.assign(EN, {
+  rh_NSR: 'Sinus rhythm', rh_SINUS_BRADY: 'Sinus bradycardia', rh_SINUS_TACH: 'Sinus tachycardia', rh_AF: 'Atrial fibrillation', rh_SVT: 'SVT', rh_FLUTTER: 'Atrial flutter', rh_AV_BLOCK1: '1st degree AV block', rh_AV_BLOCK2W: 'AV block, Wenckebach',
+  ev_termination_futility: 'Asystole for more than 25 min: discuss stopping the resuscitation',
+  rh_AV_BLOCK2: 'AV block 2:1', rh_AV_BLOCK3: 'Complete AV block', rh_VT_PULSE: 'VT with a pulse', rh_VT_PULSELESS: 'Pulseless VT', rh_TORSADES: 'Torsades de pointes', rh_VF: 'VF', rh_PEA: 'PEA', rh_ASYSTOLE: 'Asystole',
+});
+Object.assign(FR, {
+  rh_NSR: 'Rythme sinusal', rh_SINUS_BRADY: 'Bradycardie sinusale', rh_SINUS_TACH: 'Tachycardie sinusale', rh_AF: 'Fibrillation atriale', rh_SVT: 'TSV', rh_FLUTTER: 'Flutter atrial', rh_AV_BLOCK1: 'BAV du 1er degré', rh_AV_BLOCK2W: 'BAV 2, Wenckebach',
+  ev_termination_futility: "Asystolie depuis plus de 25 min : discutez l'arrêt de la réanimation",
+  rh_AV_BLOCK2: 'BAV 2:1', rh_AV_BLOCK3: 'BAV complet', rh_VT_PULSE: 'TV avec pouls', rh_VT_PULSELESS: 'TV sans pouls', rh_TORSADES: 'Torsades de pointes', rh_VF: 'FV', rh_PEA: 'AESP', rh_ASYSTOLE: 'Asystolie',
+});
 // the phone screen (phone.js): short names under the dock's icons, the strip, the menu and the cards
 Object.assign(EN, {
   ds_guide: 'Guided', ds_drugs: 'Drugs', ds_fluids: 'Fluids', ds_airway: 'Airway', ds_circ: 'CPR', ds_proc: 'Procedures', ds_orders: 'Orders', ds_ward: 'Ward',

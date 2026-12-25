@@ -1,0 +1,97 @@
+// The patient monitor: the waves (pure functions) and how they are put on the screen (a canvas that only remembers what is drawn).
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+import { Monitor, pulseWave, co2Wave, rowBands, abpScale, co2Scale } from '../src/web/monitor.js';
+import { RHYTHMS, rhythmNews } from '../src/engine/rhythm.js';
+import { rhythmName, setLang, t } from '../src/web/i18n.js';
+import { mk } from './helpers/bots.js';
+
+globalThis.document ??= { documentElement: {}, querySelectorAll: () => [] };                       // setLang marks the page's language
+const every = (rr, n = 40) => Array.from({ length: n }, (_, k) => ({ t: k * rr, a: 1 }));
+
+test('the pulse wave runs from diastolic to systolic without a step, at any heart rate', () => {
+  for (const hr of [35, 60, 72, 100, 150, 190]) {
+    const rr = 60 / hr, pulses = every(rr), dt = 1 / 240; let lo = 9, hi = -9, jump = 0, prev = null, flat = 0;
+    for (let s = 6 * rr; s < 10 * rr; s += dt) { const v = pulseWave(pulses.filter(p => p.t > s - 3), s, rr); lo = Math.min(lo, v); hi = Math.max(hi, v); if (prev !== null) { jump = Math.max(jump, prev - v); if (Math.abs(v - prev) < 1e-6) flat++; } prev = v; }
+    assert.ok(Math.abs(lo) < 0.03 && Math.abs(hi - 1) < 0.03, `HR ${hr}: from ${lo.toFixed(2)} to ${hi.toFixed(2)} of the pulse pressure`);
+    assert.ok(jump < 0.05, `HR ${hr}: the pressure falls by ${jump.toFixed(3)} from one sample to the next`);   // it used to drop to the bottom at each R wave
+    assert.equal(flat, 0, `HR ${hr}: no flat stretch between two beats`);
+  }
+});
+
+test('an extrasystole gives a weak pulse, and a long pause lets the pressure run off further', () => {
+  const rr = 0.8, peak = (a) => { const P = every(rr, 9).map((p, k) => ({ ...p, a: k === 6 ? a : 1 })); let hi = -9; for (let s = 6 * rr; s < 7 * rr; s += 0.01) hi = Math.max(hi, pulseWave(P, s, rr)); return hi; };
+  assert.ok(peak(0.3) < 0.5 && peak(1) > 0.95);
+  const pause = [{ t: 0, a: 1 }, { t: 0.8, a: 1 }, { t: 1.6, a: 1 }]; assert.ok(pulseWave(pause, 3.4, rr) < pulseWave(pause, 2.35, rr), 'the diastolic run-off goes on through the pause');
+});
+
+test('capnogram: nothing while breathing in, a plateau that ends at the end-tidal value, a slow upstroke in bronchospasm', () => {
+  for (const o of [0, 0.5, 1]) { assert.equal(co2Wave(0.2, o), 0); assert.ok(Math.abs(co2Wave(0.9999, o) - 1) < 0.01); let up = 0; for (let ph = 0.39; ph < 1; ph += 0.01) { const v = co2Wave(ph, o); assert.ok(v >= up - 1e-9 && v <= 1.001, `never falls during expiration (${o}, ${ph})`); up = v; } }
+  assert.ok(co2Wave(0.44, 1) < 0.6 * co2Wave(0.44, 0), 'the shark fin rises late');
+});
+
+test('the scale opens before a high pressure or a high CO2 leaves the screen', () => {
+  for (let s = 60; s <= 235; s += 5) assert.ok(s < abpScale(s), `systolic ${s} fits`); for (let c = 5; c <= 115; c += 5) assert.ok(c < co2Scale(c), `EtCO2 ${c} fits`);
+});
+
+test('rows: a trace never shares its place with a line of text, and a row with no sensor gives its height away', () => {
+  for (const [H, d] of [[262, 1], [524, 2], [190, 2], [140, 1], [120, 1]]) for (let mask = 0; mask < 16; mask++) {
+    const on = [0, 1, 2, 3].map(i => !!(mask & (1 << i))), B = rowBands(H, d, on); let y = 0;
+    B.rows.forEach((r, i) => { assert.equal(r.y, y, 'the rows follow one another'); y = r.end + B.line; assert.ok(r.top >= r.y + B.lab); if (on[i] || !mask) assert.ok(r.h > 5 * d, `H ${H} d ${d} row ${i}: ${r.h} px for the trace`); else if (mask !== 15) assert.equal(r.h, 0, 'nothing attached: its line of text only'); });
+    assert.ok(Math.abs(y - H) <= 1, `the rows fill the height (${y} of ${H})`);
+  }
+  const four = rowBands(262, 1, [1, 1, 1, 1].map(Boolean)).rows[0].h, three = rowBands(262, 1, [true, true, false, true]).rows[0].h; assert.ok(three > four * 1.25);
+});
+
+/** A canvas that remembers its drawing calls. */
+function screen(w = 420, h = 262) {
+  const calls = [], ctx = new Proxy({ measureText: (s) => ({ width: String(s).length * 6 }) }, { get: (o, k) => (k in o ? o[k] : (...a) => { calls.push([k, ...a]); }), set: (o, k, v) => { o[k] = v; calls.push(['set', k, v]); return true; } });
+  return { calls, cv: { clientWidth: w, clientHeight: h, width: 0, height: 0, getContext: () => ctx, animate() { calls.push(['flash']); } } };
+}
+const ALL = { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true };
+const play = (items = ALL, prep = null, touch = false) => {
+  const p = mk(); if (items) p.dispatch({ type: 'monitor.attach', items }); prep?.(p); p.run(5);
+  globalThis.window = { devicePixelRatio: 1 }; globalThis.matchMedia = () => ({ matches: touch });
+  const S = screen(), m = new Monitor(S.cv); return { p, m, S, frames: (n) => { S.calls.length = 0; for (let i = 0; i < n; i++) m.update(1 / 60, p); return S.calls.slice(); } };
+};
+
+test('nothing is painted over a trace, and the text and the numbers are drawn again only when they change', () => {
+  const { p, frames } = play(); frames(30);
+  const quiet = frames(120).filter(c => c[0] !== 'set'); assert.equal(quiet.filter(c => c[0] === 'fillText').length, 0, 'the same names and numbers were written again');
+  // what is wiped in a frame is the narrow strip ahead of each sweep, never the wide box that used to hide a third of every trace
+  const B = rowBands(262, 1, [true, true, false, true]).rows; for (const [, x, y, w, h] of quiet.filter(c => c[0] === 'fillRect')) if (h > 20) assert.ok(w < 30 && B.some(r => y >= r.top && y + h <= r.end + 1), `a box of ${w}×${h} px at ${x}, ${y}`);
+  p.monitor.hr = 131; assert.ok(frames(3).some(c => c[0] === 'fillText' && c[1] === '131'), 'a new value is written at once');
+});
+
+test('the faint line between two rows is wiped before it is drawn again, or it would whiten with every pass', () => {
+  const { p, frames } = play(), calls = frames(10); p.monitor.hr = 140; calls.push(...frames(5));
+  calls.forEach((c, i) => { if (c[0] !== 'set' || c[1] !== 'fillStyle' || c[2] !== 'rgba(255,255,255,0.07)') return; const line = calls[i + 1]; const before = calls.slice(0, i).reverse().find(k => k[0] === 'fillRect' && k[1] <= line[1] && k[2] <= line[2] && k[1] + k[3] >= line[1] + line[3] && k[2] + k[4] >= line[2] + line[4]); assert.ok(before, 'the line is drawn on a clean ground'); });
+});
+
+test('a touch screen draws no glow, a mouse screen does', () => {
+  const glow = (touch) => play(ALL, null, touch).frames(30).some(c => c[0] === 'set' && c[1] === 'shadowBlur' && c[2] > 0); assert.equal(glow(true), false); assert.equal(glow(false), true);
+});
+
+test('the pulse is the patient\'s, not the electrodes\': the oximeter alone draws its wave', () => {
+  const { m, frames } = play({ spo2Probe: true }); const ys = []; for (let i = 0; i < 240; i++) { frames(1); ys.push(m.trace.y[1]); }
+  assert.ok(Math.max(...ys) - Math.min(...ys) > 25, `the pleth moves by ${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} px`);
+});
+
+test('a shock flashes the screen once and leaves nothing on the traces', () => {
+  const { p, frames } = play(ALL, (q) => { q.dispatch({ type: 'instructor.inject', what: 'vf' }); q.dispatch({ type: 'defib.pads' }); q.dispatch({ type: 'defib.charge', energy: 200 }); q.run(15); });
+  frames(5); assert.ok(p.dispatch({ type: 'defib.shock' }).ok); const c = frames(60); assert.equal(c.filter(x => x[0] === 'flash').length, 1);
+  assert.equal(c.filter(x => x[0] === 'set' && x[1] === 'fillStyle' && /rgba\(255, ?255, ?255, ?0?\.[1-9]/.test(x[2])).length, 0, 'no white veil painted over the traces');
+});
+
+test('every rhythm has a name in both languages, and none is shown as a code', () => {
+  for (const l of ['en', 'fr']) { setLang(l); for (const k of Object.keys(RHYTHMS)) { const n = rhythmName(k); assert.ok(n && !/_/.test(n), `${l} ${k}: ${n}`); assert.notEqual(t('rh_' + k), 'rh_' + k, `${l} ${k} has its own name`); } }
+  setLang('fr'); assert.equal(rhythmName('AV_BLOCK3'), 'BAV complet'); setLang('en'); assert.equal(rhythmName('VT_PULSELESS'), 'Pulseless VT'); assert.equal(rhythmName('SOMETHING_NEW'), 'SOMETHING NEW');
+});
+
+test('a return of circulation is announced after an arrest, whatever the rhythm, and never for a converted arrhythmia', () => {
+  assert.equal(rhythmNews('VF', 'SINUS_TACH'), 'rosc'); assert.equal(rhythmNews('PEA', 'SINUS_TACH'), 'rosc'); assert.equal(rhythmNews('TORSADES', 'NSR'), 'rosc');
+  for (const from of ['SVT', 'AF', 'FLUTTER', 'AV_BLOCK3', 'VT_PULSE', 'SINUS_BRADY']) assert.equal(rhythmNews(from, 'NSR'), null, `${from} back to sinus rhythm is a conversion`);
+  for (const to of ['VF', 'VT_PULSELESS', 'TORSADES', 'PEA', 'ASYSTOLE']) assert.equal(rhythmNews('NSR', to), 'arrest');
+  const p = mk(); p.arrest.arrest('VF', p.t); p.arrest.rosc(p.t); const e = p.arrest.events.at(-1); assert.equal(rhythmNews(e.from, e.to), 'rosc', 'what the engine really does at a return of circulation');
+  const main = fs.readFileSync(new URL('../src/web/main.js', import.meta.url), 'utf8'); assert.match(main, /rhythmNews\(x\.from, x\.to\)/);
+  for (const l of ['en', 'fr']) { setLang(l); assert.notEqual(t('ev_termination_futility'), 'ev_termination_futility'); } setLang('en');
+});

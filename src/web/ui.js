@@ -1,5 +1,5 @@
 // DOM user interface: scenario/patient setup, intervention panels, event log, trends, teaching overlay, debrief. No framework.
-import { t, getLang, setLang, drugName, scenarioText, CRITERION_FR, errText, detailText } from './i18n.js';
+import { t, getLang, setLang, drugName, rhythmName, scenarioText, CRITERION_FR, errText, detailText } from './i18n.js';
 import { SPEEDS } from './sim.js';
 import { DRUGS, CALCIUM } from '/engine/drugs.js';
 import { FORCED_AIR_W } from '/engine/thermal.js';
@@ -1460,7 +1460,7 @@ export class UI {
     let text, cls = 'eff';
     if (r.unmonitored) { text = t('eff_unmon'); cls += ' warn'; }
     else if (!r.changes.length) { text = t('eff_none'); cls += ' none'; }
-    else text = r.changes.map(c => (c.k === 'apnoea' ? t('eff_apnoea', { from: c.from }) : c.k === 'rhythm' ? `${t('eff_rhythm')} ${c.from} → ${c.to}` : `${name(c.k)} ${c.from} → ${c.to} ${c.dir > 0 ? '↑' : '↓'}`) + (c.before ? ` (${t('eff_before')})` : '')).join(' · ');
+    else text = r.changes.map(c => (c.k === 'apnoea' ? t('eff_apnoea', { from: c.from }) : c.k === 'rhythm' ? `${t('eff_rhythm')} ${rhythmName(c.from)} → ${rhythmName(c.to)}` : `${name(c.k)} ${c.from} → ${c.to} ${c.dir > 0 ? '↑' : '↓'}`) + (c.before ? ` (${t('eff_before')})` : '')).join(' · ');
     if (r.arrest) { text = `${t('eff_arrest')} ${text}`; cls += ' warn'; }   // an arrest in the window: the changes follow it, not necessarily this action
     if (r.others) text += ` · ${t('eff_others', { n: r.others })}`;
     const li = el('li', { class: cls }, el('span', { class: 'eff-t', text: when }), el('b', { text: r.label }), el('span', { class: 'eff-c', text }));

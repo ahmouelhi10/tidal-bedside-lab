@@ -19,6 +19,9 @@ export const RHYTHMS = {
 };
 export const isPerfusing = k => RHYTHMS[k].perfusing;
 export const isShockable = k => RHYTHMS[k].shockable;
+/** What a change of rhythm means at the bedside: 'arrest' (no pulse with the new one), 'rosc' (a pulse again after an arrest), or null:
+ *  one rhythm with a pulse for another, such as a converted tachycardia, is not a return of circulation. */
+export const rhythmNews = (from, to) => (!RHYTHMS[to]?.perfusing ? 'arrest' : RHYTHMS[from]?.perfusing ? null : 'rosc');
 /** The sinus rhythm named by its rate, as a monitor reads it (< 60 bradycardia, > 100 tachycardia; REF erc2025). The engine's
  *  rhythm key stays as set (a sinus node driven to 200/min by a tension pneumothorax is still 'NSR' to the engine); only the label follows the rate. */
 export function rhythmLabelKey(key, hr) {
