@@ -39,7 +39,7 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .x { min-width: 34px; min-height: 34px; }
   .reflect textarea { font-size: 16px; }
   .co-all summary, .co-learn summary, .lab-note summary { padding: 8px 0; }     /* what folds away is opened with a finger */
-  .br-chip { min-height: 32px; }
+  .br-chip, .mo-go { min-height: 32px; }   /* the jump to a moment of the debrief timeline */
 }
 @media (pointer: coarse) and (min-width: 861px) and (max-height: 800px) { .panel button { min-height: 32px; } }   /* a tablet on its side: the denser panel of a short screen (styles.css), still for a finger */
 /* ?fps: frame rate and picture quality step, top left above everything */
