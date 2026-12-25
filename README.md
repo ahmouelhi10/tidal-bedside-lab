@@ -26,10 +26,10 @@ A 3D emergency-room and anaesthesia patient simulator for residents and young do
 
 ```bash
 node src/server/server.js              # http://localhost:8080
-npm test                               # over 550 automated tests (~2-5 min)
+npm test                               # over 750 automated tests (~2-5 min)
 npm run verify                         # syntax check + tests
 npm run smoke                          # play every case in headless Chrome (Node >= 22, Chrome or Chromium installed)
-npm run phone                          # every screen at seven iPhone sizes, portrait and landscape, EN and FR
+npm run phone                          # every screen at seven iPhone sizes, three tablet sizes and a small laptop, EN and FR
 npm run live-e2e                       # the live instructor channel: two browser pages teaching one case
 npm run build                          # self-contained dist/ with BUILD.json
 npm run docs                           # regenerate docs/REFERENCES.md
@@ -59,7 +59,7 @@ The simulator is played like a clinical game: the 3D resuscitation bay fills the
 - **Alarms:** the screen edge pulses red on cardiac arrest and amber when SpO2 falls below 88 % with the probe on.
 - **Top bar:** clock, speed (pause to 30x), camera presets, briefing, *New case* (reopens the start screen, pauses the case), *Finish & score*, settings (sound, markers, teaching overlay, language).
 - **Keys:** `C` compression, `Space` pause, `1-5` speed (1x-30x), `Esc` close panel/menu. The camera is locked to cinematic presets (Reset, Head, Chest, Arm, Side, Top, Foot) and re-frames itself when you open a panel; drag only leans the view slightly, the wheel never zooms. Every gesture (IV, syringe bolus, needle decompression, chest drain, cricothyroidotomy, POCUS, auscultation, intubation) is played as a hand animation on the patient. The *Teaching overlay* shows the hidden physiology (PaO2, CO, SVR, lactate, effect-site concentrations).
-- **Phones and tablets:** panels become bottom sheets and the camera pulls back on portrait screens.
+- **Phones and tablets:** on a phone the panels become bottom sheets and an upright screen looks along the bed. A tablet keeps its panels at the side; its top bar fits itself to one row.
 
 ## Extending
 

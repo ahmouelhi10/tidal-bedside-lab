@@ -115,7 +115,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .alarm::after { content: ""; position: absolute; inset: 0; animation: alarm 1s ease-in-out infinite; }
 .alarm[data-mode=arrest]::after { box-shadow: inset 0 0 0 3px rgba(255, 60, 75, .9), inset 0 0 160px 20px rgba(255, 30, 45, .45); }
 .alarm[data-mode=hypox]::after { box-shadow: inset 0 0 0 3px rgba(255, 194, 61, .85), inset 0 0 120px 12px rgba(255, 180, 0, .3); animation-duration: 1.8s; }
-.alarm span { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px 8px 14px; border-radius: 999px; font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; background: #d3172b; color: #fff; box-shadow: 0 8px 26px rgba(211, 23, 43, .45); }
+.alarm-t { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px 8px 14px; border-radius: 999px; font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; background: #d3172b; color: #fff; box-shadow: 0 8px 26px rgba(211, 23, 43, .45); }
 /* CPR quality bar (cpr-bar.js): compact gauges under the arrest banner, target band green, marker for the live value */
 .cprbar { position: absolute; z-index: 3; top: 104px; left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px)); padding: 8px 12px 9px; border-radius: 12px;
   background: rgba(8, 11, 15, .78); border: 1px solid rgba(255, 255, 255, .12); color: #e8edf2; font-size: 11.5px; pointer-events: none; backdrop-filter: blur(6px); }
@@ -137,15 +137,17 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
   background: rgba(255, 255, 255, .94); color: #14202b; font-size: 14px; line-height: 1.35; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); pointer-events: none; }
 .say b { margin-right: 6px; color: #3d5a73; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .say span { font-style: italic; }
-.alarm span::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25); animation: alarm 1s ease-in-out infinite; }
-.alarm span { z-index: 1; }   /* above the pulsing edge */
-.alarm[data-mode=hypox] span { background: #ffb21f; color: #261700; box-shadow: 0 8px 26px rgba(255, 178, 31, .4); }
-.alarm[data-mode=hypox] span::before { background: #261700; box-shadow: 0 0 0 4px rgba(38, 23, 0, .2); }
+.alarm-t::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25); animation: alarm 1s ease-in-out infinite; }
+.alarm-t { z-index: 1; }   /* above the pulsing edge */
+.alarm-t[data-mode=hypox] { background: #ffb21f; color: #261700; box-shadow: 0 8px 26px rgba(255, 178, 31, .4); }
+.alarm-t[data-mode=hypox]::before { background: #261700; box-shadow: 0 0 0 4px rgba(38, 23, 0, .2); }
 @keyframes alarm { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 
 /* ---------------------------------------------------------------- top bar */
 .hud-top { position: absolute; top: 0; left: 0; right: 0; z-index: 6; display: flex; align-items: center; gap: var(--s2); padding: 10px 14px 28px; background: linear-gradient(180deg, rgba(5, 8, 11, .92) 0, rgba(5, 8, 11, .7) 55%, rgba(5, 8, 11, 0) 100%); pointer-events: none; }
 .hud-top > * { pointer-events: auto; }
+.hud-top > :not(.spacer) { flex: none; }                      /* the spacer takes the free room; when there is none, phone.js shortens the bar */
+.hud-top.bar-short :is(.clk-l, .clk-p) { display: none; }      /* the clock without its word; the pause button is lit */
 .clock { display: inline-flex; align-items: center; gap: 8px; font: 650 14px var(--mono); font-variant-numeric: tabular-nums; padding: 6px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; box-shadow: var(--shadow); }
 .clock::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
 .seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--surface); backdrop-filter: var(--blur); box-shadow: var(--shadow); }
@@ -159,8 +161,12 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .opts summary { list-style: none; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; font-size: 17px; border-radius: 50%; background: var(--surface); backdrop-filter: var(--blur); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .opts summary::-webkit-details-marker { display: none; }
 .opts summary:hover, .opts[open] summary { border-color: var(--accent); }
-.optsbox { position: absolute; right: 0; top: 44px; width: 250px; display: grid; gap: 12px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--solid); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); }
-.optsbox .chk { color: var(--text); }
+.optsbox { position: absolute; right: 0; top: 44px; width: 270px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--solid); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); }
+.optsbox .chk { color: var(--text); white-space: normal; }
+/* the case buttons the bar has no room for (phone.js): all of them on a phone, some in a narrow window */
+.opt-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.opt-acts > button { min-height: 42px; padding: 4px 6px; justify-content: center; line-height: 1.15; background: rgba(255, 255, 255, .06); border-color: var(--line-2); }
+.opt-acts > .live-chip { grid-column: 1 / -1; }
 .chk { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); cursor: pointer; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- left: briefing + action panel */
@@ -245,13 +251,17 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .foot { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; padding: 4px 12px 7px; font-size: 11px; color: var(--muted); text-align: center; pointer-events: none; background: linear-gradient(0deg, rgba(5, 8, 11, .9), rgba(5, 8, 11, 0)); }
 
 /* ---------------------------------------------------------------- case menu over the live 3D preview */
-.menu { position: absolute; inset: 0; z-index: 9; display: grid; grid-template-columns: minmax(320px, 460px) minmax(0, 1fr) minmax(300px, 380px); grid-template-rows: minmax(0, 1fr); gap: var(--s5); padding: 58px 26px 40px; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, rgba(5, 8, 11, 0) 22%, rgba(5, 8, 11, .78) 85%); }
+.menu { position: absolute; inset: 0; z-index: 9; display: grid; grid-template-columns: minmax(320px, 460px) minmax(0, 1fr) minmax(300px, 400px); grid-template-rows: minmax(0, 1fr); gap: var(--s5); padding: 58px 26px 40px; pointer-events: none; background: linear-gradient(90deg, rgba(5, 8, 11, .84) 0, rgba(5, 8, 11, .8) 400px, rgba(5, 8, 11, 0) 640px), radial-gradient(ellipse at 50% 55%, rgba(5, 8, 11, 0) 22%, rgba(5, 8, 11, .78) 85%); }   /* the texts of the left column are read on a dark ground */
 .menuL, .menuR { pointer-events: auto; min-height: 0; display: flex; flex-direction: column; }
 .menuL { grid-column: 1; grid-row: 1; } .menuR { grid-column: 3; grid-row: 1; }
+@media (min-width: 601px) and (min-height: 521px) {
+  .menuL, .menuR { overflow-y: auto; margin: 0 -4px; padding: 0 4px; }   /* a column scrolls when the window is too low for it; the 4 px leave room for the outline of what has the focus */
+  .menuR #btnStart { position: sticky; bottom: 4px; z-index: 1; }        /* always in reach (a phone has its own way) */
+}
 .menuL h1 { display: flex; align-items: center; gap: 12px; }
 .menuL h1::before { content: ""; width: 34px; height: 34px; border-radius: 10px; flex: none; background: radial-gradient(circle at 30% 30%, #8fe0ff, var(--accent-2) 60%, #0b4f86); box-shadow: 0 6px 18px rgba(29, 155, 240, .45); }
 .menuL p.muted { margin-bottom: var(--s4); font-size: 14px; }
-.cards { display: flex; flex-direction: column; gap: var(--s2); overflow-y: auto; min-height: 0; padding-right: 4px; }
+.cards { display: flex; flex-direction: column; gap: var(--s2); overflow-y: auto; min-height: 240px; padding-right: 4px; }   /* in a short window the column scrolls: the list never shrinks to nothing under the texts above it */
 .scard { flex: none; position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 14px 16px 14px 18px; border-radius: var(--r-lg); background: var(--surface); backdrop-filter: var(--blur); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
 .scard::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--kind, var(--accent)); opacity: .9; }
 .scard[data-kind=ACLS] { --kind: #ff5d6c; } .scard[data-kind=Anaesthesia] { --kind: #a98bff; } .scard[data-kind=Trauma] { --kind: #ffb23d; } .scard[data-kind=free] { --kind: var(--good); }
@@ -307,8 +317,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 }
 /* tablets and phones: panels become bottom sheets, the monitor shrinks into the corner */
 @media (max-width: 860px) {
-  .hud-top { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
-  .hud-top > * { flex: none; }
   .hud-right { width: min(46vw, 260px); top: 56px; bottom: auto; max-height: 52vh; }
   .hud-right .log, .hud-right .trends { display: none; }
   .hud-left { left: 8px; right: 8px; top: auto; bottom: 116px; width: auto; max-height: 48vh; }
@@ -320,7 +328,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
   .toast { bottom: 176px; border-radius: var(--r-lg); }
   .menu { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: min-content; overflow-y: auto; pointer-events: auto; padding: 56px 12px 64px; gap: 12px; background: rgba(5, 8, 11, .6); }
   .menuL, .menuR { grid-column: 1; grid-row: auto; }
-  .cards { overflow: visible; }
+  .menuBody, .cards, .prog, .sects, .lvl-wrap { overflow: visible; min-height: auto; flex: none; }   /* the whole column scrolls: nothing in it is squeezed under its neighbour */
   h1 { font-size: 24px; }
   .db-head { grid-template-columns: 1fr; justify-items: center; text-align: center; }
 }
@@ -394,7 +402,20 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .br-guide-t { display: grid; gap: 2px; flex: 1; min-width: 0; } .br-guide-t b { font-size: 13.5px; } .br-guide-hold { color: #ffe2a8; }
 .br-guide button { flex: none; } .br-guide[hidden] { display: none; }
 .br-foot { padding: 8px 14px 12px; text-align: center; color: var(--muted); border-top: 1px solid var(--line); }
-@media (max-width: 760px) { .br-head { flex-wrap: wrap; } .br-vit { order: 3; width: 100%; } .br-body { grid-template-columns: 1fr; } .br-pad { order: 2; } .br-side { order: 3; } }
+@media (max-width: 760px) { .br-head { flex-wrap: wrap; } .br-vit { order: 3; width: 100%; } }
+.bronch { container: scope / inline-size; }
+@container scope (max-width: 890px) { .br-head { flex-wrap: wrap; } .br-vit { order: 3; width: 100%; } }
+/* a laptop: the scope stands at the right, over the monitor whose numbers it repeats, and ends above the dock: the panel and the dock stay in reach */
+@media (min-width: 1041px) and (min-height: 561px) {
+  .bronch { max-height: calc(100dvh - 186px); } .br-map { height: clamp(64px, 100dvh - 582px, 160px); } .br-view { width: min(400px, 100%, 100dvh - 356px); }
+  @container scope (max-width: 890px) { .br-map { height: clamp(64px, 100dvh - 624px, 160px); } .br-view { width: min(400px, 100%, 100dvh - 398px); } }   /* its head takes two lines */
+}
+@media (min-width: 1041px) and (max-width: 1799px) { .bronch { left: auto; right: 16px; transform: none; width: min(920px, 100vw - 438px); } body:has(.bronch) .hud-right { display: none; } }
+@media (min-width: 1041px) and (max-width: 1200px) { .bronch { width: calc(100vw - 376px); } }
+body:has(.bronch) .dock-tip { visibility: hidden; }              /* it would stand half under the window, which says the step itself */
+@media (min-width: 1041px) and (max-height: 780px) { .br-foot { display: none; } .br-body { padding: 12px 16px; } }
+@media (max-width: 600px) { .br-body { grid-template-columns: 1fr; } .br-pad { order: 2; } .br-side { order: 3; } }
+@media (min-width: 601px) and (max-width: 760px) and (min-height: 800px) { .br-body { grid-template-columns: 180px minmax(0, 1fr); } .br-center { grid-column: 1 / -1; grid-row: 1; } .br-view { width: clamp(240px, 100dvh - 680px, 400px); } .bronch:has(.br-guide:not([hidden])) .br-view { width: clamp(240px, 100dvh - 740px, 400px); } }   /* a tablet held upright: the image over its controls, all of it on one screen */
 .db-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: var(--s4); }   /* four actions do not fit a phone on one line */
 .db-actions button { min-width: 140px; flex: 0 1 auto; }
 
@@ -494,7 +515,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
   .dc.inf { grid-template-columns: 1fr minmax(84px, 104px) auto; }
   .dc.inf > :nth-child(n+4) { grid-column: span 1; }
   .pw-table { grid-template-columns: repeat(2, 1fr); }
-  .menu { grid-template-columns: minmax(0, 1fr) minmax(260px, 42vw); grid-template-rows: minmax(0, 1fr); overflow: hidden; padding: 56px 12px 40px; background: radial-gradient(ellipse at 50% 55%, rgba(5, 8, 11, .1) 22%, rgba(5, 8, 11, .8) 85%); }
+  .menu { grid-template-columns: minmax(0, 1fr) minmax(260px, 42vw); grid-template-rows: minmax(0, 1fr); overflow: hidden; padding: 56px 12px 40px; background: linear-gradient(90deg, rgba(5, 8, 11, .88) 0, rgba(5, 8, 11, .88) 52%, rgba(5, 8, 11, .3) 100%); }   /* the texts of the left column are read on a dark ground; the patient is previewed on the right */
   .menuL { grid-column: 1; grid-row: 1; min-height: 0; overflow-y: auto; } .menuR { grid-column: 2; grid-row: 1; overflow-y: auto; }
 }
 /* the action panel adapts to its own width (it can be resized): narrow panels put the number steppers two per row */
@@ -522,8 +543,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .sexseg { display: grid; grid-template-columns: 1fr 1fr; }
 .sexseg button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 10px; font-weight: 650; }
 .sexseg .g { font-size: 17px; line-height: 1; }
-.shapes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.shapes button { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; font-size: 11px; line-height: 1.2; text-align: center; }
+.shapes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.shapes button { display: grid; justify-items: center; gap: 4px; padding: 8px 1px 6px; font-size: 11px; line-height: 1.2; text-align: center; }
 .shapes button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .shape { --fat: .3; display: block; height: 26px; width: calc(9px + 15px * var(--fat)); border-radius: 45% 45% 40% 40% / 30% 30% 55% 55%; background: currentColor; opacity: .75; }
 .prog { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding-right: 4px; }
@@ -876,8 +897,9 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .panel .pw-proc-t { gap: 1px; }
 .panel .pg > p.muted.small { margin: 2px 0 6px; line-height: 1.35; }
 .panel .pg .stack { margin: 6px 0; gap: 5px; }
-/* the right column fits the screen: no scrolling, never under the bottom bar */
+/* the right column fits the screen: no scrolling, never under the bottom bar. It cuts what sticks out, so its cards have no shadow: cut square, the shadows showed as pale corners */
 .hud-right { overflow: hidden; }
+.hud-right > * { box-shadow: none; }
 .hud-right .coach { flex: 0 1 auto; min-height: 96px; max-height: none; }
 .hud-right .effects { flex: 0 1 auto; min-height: 0; overflow: hidden; }
 .hud-right .eff-list { max-height: none; overflow: hidden; }
@@ -913,9 +935,9 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
   .hud-panel .phead { padding-top: 8px; padding-bottom: 8px; }
   .panel .pg .stack { gap: 4px; margin: 4px 0; }
 }
-/* tablets and phones: the top bar wraps onto a second row instead of scrolling sideways (2x and 10x are left out) */
+/* tablets and phones: 2x and 10x are left out of the top bar */
 @media (max-width: 860px) {
-  .hud-top { overflow-x: visible; flex-wrap: wrap; row-gap: 6px; padding-bottom: 14px; }
+  .hud-top { padding-bottom: 14px; }
   .hud-top .seg button[data-speed="2"], .hud-top .seg button[data-speed="10"] { display: none; }
   .hud-right { top: var(--toph, 56px); }
 }

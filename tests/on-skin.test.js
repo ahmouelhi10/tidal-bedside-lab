@@ -1,6 +1,7 @@
 // What is stuck on the patient (src/web/gl/on-skin.js): on the skin of every body, the right size, in the right place, and moving with it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { bay } from './helpers/bay.js';
 import { PAD, ELECTRODE_R, LEAD_COLORS, SkinMap, patch, skinHit, padMesh, electrodeMesh, clipMesh } from '../src/web/gl/on-skin.js';
 import { PAD_TURN } from '../src/web/gestures.js';
@@ -79,4 +80,16 @@ test('in the bay: everything attached is drawn once, and freed with the patient'
   for (let i = 0; i < 90; i++) B.frame(p, 0.1); const list = B.frame(p), S = B.scene.body.stuck;
   assert.deepEqual(Object.keys(S).sort(), ['clip', 'cuff', 'film_iv', 'leads', 'padCables', 'pads'], Object.keys(S).join()); for (const [k, g] of Object.entries(S)) { assert.equal(list.filter(d => d.g === g).length, 1, k); assert.ok(g.stuck, `${k} moves along the skin's normal`); }
   const old = Object.values(S); B.scene.setPatient({ sex: 'F', age: 30, heightCm: 165, weightKg: 60 }); assert.ok(old.every(g => g.vao === null), 'nothing of the last patient stays on the graphics card'); assert.equal(B.scene.body.stuck, undefined);
+});
+
+test('the hairline fades: the fringe is solid exactly where the hair that hides the scalp stops, and gone where the hair ends', () => {
+  const src = readFileSync(new URL('../src/web/gl/renderer.js', import.meta.url), 'utf8'), out = /o = vec4\(col, ([^;]+)\);/.exec(src)[1], cut = /if \(tx\.a < uAlphaCut\) discard;/; assert.match(src, cut);
+  const seen = new Function('texA', 'uAlphaCut', 'uAlpha', 'min', `return texA < uAlphaCut ? 0 : ${out.replace(/(\d)\.0/g, '$1')};`), alpha = (a, d) => seen(a, d.o.alphaCut, 1, Math.min);   // the shader's own two lines
+  for (const sex of ['F', 'M']) {
+    const d = bay({ sex }).frame(mk({ sex })), hair = d.filter(q => /^hair/.test(q.mesh)); assert.equal(hair.length, 2, 'drawn twice');
+    const [solid, fringe] = hair; assert.ok(solid.o.alphaCut > 0 && solid.o.depthWrite !== false, 'first the solid hair, which hides what is behind it'); assert.ok(fringe.o.alphaCut < 0 && fringe.o.depthWrite === false, 'then what that left out');
+    const edge = solid.o.alphaCut; assert.equal(alpha(edge, solid), 1); assert.equal(alpha(edge - 0.001, solid), 0, 'on its own this is a sawtooth');
+    assert.ok(alpha(edge - 0.001, fringe) > 0.99, 'no step where one stops and the other takes over'); assert.ok(alpha(0.02, fringe) < 0.05, 'nothing left at the tip'); for (let a = 0; a < 0.99; a += 0.01) assert.ok(alpha(a + 0.01, fringe) >= alpha(a, fringe));
+    for (const k of ['eyebrows', 'eyelashes']) { const q = d.find(x => x.mesh.startsWith(k)); assert.ok(Math.abs(alpha(0.4, q) - 0.4) < 1e-9, `${k} keep the fine hairs as painted`); }
+  }
 });

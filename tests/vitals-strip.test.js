@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { stripVitals, vitalAlarms, monitorConnected } from '../src/web/vitals-strip.js';
+import { stripVitals, vitalAlarms, monitorConnected, seenRhythm } from '../src/web/vitals-strip.js';
 import { mk, scen } from './helpers/bots.js';
 
 const N = { hr: 72, spo2: 97, sbp: 120, dbp: 70, map: 87, etco2: 38 };
@@ -49,4 +49,12 @@ test('in a cardiac arrest the strip still reads the monitor: no saturation, no p
   const p = scen('witnessed_vf', 1); p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }); p.run(60);
   assert.ok(p.arrest.arrested); const s = by(p);
   for (const [k, v] of [['hr', p.monitor.hr], ['spo2', p.monitor.spo2], ['co2', p.monitor.etco2]]) assert.equal(s[k].v, v == null ? null : String(v), k);
+});
+
+test('the rhythm is named only when something shows it: electrodes or the pads, not a probe on a finger', () => {
+  const p = scen('stemi_vf', 1); while (!p.arrest.arrested && p.t < 1500) p.run(10); assert.equal(p.arrest.key, 'VF');
+  assert.equal(seenRhythm(p), null, 'an arrest is seen at the bedside, its rhythm is not'); p.dispatch({ type: 'monitor.attach', items: { spo2Probe: true, capnography: true } }); assert.equal(seenRhythm(p), null);
+  p.dispatch({ type: 'defib.pads' }); assert.equal(seenRhythm(p), 'VF', 'the defibrillator reads through its pads');
+  const q = scen('witnessed_vf', 1); q.dispatch({ type: 'monitor.attach', items: { ecgLeads: true } }); assert.equal(seenRhythm(q), q.arrest.key);
+  const src = fs.readFileSync(new URL('../src/web/ui.js', import.meta.url), 'utf8'); assert.match(src, /seenRhythm\(p\)/); assert.doesNotMatch(src, /alarm_arrest'\)\} · \$\{p\.arrest\.key/, 'the banner asks the same question');
 });

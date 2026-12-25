@@ -37,6 +37,7 @@ import { AREAS, loadProgress, recordProgress, clearProgress, levelOf, profileOf,
 import { pupilFinding, pupilTargets } from './pupils.js';
 import { cprBar, CQ, SCALE } from './cpr-bar.js';
 import { PhoneUI } from './phone.js';
+import { seenRhythm } from './vitals-strip.js';
 import { Speaker, auscultation } from './voice.js';
 import { BodySound } from './body-sound.js';
 import { scores as clinicalScores } from '/engine/clinical.js';
@@ -257,7 +258,7 @@ export class UI {
     if (this.hints === undefined) this.hints = false;   // floating markers are opt-in (settings > Markers); hovering the patient or equipment still names it
     const top = this.dom.top = el('header', { class: 'hud-top' },
       this.dom.clock = el('div', { class: 'clock', 'aria-live': 'off' }),
-      el('div', { class: 'spacer' }),
+      this.dom.spacer = el('div', { class: 'spacer' }),
       this.dom.speed = this.speedBar(),
       this.dom.btnLog = el('button', { id: 'btnLog', class: 'ghost', 'aria-expanded': 'false', title: t('log'), onclick: () => this.toggleLog() }, t('log_btn'), this.dom.logBadge = el('span', { class: 'cnt', hidden: true })),
       this.dom.btnBrief = el('button', { id: 'btnBrief', class: 'ghost', onclick: () => this.toggleBrief(), text: t('briefing') }),
@@ -265,21 +266,22 @@ export class UI {
       this.dom.btnNew = el('button', { id: 'btnNew', class: 'ghost', onclick: () => this.openMenu(), text: t('new_case') }),
       this.dom.btnFinish = el('button', { id: 'btnFinish', class: 'primary', onclick: () => { if (!this.phone?.askFinish()) this.onFinish?.(); }, text: t('finish') }),
       this.dom.opts = this.buildOpts());
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {             // a narrow window wraps the top bar onto two rows: the side columns start below it
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(([e]) => {          // the bar fits itself to the window (phone.js), then the side columns start below it
+      this.phone?.barWidth(e.contentRect.width);
       const b = Math.max(0, ...[...top.children].filter(c => c.getClientRects().length && getComputedStyle(c).position !== 'absolute').map(c => c.getBoundingClientRect().bottom));   // the monitor a phone on its side lets down from the bar takes no room of its own
       if (b) document.documentElement.style.setProperty('--toph', Math.round(b + 8) + 'px');
     }).observe(top);
     this.dom.noGl = el('div', { class: 'nogl', hidden: true, text: t('no_webgl') });
     this.dom.pins = el('div', { class: 'pins' });
     this.dom.fx = el('div', { class: 'fx-layer', 'aria-live': 'polite' });
-    this.dom.alarm = el('div', { class: 'alarm', hidden: true, role: 'alert' }, this.dom.alarmText = el('span'));
+    this.dom.alarm = el('div', { class: 'alarm', hidden: true }, this.dom.alarmText = el('span', { class: 'alarm-t', role: 'alert', hidden: true }));
     this.dom.cprBar = this.buildCprBar();
     this.dom.say = el('div', { class: 'say', hidden: true, role: 'status', 'aria-live': 'polite' }, el('b', { text: t('say_patient') }), this.dom.sayText = el('span'));
     this.dom.left = el('aside', { class: 'hud-left' });
     this.dom.right = el('aside', { class: 'hud-right' });
     this.dom.tip = el('div', { class: 'tip', hidden: true });
     this.dom.toast = el('div', { class: 'toast', hidden: true, role: 'status' });
-    this.dom.band = el('div', { class: 'band' }, this.dom.cprBar, this.dom.say);   // what is said for a moment: in place on a large screen, one stack under the bar on a phone
+    this.dom.band = el('div', { class: 'band' }, this.dom.cprBar, this.dom.say);   // what is said for a moment: in place on a large screen, one stack under the bar on a phone, under the monitor where the window is narrow
     this._alarmMode = null;
     this.buildLeft(); this.buildRight();
     r.append(el('div', { class: 'stage' }, this.glCanvas, this.dom.pins, this.dom.fx, this.dom.alarm, this.dom.band), top, this.dom.left, this.dom.right, this.buildDock(),
@@ -839,7 +841,7 @@ export class UI {
     if (resumed) this._rebuildLog();
     else if (!this.sim.scenarioId && ['lab', 'instructor', undefined].includes(this._mode)) { this.sim.act({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }); this.sim.act({ type: 'nibp.cycle' }); }
     this.refreshCard(); this.dom.card.hidden = !this.scenarios.find(s => s.id === this.sim.scenarioId);
-    this.panelOpen = false; this.dom.panelWrap.hidden = true; this._alarmMode = null; this.dom.alarm.hidden = true;
+    this.panelOpen = false; this.dom.panelWrap.hidden = true; this._alarmMode = null; this.dom.alarm.hidden = this.dom.alarmText.hidden = true;
     this.buildTabs();
     this.syncSetupFromSession(); this.syncPins(); this.syncChrome();
     const skill = this.pendingSkill && PROCEDURES.find(pr => pr.id === this.pendingSkill);
@@ -1574,8 +1576,8 @@ export class UI {
     if (this.dom.clock.dataset.v !== clk + pz) { this.dom.clock.dataset.v = clk + pz; this.dom.clock.replaceChildren(el('span', { class: 'clk-l', text: t('time') + ' ' }), mmss(T), el('span', { class: 'clk-d', text: lim }), el('span', { class: 'clk-p', text: pz })); }   // the label, the case length and 'paused' drop out on a phone
     this.dom.speedBtns.forEach(b => b.classList.toggle('on', Number(b.dataset.speed) === this.sim.speed));
     // alarm state: red pulse on cardiac arrest, amber on low saturation (when the probe is on)
-    const mode = p.arrest.arrested ? 'arrest' : (p.flags.spo2Probe && p.monitor.spo2 !== null && p.monitor.spo2 < 88 ? 'hypox' : ''), sig = mode + (mode === 'arrest' ? p.arrest.key : '');
-    if (sig !== this._alarmMode) { this._alarmMode = sig; this.dom.alarm.hidden = !mode; this.dom.alarm.dataset.mode = mode; this.dom.alarmText.textContent = mode === 'arrest' ? `${t('alarm_arrest')} · ${p.arrest.key}` : mode === 'hypox' ? t('alarm_hypox') : ''; }
+    const mode = p.arrest.arrested ? 'arrest' : (p.flags.spo2Probe && p.monitor.spo2 !== null && p.monitor.spo2 < 88 ? 'hypox' : ''), rh = mode === 'arrest' ? seenRhythm(p) : null, sig = mode + (rh ?? '');   // no electrodes yet: the arrest, not its rhythm
+    if (sig !== this._alarmMode) { this._alarmMode = sig; for (const e of [this.dom.alarm, this.dom.alarmText]) { e.hidden = !mode; e.dataset.mode = mode; } this.dom.alarmText.textContent = mode === 'arrest' ? t('alarm_arrest') + (rh ? ' · ' + rhythmName(rh) : '') : mode === 'hypox' ? t('alarm_hypox') : ''; }
     this._cprBar(p); this._talk(p); this.phone?.tick(p);
     // CPR + defib feedback
     if (this.dom.cprFb && this.dom.cprFb.isConnected) {

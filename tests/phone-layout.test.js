@@ -7,7 +7,7 @@ import { install } from './helpers/mini-dom.js';
 import { mk, scen } from './helpers/bots.js';
 
 const page = install();
-const { PhoneUI, PHONE, ON_ITS_SIDE } = await import('../src/web/phone.js');
+const { PhoneUI, PHONE, ON_ITS_SIDE, NARROW } = await import('../src/web/phone.js');
 const { t, setLang, rhythmName } = await import('../src/web/i18n.js'); setLang('en');
 const read = (f) => fs.readFileSync(new URL('../src/web/' + f, import.meta.url), 'utf8');
 const ALL = { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true };
@@ -16,12 +16,12 @@ const ALL = { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true };
 function mkUi(p = mk(), screen = true) {
   page.phone(screen); const n = page.node, d = { root: n('app') }, ui = { dom: d, root: d.root, monitor: { watch() {} }, menuOpen: false, panelOpen: false, level: 'beginner', teach: false, effLines: [], coach: null,
     sim: { patient: p, speed: 1, finished: false, scenarioId: null, setSpeed(v) { this.speed = v; } } };
-  Object.assign(d, { clock: n('clock'), speed: n('seg'), btnLog: n('ghost', 'button'), btnBrief: n('ghost', 'button'), liveChip: n('live-chip', 'button'), btnNew: n('ghost', 'button'), btnFinish: n('primary', 'button'),
-    opts: n('opts', 'details'), optActs: n('opt-acts'), optIcon: n('', 'span'), band: n('band'), cprBar: n('cprbar'), say: n('say'), left: n('hud-left'), card: n('scen'), panelWrap: n('hud-panel'), right: n('hud-right'), monWrap: n('monWrap'), monAttach: n('mon-attach', 'button'), effects: n('card'), logBox: n('logpop'), dock: n('hud-dock'), toast: n('toast') });
-  d.top = n('hud-top'); d.top.append(d.clock, d.speed, d.btnLog, d.btnBrief, d.liveChip, d.btnNew, d.btnFinish, d.opts); d.opts.append(d.optActs); d.band.append(d.cprBar, d.say);
+  Object.assign(d, { clock: n('clock'), spacer: n('spacer'), speed: n('seg'), btnLog: n('ghost', 'button'), btnBrief: n('ghost', 'button'), liveChip: n('live-chip', 'button'), btnNew: n('ghost', 'button'), btnFinish: n('primary', 'button'),
+    opts: n('opts', 'details'), optActs: n('opt-acts'), optIcon: n('', 'span'), alarm: n('alarm'), alarmText: n('alarm-t', 'span'), band: n('band'), cprBar: n('cprbar'), say: n('say'), left: n('hud-left'), card: n('scen'), panelWrap: n('hud-panel'), right: n('hud-right'), monWrap: n('monWrap'), monAttach: n('mon-attach', 'button'), effects: n('card'), logBox: n('logpop'), dock: n('hud-dock'), toast: n('toast') });
+  d.top = n('hud-top'); d.top.append(d.clock, d.spacer, d.speed, d.btnLog, d.btnBrief, d.liveChip, d.btnNew, d.btnFinish, d.opts); d.opts.append(d.optActs); d.alarm.append(d.alarmText); d.band.append(d.cprBar, d.say);
   d.speedBtns = [0, 1, 2, 5, 10, 30].map(s => { const b = n('', 'button'); b.dataset.speed = s; b.addEventListener('click', () => { if (!ui.phone.tapSpeed(s)) ui.sim.setSpeed(s); }); d.speed.append(b); return b; });
   for (const w of [d.card, d.panelWrap]) { const h = n('phead'); w.append(h); w.head = h; w.hidden = true; } d.left.append(d.card, d.panelWrap); d.logBox.hidden = d.cprBar.hidden = true;
-  d.monWrap.append(d.monAttach); d.right.append(d.monWrap, d.effects); d.root.append(d.band, d.top, d.left, d.right, d.dock, d.logBox, d.toast);
+  d.monWrap.append(d.monAttach); d.right.append(d.monWrap, d.effects); d.root.append(d.alarm, d.band, d.top, d.left, d.right, d.dock, d.logBox, d.toast);
   d.monAttach.addEventListener('click', () => { p.dispatch({ type: 'monitor.attach', items: ALL }); });
   ui.closePanel = () => { ui.panelOpen = false; d.panelWrap.hidden = true; ui.phone.sync(); };
   ui.openPanel = () => { ui.phone.alone('panel'); ui.panelOpen = true; d.card.hidden = true; d.panelWrap.hidden = false; ui.phone.sync(); };
@@ -58,13 +58,34 @@ test('a sheet opens at half height; its handle makes it tall, half again, then p
 });
 
 test('the case buttons are in the menu on a phone, and back in the bar, in their order, on a larger screen', () => {
-  const u = mkUi(mk(), false), d = u.dom, bar = [d.clock, d.speed, d.btnLog, d.btnBrief, d.liveChip, d.btnNew, d.btnFinish, d.opts, d.strip];   // as ui.js builds it, then the strip (hidden there)
+  const u = mkUi(mk(), false), d = u.dom, bar = [d.clock, d.spacer, d.speed, d.btnLog, d.btnBrief, d.liveChip, d.btnNew, d.btnFinish, d.opts, d.strip];   // as ui.js builds it, then the strip (hidden there)
   assert.deepEqual(order(d.top), bar); assert.equal(d.right.children.includes(d.monWrap), true);
   page.phone(true);
   assert.deepEqual(order(d.optActs), [d.btnLog, d.btnBrief, d.btnNew, d.liveChip]); assert.ok(d.top.children.includes(d.monWrap), 'the full monitor hangs from the bar'); assert.ok(d.band.children.includes(d.toast)); assert.equal(d.optIcon.textContent, '☰');
   u.openPanel(); page.phone(false);
   assert.deepEqual(order(d.top), bar, 'the bar is as it was built'); assert.deepEqual(order(d.optActs), []); assert.ok(d.right.children.includes(d.monWrap) && d.right.children.indexOf(d.monWrap) < d.right.children.indexOf(d.effects)); assert.ok(d.root.children.includes(d.toast));
   assert.equal(page.body.dataset.sheet, '', 'no sheet on a large screen'); assert.equal(d.optIcon.textContent, '⚙'); assert.equal(d.btnFinish.textContent, t('finish'));
+});
+
+test('the bar of a larger screen stays on one row: short names first, then the least used buttons go into the menu, and all of it comes back', () => {
+  const u = mkUi(mk(), false), d = u.dom, W = { clock: [152, 107], speed: [162, 162], btnLog: [97, 97], btnBrief: [88, 88], liveChip: [92, 92], btnNew: [108, 108], btnFinish: [142, 88], opts: [36, 36] }; let win = 1200;   // French, on a touch screen: [long, short]
+  const used = () => Object.entries(W).filter(([k]) => d.top.children.includes(d[k]) && !d[k].hidden).reduce((s, [, w]) => s + w[+d.top.classList.contains('bar-short')] + 8, 28);
+  Object.defineProperty(d.spacer, 'offsetWidth', { get: () => Math.max(0, win - used()) });
+  const at = (w) => { win = w; u.phone.barWidth(w); assert.ok(used() < w, `${w} px: ${used()} px of buttons`); return order(d.optActs); }, leaves = [d.btnNew, d.btnBrief, d.btnLog, d.liveChip];
+  d.liveChip.hidden = true; assert.deepEqual(at(1200), []); assert.equal(d.btnFinish.textContent, t('finish')); assert.equal(d.optIcon.textContent, '⚙');
+  assert.deepEqual(at(820), []); assert.equal(d.btnFinish.textContent, t('ph_finish'), 'the short name is tried before anything leaves the bar'); assert.equal(d.btnFinish.title, t('finish'), 'which its tooltip still gives in full');
+  let n = 0; for (let w = 1200; w >= 601; w -= 7) { const menu = at(w); assert.deepEqual(new Set(menu), new Set(leaves.filter(b => !b.hidden).slice(0, menu.length)), 'the least used leave first'); assert.ok(menu.length >= n, 'and none comes back while the window narrows'); n = menu.length; assert.equal(d.optIcon.textContent, n ? '☰' : '⚙', 'the menu says so'); assert.equal(d.optActs.hidden, !n); }
+  assert.ok(n >= 1 && d.top.children.includes(d.btnFinish), 'Finish never leaves'); const before = order(d.optActs).length;
+  d.liveChip.hidden = false; u.phone.tick(u.sim.patient); assert.ok(used() < 601 && order(d.optActs).length > before, 'a live code that appears makes room for itself');
+  d.liveChip.hidden = true; assert.deepEqual(at(1200), []); assert.deepEqual(order(d.top).slice(0, 9), [d.clock, d.spacer, d.speed, d.btnLog, d.btnBrief, d.liveChip, d.btnNew, d.btnFinish, d.opts], 'as it was built'); assert.equal(d.btnFinish.textContent, t('finish'));
+  page.phone(true); assert.equal(order(d.optActs).length, 4, 'a phone keeps all four in its menu, whatever the bar was before'); page.phone(false); assert.deepEqual(order(d.optActs), []);
+});
+
+test('in a narrow window what is said for a moment stands under the monitor, where nothing covers it; elsewhere it goes back over the scene', () => {
+  const u = mkUi(mk(), false), d = u.dom, said = [d.cprBar, d.say], home = () => { assert.deepEqual(order(d.band), said); assert.deepEqual(order(d.alarm), [d.alarmText]); assert.equal(d.root.children.indexOf(d.band), d.root.children.indexOf(d.alarm) + 1); };
+  home(); page.phone('narrow'); assert.equal(d.right.children.indexOf(d.band), d.right.children.indexOf(d.monWrap) + 1, 'right under the monitor'); assert.deepEqual(order(d.band), [d.alarmText, ...said], 'the arrest first');
+  assert.ok(!u.phone.on && d.top.children.includes(d.btnLog), 'it is still a large screen'); page.phone(true); assert.ok(d.root.children.includes(d.band) && d.alarm.children.includes(d.alarmText)); page.phone('narrow'); page.phone(false); home();
+  const css = read('phone.css'); assert.ok(css.includes(`@media ${NARROW} {`), NARROW); assert.match(css, /\.hud-right > \.band > \* \{ position: static;/);
 });
 
 test('a choice made in the menu closes the menu; opening the menu folds the monitor that hangs where it opens', () => {

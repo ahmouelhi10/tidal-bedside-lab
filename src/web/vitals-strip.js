@@ -11,6 +11,8 @@ export function vitalAlarms(m, arrested = false) {
 
 /** Something is plugged in: before that there is nothing to show, only the button that connects the monitor. */
 export const monitorConnected = (f) => !!(f.ecgLeads || f.spo2Probe || f.capnography);
+/** The rhythm, if anything shows it: electrodes, or the defibrillator's pads. null: an arrest can be seen at the bedside, its rhythm cannot. */
+export const seenRhythm = (p) => (p.flags.ecgLeads || p.flags.padsOn ? p.arrest.key : null);
 
 /** The four numbers of the strip, in the order of the monitor: { k, label (i18n key), v (text, or null: not measured), sub, alarm }.
  *  The pressure is the arterial line's when there is one, otherwise the cuff's; its mean stands beside the name. */

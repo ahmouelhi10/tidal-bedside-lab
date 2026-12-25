@@ -1,6 +1,6 @@
 // A minimal stand-in for the page, for the client classes that only move, show and hide elements (phone.js). No layout: an
 // element is "drawn" unless it, or something it stands in, is hidden. install() puts it in place of `document` and
-// `matchMedia`; phone(true | false | 'side') says which screen it is and tells the listeners, as turning the phone does.
+// `matchMedia`; phone(true | false | 'side' | 'narrow') says which screen it is and tells the listeners, as turning the phone does.
 class MiniNode {
   constructor(tag) {
     this.tagName = tag.toUpperCase(); this.children = []; this.parentNode = null; this.dataset = {}; this.style = {}; this.hidden = false; this.title = ''; this.attrs = {}; this._text = ''; this._on = {}; this._cls = new Set();
@@ -34,7 +34,8 @@ export function install() {
   const on = { document: {} }, body = new MiniNode('body');
   globalThis.document = { documentElement: {}, body, createElement: (t) => new MiniNode(t), createTextNode: (s) => new MiniText(s), addEventListener: (type, fn) => { (on.document[type] ??= []).push(fn); } };
   globalThis.matchMedia = (q) => {
-    const side = !q.includes(','), m = { fns: [], get matches() { return side ? screen === 'side' : screen !== false; }, addEventListener: (_, fn) => m.fns.push(fn) }; mqs.push(m); return m;   // the two queries of phone.js: "a phone" (a list of two) and "on its side" (one)
+    const kind = q.includes(',') ? 'phone' : q.includes('max-width') ? 'narrow' : 'side';      // the three queries of phone.js: "a phone" (a list of two), "a tablet or a narrow window" (it has a widest width) and "a phone on its side"
+    const m = { fns: [], get matches() { return kind === 'phone' ? screen === true || screen === 'side' : screen === kind; }, addEventListener: (_, fn) => m.fns.push(fn) }; mqs.push(m); return m;
   };
   return { body, node: (cls = '', tag = 'div') => { const n = new MiniNode(tag); n.className = cls; return n; }, phone(v) { screen = v; for (const m of mqs) for (const fn of m.fns) fn(); }, touch: (target) => { for (const fn of on.document.pointerdown || []) fn({ target }); } };
 }

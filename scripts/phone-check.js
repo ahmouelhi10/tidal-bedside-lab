@@ -1,6 +1,6 @@
-// Phone layout check (iPhone Safari sizes), with no dependency: starts the server on a free port with a throw-away data
-// directory, opens the app in headless Chrome emulating an iPhone (Safari user agent, touch, the visible area left by
-// Safari's bars) and walks every screen in English and in French: the start screen and each of its sections, a case with
+// Layout check (iPhone and iPad Safari sizes, and a small laptop), with no dependency: starts the server on a free port with a
+// throw-away data directory, opens the app in headless Chrome emulating the device (Safari user agent, touch, the visible area
+// left by Safari's bars; a mouse on the laptop) and walks every screen in English and in French: the start screen and each of its sections, a case with
 // every dock section, the full monitor, the speeds, the cards and a tall sheet, the menu with the log and the settings, an
 // arrest with CPR under way, a guided procedure with a wrong instrument and with one in hand, a team order, the scope window,
 // the self-assessment and the debrief, skills training, the infectiology ward and the echo lab. On each screen it checks:
@@ -9,10 +9,12 @@
 //    button text, the number in a field or the disclaimer is cut;
 //    a field under 16 px (Safari zooms the whole page into it); a raw translation key or "null" on screen; any console error;
 //    during a case, two of the sheets open at once, the strip of vital signs out of sight, or (upright) less than a fifth of
-//    the screen left to the patient at half height;
-//  - warns: a control under 32 px; text under 10.5 px.
-// Sizes: se 375x553, i15 393x659, i16 393x688, max 430x739 (portrait), i15L 852x342, i16L 760x269, seL 667x325 (landscape). Each
-// size and language runs in its own Chrome, a few at once, with the 3D picture coarse and slow (the layout is what is checked).
+//    the screen left to the patient at half height; on a tablet or a laptop, a top bar on two rows, a dock icon without its name, or
+//    anything said for a moment (the arrest, CPR quality, the patient's words, a hint) lying across a panel or a card;
+//  - warns: a control under 32 px (touch screens); text under 10.5 px.
+// Sizes: se 375x553, i15 393x659, i16 393x688, max 430x739 (portrait), i15L 852x342, i16L 760x269, seL 667x325 (landscape);
+// tablets, mini 744x1040 and pad 820x1090 (portrait), padL 1024x670 (landscape); lap 1366x650, a 1366x768 laptop inside its browser.
+// Each size and language runs in its own Chrome, a few at once, with the 3D picture coarse and slow (the layout is what is checked).
 // Screenshots of every screen go to dist/phone-check/ (look at them: a check cannot see taste).
 // Usage: npm run phone   (PHONE_ONLY=se,i15L limits the sizes; PHONE_JOBS=2 limits how many run at once; PHONE_SHARP=1 draws the
 // 3D picture in full; CHROME_PATH=... chooses the browser; Node >= 22)
@@ -31,8 +33,13 @@ const VPS = [
   { id: 'seL', w: 667, h: 325 },           // iPhone SE, landscape
   { id: 'i16', w: 393, h: 688 },           // iPhone 15/16 Pro on iOS 26 Safari (measured from a user's screenshot), portrait
   { id: 'i16L', w: 760, h: 269 },          // the same phone on its side: Safari's toolbars leave 269 px of height
+  { id: 'mini', w: 744, h: 1040, big: true },      // iPad mini, portrait (the height under Safari's bars is an estimate)
+  { id: 'pad', w: 820, h: 1090, big: true },       // iPad and iPad Air, portrait (same)
+  { id: 'padL', w: 1024, h: 670, big: true },      // the narrowest iPad on its side (same)
+  { id: 'lap', w: 1366, h: 650, big: true, mouse: true },   // the smallest common laptop, with the browser's own bars taken off
 ].filter(v => !ONLY || ONLY.split(',').includes(v.id));
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const UA_PAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';   // an iPad names itself a Mac
 const AUDIT = `(() => {
   const W = innerWidth, H = innerHeight, out = [], small = [], tiny = new Set(), zoom = [], stuck = new Map(), pen = document.createElement('canvas').getContext('2d');
   const de = document.documentElement; if (de.scrollWidth > W + 1) out.push('page scrolls sideways (' + de.scrollWidth + ' px)');
@@ -75,10 +82,18 @@ const AUDIT = `(() => {
   return { problems: [...new Set(out)], small: [...new Set(small)], tiny: [...tiny], zoom: [...new Set(zoom)] };
 })()`;
 
-/** During a case (phone.js): one sheet at a time, the vital signs in view, and room for the patient. */
+/** During a case (phone.js): one sheet at a time, the vital signs in view, and room for the patient. On a larger screen: the bar on one row, a name under every icon, and nothing said for a moment across a panel. */
 const RULE = `(() => {
   const u = window.__tbl.ui, d = u.dom, out = [], W = innerWidth, H = innerHeight, box = (e) => (e && !e.hidden && e.getClientRects().length ? e.getBoundingClientRect() : null);
   if (!window.__tbl.sim.patient || u.menuOpen || document.querySelector('.modal') || !d.strip) return out;
+  if (!u.phone.on) {
+    const mid = [...d.top.children].map(box).filter(b => b && b.height).map(b => (b.top + b.bottom) / 2); if (Math.max(...mid) - Math.min(...mid) > 12) out.push('the top bar takes two rows');
+    for (const b of d.dockBtns) if (box(b) && ![...b.querySelectorAll('span, small')].some(box)) out.push('no name under the dock icon ' + b.title);
+    const seen = (e) => { for (let a = e; a; a = a.parentElement) if (+getComputedStyle(a).opacity < 0.1) return null; return box(e); }, solid = [['the panel', d.panelWrap], ['the briefing', d.card], ['the monitor', d.monWrap], ...[...d.right.querySelectorAll('.card')].map(c => ['the card ' + (c.querySelector('h3')?.textContent || ''), c])];
+    for (const [n, e] of [['the arrest banner', d.alarmText], ['the CPR card', d.cprBar], ["the patient's words", d.say], ['the injection label', d.inj], ['the signs', document.getElementById('signsBanner')], ['the hint', document.querySelector('.ho-chip')]]) { const a = seen(e); if (!a || !a.width) continue;
+      for (const [m, f] of solid) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
+    return out;
+  }
   const open = [['panel', d.panelWrap], ['briefing', d.card], ['card', u.phone.card ? d.right : null], ['log', d.logBox]].filter(([, e]) => box(e)).map(([k]) => k); if (open.length > 1) out.push('two sheets open: ' + open.join(' + '));
   const st = box(d.strip) || (d.top.classList.contains('mon-full') && box(d.monWrap)), hit = st && document.elementFromPoint((st.left + st.right) / 2, (st.top + st.bottom) / 2); if (!st || (box(d.strip) && st.bottom > H * 0.35)) out.push('no strip of vital signs'); else if (!d.strip.contains(hit) && !hit?.closest('.monWrap, .hud-top, .opts')) out.push('the strip of vital signs is covered by ' + (hit?.className || hit?.tagName));
   const i = u.phone.insets(), free = H - i.t - i.b; if (W < H && !u.phone.tall && !document.body.classList.contains('ho-on') && !box(d.monWrap) && !box(document.querySelector('.bronch')) && !box(document.querySelector('.echo')) && !box(d.logBox) && free < H * 0.2 - 1) out.push('only ' + Math.round(free / H * 100) + ' % of the height left to the patient');
@@ -130,17 +145,17 @@ try {
   browser.on('Runtime.consoleAPICalled', p => { if (p.type === 'error') errors.push('console.error ' + p.args.map(a => a.value ?? a.description).join(' ')); });
   browser.on('Page.javascriptDialogOpening', () => { send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
   await Promise.all([send('Runtime.enable'), send('Page.enable'), send('Network.enable')]);
-  await send('Network.setUserAgentOverride', { userAgent: UA, platform: 'iPhone' });
+  const mouse = !!VPS[0]?.mouse; if (!mouse) await send('Network.setUserAgentOverride', VPS[0]?.big ? { userAgent: UA_PAD, platform: 'MacIntel' } : { userAgent: UA, platform: 'iPhone' });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('tbl.a2hs', '1') } catch {}" });   // the one-time Home Screen hint: seen, so it covers nothing being checked
   // what is checked is the layout: a few pictures a second of the 3D scene are enough, and endless pulses may stand still. All of it is drawn by the processor here
   if (!process.env.PHONE_SHARP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const raf = requestAnimationFrame.bind(window), caf = cancelAnimationFrame.bind(window), ids = new Map(); let n = 0;
     window.requestAnimationFrame = (f) => { const id = ++n; ids.set(id, [0, setTimeout(() => { ids.set(id, [1, raf((t) => { ids.delete(id); f(t); })]); }, 200)]); return id; };
     window.cancelAnimationFrame = (id) => { const x = ids.get(id); if (!x) return; ids.delete(id); if (x[0]) caf(x[1]); else clearTimeout(x[1]); };
     setInterval(() => { for (const a of document.getAnimations()) if (a.playState === 'running' && !Number.isFinite(a.effect?.getComputedTiming().endTime)) a.pause(); }, 300); }` });
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  if (!mouse) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const ev = async (e, ms = 60000) => { const r = await withTimeout(send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }), ms, 'eval'); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   for (const vp of VPS) for (const lang of [LANG]) {
-    await send('Emulation.setDeviceMetricsOverride', { width: vp.w, height: vp.h, deviceScaleFactor: 2, mobile: true, screenOrientation: vp.w > vp.h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+    await send('Emulation.setDeviceMetricsOverride', { width: vp.w, height: vp.h, deviceScaleFactor: 2, mobile: !mouse, screenOrientation: vp.w > vp.h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
     await send('Page.navigate', { url: base + '/' });
     for (let i = 0; i < 120 && !(await ev('Boolean(window.__tbl && window.__tbl.ui.dom && window.__tbl.ui.dom.menu)').catch(() => false)); i++) await sleep(250);
     await ev(`(async () => { const i18n = await import('/i18n.js'); if (i18n.getLang() !== '${lang}') { const sel = document.getElementById('selLang'); sel.value = '${lang}'; sel.dispatchEvent(new Event('change')); } window.__tbl.sim.online = false; })()`);
@@ -151,7 +166,7 @@ try {
       for (let i = 0; i < 16 && await ev(`[...document.querySelectorAll('.toast')].some(e => !e.hidden)`); i++) await sleep(250);   // a notice is meant to cover things for a moment, then go
       await sleep(450);
       for (let i = 0; i < 12 && await ev(`document.getAnimations().some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))`); i++) await sleep(150);   // a sheet still sliding or fading is not where it will be
-      const a = await ev(AUDIT); a.problems.push(...await ev(RULE)); report[key][name] = a;
+      const a = await ev(AUDIT); a.problems.push(...await ev(RULE)); if (mouse) a.small = a.zoom = []; report[key][name] = a;   // finger sizes and Safari's zoom do not concern a mouse
       let data; for (let i = 0; i < 4 && !data; i++) { try { ({ data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 70 })); } catch { await sleep(800); } } if (!data) { return; } fs.writeFileSync(path.join(out, `${key}-${name}.jpg`), Buffer.from(data, 'base64'));
     };
     const closeModals = () => ev(`document.querySelectorAll('.modal').forEach(m => (m._close ? m._close() : m.remove()))`);
@@ -173,14 +188,18 @@ try {
     await ev(`(() => { const p = ${S}.patient; p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }); p.dispatch({ type: 'nibp.cycle' }); p.dispatch({ type: 'iv.access' }); })()`);
     // the phone's own layer (phone.js): the full monitor, the speeds, each card and the briefing as a sheet, a tall sheet, Finish asking
     const upright = vp.w < vp.h, quiet = `${U}.dom.toast.hidden = true;`;
-    await ev(`${U}.phone.bigMonitor(true)`); await snap('monitor'); await ev(`${U}.phone.bigMonitor(false)`);
-    if (!upright) { await ev(`${U}.openTab('tab_drugs'); ${U}.phone.bigMonitor(true)`); await snap('monitor-and-panel'); await ev(`${U}.closePanel(); ${U}.phone.bigMonitor(false)`); }
-    await ev(`${U}.phone.tapSpeed(1)`); await snap('speeds'); await ev(`${U}.dom.speed.classList.remove('open')`);
-    await ev(`${U}.phone.openCard('coach')`); await snap('coach'); await ev(`${U}.phone.openCard(null)`);
-    await ev(`${U}.effectReport({ at: 60, label: 'Epinephrine 1000 mcg', changes: [{ k: 'hr', from: 71, to: 112, dir: 1 }, { k: 'map', from: 90, to: 111, dir: 1 }] }); ${U}.phone.openCard('effects')`); await snap('effects'); await ev(`${U}.phone.openCard(null)`);
+    if (!vp.big) {
+      await ev(`${U}.phone.bigMonitor(true)`); await snap('monitor'); await ev(`${U}.phone.bigMonitor(false)`);
+      if (!upright) { await ev(`${U}.openTab('tab_drugs'); ${U}.phone.bigMonitor(true)`); await snap('monitor-and-panel'); await ev(`${U}.closePanel(); ${U}.phone.bigMonitor(false)`); }
+      await ev(`${U}.phone.tapSpeed(1)`); await snap('speeds'); await ev(`${U}.dom.speed.classList.remove('open')`);
+      await ev(`${U}.phone.openCard('coach')`); await snap('coach'); await ev(`${U}.phone.openCard(null)`);
+      await ev(`${U}.effectReport({ at: 60, label: 'Epinephrine 1000 mcg', changes: [{ k: 'hr', from: 71, to: 112, dir: 1 }, { k: 'map', from: 90, to: 111, dir: 1 }] }); ${U}.phone.openCard('effects')`); await snap('effects'); await ev(`${U}.phone.openCard(null)`);
+    }
     await ev(`${U}.toggleBrief(true)`); await snap('briefing'); await ev(`${U}.toggleBrief(false)`);
-    await ev(`${U}.openTab('tab_orders'); ${U}.phone.setTall(true)`); await snap('sheet-tall'); await ev(`${U}.closePanel()`);
-    await ev(`${quiet} ${U}.phone.askFinish(); true`); await snap('finish-asks');
+    if (!vp.big) {
+      await ev(`${U}.openTab('tab_orders'); ${U}.phone.setTall(true)`); await snap('sheet-tall'); await ev(`${U}.closePanel()`);
+      await ev(`${quiet} ${U}.phone.askFinish(); true`); await snap('finish-asks');
+    }
     for (const k of ['tab_guide', 'tab_drugs', 'tab_fluids', 'tab_airway', 'tab_circ', 'tab_proc', 'tab_orders']) {
       await ev(`${U}.panelOpen && ${U}.tab === '${k}' || ${U}.toggleTab('${k}')`); await snap(k);
       await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } return false; })()`) && await snap(k + '-bottom');
