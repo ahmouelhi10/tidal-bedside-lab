@@ -75,8 +75,10 @@ them) and no skin or animation. Indices are u16/u32 as the exporter chose.
 loaded: a gown with a round neck and short sleeves, and a sheet that lies on the gown (or on the skin once the gown is off for
 pads, leads, a drain or CPR). The arms lie on the sheet and press it down, and the end of the gown lies on the sheet's own grid,
 just under it, so that both breathe together. `tests/bedclothes.test.js` looks at them as they are drawn, from several sides
-and over a whole breath, on patients of 35 to 250 kg: no skin comes through either. `build_patient.py` still makes its own two
-cloths; `finish_patient.mjs` drops them.
+and over a whole breath, on patients of 35 to 250 kg: no skin comes through either. When the patient lifts the left hand to the
+face (`wake-anim.js`), the gown does not follow the arm: it falls to a second shape on the trunk, and a separate sleeve, hidden
+under the gown until then, goes with the arm; `tests/arm-lift.test.js` looks at that on the way up. `build_patient.py` still
+makes its own two cloths; `finish_patient.mjs` drops them.
 
 ### Shape keys (glTF morph targets, `mesh.extras.targetNames`)
 

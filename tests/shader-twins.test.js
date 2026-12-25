@@ -6,6 +6,7 @@ import { glsl, axes } from './helpers/glsl.js';
 import { hosePoint } from '../src/web/gl/hose.js';
 import { skinMove } from '../src/web/gl/on-skin.js';
 import { bendPoint } from '../src/web/bed.js';
+import { movePoint } from '../src/web/wake-anim.js';
 import { bay } from './helpers/bay.js';
 
 const near = (a, b, tol, what) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) < tol), `${what}: shader ${a.map(v => v.toFixed(5))}, script ${b.map(v => v.toFixed(5))}`);
@@ -25,6 +26,24 @@ test('a hose: the shader lays the tube exactly where hosePoint says', () => {
 test('the head of the bed: the shader turns a point as bendPoint does', () => {
   const R = rng(11), U = [0.31, 0.86, 0.52, 0], f = glsl('bendW', { uBend: U });
   for (let k = 0; k < 60; k++) { const p = [R() * 2.4 - 1.2, 0.4 + R(), R() * 1.8 - 0.9]; near(f(p, { v: [0, 1, 0] }), bendPoint(p, U), 1e-9, 'point ' + p.map(v => v.toFixed(2))); }
+});
+
+test('the waking movements: the shader moves the skin as movePoint does, and turns its normals with it where the shoulder shears', () => {
+  const R = rng(5), s = bay({ sex: 'F', heightCm: 160, weightKg: 110 }).scene, F = s.body.bFrame, m = s.body.b.meshes.body, mix = (a, b, k) => a.map((v, i) => v + b[i] * k), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a); return a.map(v => v / l); };
+  const shape = { axes: axes(F.axes), ref: F.ref, cprRef: F.cprRef, arm: F.arm, armD: F.armD, armK: F.armK, leg: F.leg }, both = (move, move2) => [{ ...shape, move, move2 }, glsl('moveP', { uMove: move, uMove2: move2, uBAxes: shape.axes, uBRef: F.ref, uCprRef: F.cprRef, uArm: F.arm, uArmD: F.armD, uArmK: F.armK, uLeg: F.leg })];
+  let n = 0, tilted = 0;
+  for (let k = 0; k < 12; k++) {
+    const part = R(), [U, f] = both([0.45 * (R() - 0.5), ...F.reach.map(a => a * part)], [0.4 * R(), 0.4 * R(), 0, 0]);
+    for (let i = 0; i < 40; i++) { const v = Math.floor(R() * m.region.length), p = Array.from(m.pos.subarray(v * 3, v * 3 + 3)), j = Array.from(m.jw.subarray(v * 3, v * 3 + 3)); near(f(p, { v: [0, 1, 0] }, j, [0, 0, 0]), movePoint(p, U, j), 1e-9, 'vertex ' + v); n++; }
+  }
+  const swing = both([0, F.reach[0], 0, 0], [0, 0, 0, 0]);                      // the shoulder alone: the normal against the one of the moved surface, from two steps along it
+  for (let v = 0; v < m.region.length; v += 3) {
+    const at = (A) => Array.from(A.subarray(v * 3, v * 3 + 3)), j = m.jw[v * 3], g = at(m.jg); if (j < 0.05 || j > 0.95 || Math.hypot(...g) < 1) continue;
+    const p = at(m.pos), a = unit(at(m.nrm)), t1 = unit(cross(a, Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), t2 = cross(a, t1), e = 1e-4, to = (t) => movePoint(mix(p, t, e), swing[0], [j + e * (t[0] * g[0] + t[1] * g[1] + t[2] * g[2]), 0, 0]), q = movePoint(p, swing[0], [j, 0, 0]);
+    const w = cross(to(t1).map((x, i) => x - q[i]), to(t2).map((x, i) => x - q[i])), u = cross(F.armK, p.map((x, i) => x - F.arm[i])).map(x => x * F.reach[0]); if (1 + u[0] * g[0] + u[1] * g[1] + u[2] * g[2] < 0.3) continue;   // folded to less than a third: the shader holds back there
+    const box = { v: a }; swing[1](p, box, [j, 0, 0], g); const c = box.v.reduce((s, x, i) => s + x * unit(w)[i], 0); assert.ok(c > 0.995, `vertex ${v}: ${(Math.acos(c) * 57.3).toFixed(0)} degrees off`); tilted++;
+  }
+  assert.ok(n > 400 && tilted > 60, `${n} points, ${tilted} normals`);
 });
 
 test('the chest: the shader breathes and compresses the skin as skinMove does', () => {

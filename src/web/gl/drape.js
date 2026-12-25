@@ -127,7 +127,7 @@ export function cut(m, d, lo, hi, sizes) {
 }
 
 /** Where an arm begins (the ring where it meets the trunk), which way it runs, and its half-width seen from above. side: 1 left, -1 right. */
-function armOf({ pos, idx, region }, side, L) {
+export function armOf({ pos, idx, region }, side, L) {
   const S = [0, 0, 0], A = [0, 0, 0]; let n = 0, m = 0;
   for (let t = 0; t < idx.length; t += 3) {
     const v = [idx[t], idx[t + 1], idx[t + 2]], k = v.filter(i => region[i] === 5); if (!k.length || k.length === 3) continue;
@@ -142,10 +142,17 @@ function armOf({ pos, idx, region }, side, L) {
   return a;
 }
 
+/** Its round neck: how far outside the opening a point of it lies, seen from above. */
+function neckline(ls, L) {
+  const notch = ls.neck[0] + (ls.sternum[0] - ls.neck[0]) * 0.40, nw = L(GOWN.neck), nl = L(0.062);
+  return (x, z) => (Math.hypot(Math.min(0, x - notch - nl) / nl, z / nw) - 1) * Math.min(nl, nw);
+}
+
 /** The gown: round neck, short sleeves, down to under the sheet. body: the morphed body mesh { pos, idx, region, w, jw }; ls: its
- *  landmarks (local); scale: body scale (world m per local unit). Returns the mesh { pos, nrm, uv (metres), idx, w, jw, tint } with
- *  at(x, z), the height of the cloth there (0 outside it). */
-export function buildGown(body, ls, scale = 1) {
+ *  landmarks (local); scale: body scale (world m per local unit); pulled: the positions of the skin while the left arm is lifted, at a few
+ *  points of the way. Returns the mesh { pos, nrm, uv (metres), idx, w, jw, tint, off: where each point goes while that arm is lifted }
+ *  with at(x, z), the height of the cloth there (0 outside it). */
+export function buildGown(body, ls, scale = 1, pulled = [body.pos]) {
   const s = scale || 1, L = (m) => m / s, D = GOWN, { pos, region: reg } = body, nV = reg.length, c = L(D.cell), arms = [armOf(body, 1, L), armOf(body, -1, L)];
   // 1. what carries it: the trunk, the neck and the upper arms (as far as the sleeves go); the rest of the arms lies on top
   const kind = new Uint8Array(nV), trunk = new Uint8Array(nV); let x0 = -Infinity, E = 0;
@@ -156,9 +163,9 @@ export function buildGown(body, ls, scale = 1) {
     if (kind[v] === 1 && r !== 2) { x0 = Math.max(x0, pos[p]); if (r !== 8) E = Math.max(E, Math.abs(pos[p + 2])); }
   }
   const G = gridOf(x0 + L(0.045), ls.abdomen[0] + L(DRAPE.topAboveNavel - D.under), E + L(0.055), c), { nx, nz, n, X, Z } = G;
-  const { h, hi } = survey(body, kind, G), own = survey(body, trunk, G).h;
+  const own = survey(body, trunk, G).h;
   // 2. its outline, as the distance inside it: a little past the trunk and round the upper arms, less the neck
-  const d = new Float32Array(n), R = Math.ceil(L(D.loose + 0.012) / c), notch = ls.neck[0] + (ls.sternum[0] - ls.neck[0]) * 0.40, nw = L(D.neck), nl = L(0.062);
+  const d = new Float32Array(n), R = Math.ceil(L(D.loose + 0.012) / c), neck = neckline(ls, L);
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
     const j = i * nz + k, x = X(i), z = Z(k); let far = own[j] > 0 ? 0 : L(D.loose) * 2;
     if (far) for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const ii = i + a, kk = k + b; if (ii >= 0 && kk >= 0 && ii < nx && kk < nz && own[ii * nz + kk] > 0) far = Math.min(far, c * Math.hypot(a, b)); }
@@ -167,26 +174,39 @@ export function buildGown(body, ls, scale = 1) {
     d[j] = v;
   }
   for (let it = 0; it < 2; it++) { const q = Float32Array.from(d); for (let i = 1; i < nx - 1; i++) for (let k = 1; k < nz - 1; k++) { let m = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) m += q[(i + a) * nz + k + b]; d[i * nz + k] = m / 9; } }
-  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const f = Math.min(0, X(i) - notch - nl) / nl, g = Z(k) / nw; d[i * nz + k] = Math.min(d[i * nz + k], (Math.hypot(f, g) - 1) * Math.min(nl, nw)); }
-  // 3. the cloth: on the body, spanning its hollows; along its edges it settles
-  const near = around(h, G);
-  const base = spread(h, G, Math.max(1, Math.round(L(D.wide) / c)), c).map(v => (v > L(0.004) ? v + L(D.clear) : L(0.003))), H = tension(base, G, D.steps, L(D.sag));
-  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-    const j = i * nz + k, x = X(i) * s, z = Z(k) * s, e = smooth(d[j] / L(0.06)); H[j] = base[j] + (H[j] - base[j]) * e;
-    // soft folds: long ones down the trunk, flat over the breastbone and deeper toward the sides, a few across; only ever away from the skin
-    const side = 0.25 + 0.75 * smooth(Math.abs(z) / 0.16), w = z / 0.058 + 0.55 * Math.sin(x * 7.3 + 1.1) + 0.35 * Math.sin(x * 17 + z * 9), a = 0.5 + 0.5 * Math.sin(w * 2 * Math.PI), b = 0.5 + 0.5 * Math.sin((x / 0.083 + 0.4 * Math.sin(z * 21)) * 2 * Math.PI);
-    H[j] += L(D.fold) * e * (side * a * a + 0.22 * b * b);
-    underArm(H, j, hi, near, L(0.005));                                                   // the arms, past the sleeves, stay on top
+  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) d[i * nz + k] = Math.min(d[i * nz + k], neck(X(i), Z(k)));
+  // 3. the cloth: on the body, spanning its hollows; along its edges it settles. And once more as it lies while the left arm is lifted
+  //    out of it (wake-anim.js): on the trunk alone, as that arm pulls its skin, and what lay over the arm drawn in to its side. The arm
+  //    then wears buildSleeve's
+  const lay = ({ h, hi }) => {
+    const near = around(h, G), base = spread(h, G, Math.max(1, Math.round(L(D.wide) / c)), c).map(v => (v > L(0.004) ? v + L(D.clear) : L(0.003))), H = tension(base, G, D.steps, L(D.sag));
+    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+      const j = i * nz + k, x = X(i) * s, z = Z(k) * s, e = smooth(d[j] / L(0.06)); H[j] = base[j] + (H[j] - base[j]) * e;
+      // soft folds: long ones down the trunk, flat over the breastbone and deeper toward the sides, a few across; only ever away from the skin
+      const side = 0.25 + 0.75 * smooth(Math.abs(z) / 0.16), w = z / 0.058 + 0.55 * Math.sin(x * 7.3 + 1.1) + 0.35 * Math.sin(x * 17 + z * 9), a = 0.5 + 0.5 * Math.sin(w * 2 * Math.PI), b = 0.5 + 0.5 * Math.sin((x / 0.083 + 0.4 * Math.sin(z * 21)) * 2 * Math.PI);
+      H[j] += L(D.fold) * e * (side * a * a + 0.22 * b * b);
+      underArm(H, j, hi, near, L(0.005));                                                 // the arms, past the sleeves, stay on top
+    }
+    return H;
+  };
+  const bare = kind.map((q, v) => (reg[v] === 5 && pos[v * 3 + 2] > 0 ? 0 : q)), up = pulled.map(pos => survey({ pos, idx: body.idx }, bare, G)).reduce((a, b) => ({ h: a.h.map((v, j) => Math.max(v, b.h[j])), hi: a.hi }));
+  const H = lay(survey(body, kind, G)), off = new Float32Array(n * 3), free = lay(up), flank = new Float32Array(nx);
+  for (let i = 0; i < nx; i++) for (let k = nz - 1; k > nz >> 1 && !flank[i]; k--) if (up.h[i * nz + k] > 0) flank[i] = Z(k);
+  for (let i = nx - 1; i > 0; i--) if (!flank[i - 1]) flank[i - 1] = flank[i];            // above the shoulder: as at the shoulder
+  for (let it = 0; it < 17; it++) { const q = Float32Array.from(flank); for (let i = 0; i < nx; i++) { const a = q[Math.max(0, i - 1)], b = q[Math.min(nx - 1, i + 1)]; flank[i] = it < 5 ? Math.max(a, b, q[i]) : 0.25 * (a + b) + 0.5 * q[i]; } }   // an even line round it, never inside it
+  for (let i = 0; i < nx; i++) for (let k = (nz >> 1) + 1; k < nz; k++) {
+    const j = i * nz + k, z = Z(k), past = z - flank[i] - L(D.wide), z1 = past > 0 ? z - past + L(D.loose) * (1 - Math.exp(-past / L(D.loose))) : z, q = Math.min(nz - 1.001, (z1 + G.E) / (2 * G.E) * (nz - 1)), k1 = Math.floor(q), y = free[i * nz + k1] * (k1 + 1 - q) + free[i * nz + k1 + 1] * (q - k1);
+    off[j * 3 + 1] = y - H[j]; off[j * 3 + 2] = z1 - z;
   }
   // 4. the mesh. u, v in metres along the cloth, for its print; it moves with the skin under it
   const P = new Float32Array(n * 3), UV = new Float32Array(n * 2), I = [], w = new Float32Array(n * 2), jw = new Float32Array(n * 3), under = nearestSkin(body, kind, L(0.05));
   for (let i = 0; i < nx; i++) { const mid = nz >> 1; for (const [from, to, st] of [[mid, nz, 1], [mid - 1, -1, -1]]) { let run = 0; for (let k = from; k !== to; k += st) { const j = i * nz + k; if (k !== mid) run += st * Math.hypot(2 * G.E / (nz - 1), H[j] - H[j - st]); P.set([X(i), H[j], Z(k)], j * 3); UV.set([X(i) * s, run * s], j * 2); } } }
-  for (let j = 0; j < n; j++) { const v = under(P[j * 3], P[j * 3 + 1], P[j * 3 + 2]); if (v < 0) continue; w[j * 2] = body.w[v * 2]; w[j * 2 + 1] = body.w[v * 2 + 1]; if (body.jw) for (let q = 0; q < 3; q++) jw[j * 3 + q] = body.jw[v * 3 + q]; }
+  for (let j = 0; j < n; j++) { const v = under(P[j * 3], P[j * 3 + 1], P[j * 3 + 2]); if (v < 0) continue; w[j * 2] = body.w[v * 2]; w[j * 2 + 1] = body.w[v * 2 + 1]; if (body.jw) for (let q = 1; q < 3; q++) jw[j * 3 + q] = body.jw[v * 3 + q]; }   // never the arm: that leaves it
   const skinW = Float32Array.from(w);
   for (const [a, size] of [[w, 2], [jw, 3]]) for (let it = 0; it < 3; it++) { const q = Float32Array.from(a); for (let i = 1; i < nx - 1; i++) for (let k = 1; k < nz - 1; k++) { const j = i * nz + k; for (let e = 0; e < size; e++) a[j * size + e] = 0.5 * q[j * size + e] + 0.125 * (q[(j - 1) * size + e] + q[(j + 1) * size + e] + q[(j - nz) * size + e] + q[(j + nz) * size + e]); } }
   for (let v = 0; v < w.length; v++) w[v] = Math.max(w[v], skinW[v]);                     // smooth, but never moving less than the skin right under it
   for (let i = 0; i < nx - 1; i++) for (let k = 0; k < nz - 1; k++) { const a = i * nz + k, b = a + nz; I.push(a, b, a + 1, a + 1, b, b + 1); }
-  const full = { pos: P, nrm: clothNormals(P, I, () => [0, 1, 0]), uv: UV, w, jw, idx: I }, sizes = { pos: 3, nrm: 3, uv: 2, w: 2, jw: 3 };
+  const full = { pos: P, nrm: clothNormals(P, I, () => [0, 1, 0]), uv: UV, w, jw, off, idx: I }, sizes = { pos: 3, nrm: 3, uv: 2, w: 2, jw: 3, off: 3 };
   const cloth = cut(full, d, L(D.rim), Infinity, sizes), rim = cut(full, d, 0, L(D.rim), sizes), nc = cloth.pos.length / 3, nr = rim.pos.length / 3, join = (k) => { const o = new Float32Array(cloth[k].length + rim[k].length); o.set(cloth[k]); o.set(rim[k], cloth[k].length); return o; };
   const idx = new Uint32Array(cloth.idx.length + rim.idx.length); idx.set(cloth.idx); idx.set(rim.idx.map(v => v + nc), cloth.idx.length);
   const at = (x, z) => {
@@ -194,6 +214,29 @@ export function buildGown(body, ls, scale = 1) {
     const u = fi - i, v = fk - k, mix = (a) => (a[i * nz + k] * (1 - v) + a[i * nz + k + 1] * v) * (1 - u) + (a[(i + 1) * nz + k] * (1 - v) + a[(i + 1) * nz + k + 1] * v) * u; return mix(d) >= 0 ? mix(H) : 0;
   };
   return { ...Object.fromEntries(Object.keys(sizes).map(k => [k, join(k)])), idx, tint: Float32Array.from({ length: (nc + nr) * 3 }, (_, i) => (i < nc * 3 ? 1 : D_RIM[i % 3])), region: new Uint8Array(nc + nr).fill(3), at };
+}
+/** The left sleeve by itself, all round the arm: what that arm wears while it is lifted (off: its way out to there; at rest it is just
+ *  inside the skin of the arm, under the gown). It is the skin of the shoulder and upper arm, a little larger, so it moves exactly as
+ *  they do and cannot tear or let them through; on the trunk it runs on under the gown, short of its neck, as far as the skin still
+ *  moves with the arm (body.arm, body.jw: Scene's fromArm), and further down the flank, which shows below the arm: the gown, a cloth
+ *  laid from above, is open there. */
+export function buildSleeve(body, ls, scale = 1) {
+  const s = scale || 1, L = (m) => m / s, { pos, nrm, idx, region, w, jw } = body, n = region.length, a = armOf(body, 1, L), len = L(GOWN.sleeve - 0.008), d = new Float32Array(n).fill(-1), neck = neckline(ls, L);
+  const e1 = [0, 1, 0].map((v, c) => v - a.d[c] * a.d[1]), l1 = Math.hypot(...e1), e2 = [a.d[1] * e1[2] - a.d[2] * e1[1], a.d[2] * e1[0] - a.d[0] * e1[2], a.d[0] * e1[1] - a.d[1] * e1[0]];
+  const P = Float32Array.from(pos), off = new Float32Array(n * 3), uv = new Float32Array(n * 2), arm = [];
+  for (let v = 0; v < n; v++) {
+    const p = v * 3; if (pos[p + 2] < 0 || body.arm[v] < -0.34) continue;
+    const q = [0, 1, 2].map(c => pos[p + c] - a.S[c]), along = q[0] * a.d[0] + q[1] * a.d[1] + q[2] * a.d[2];
+    d[v] = region[v] === 5 ? len - along : Math.min(L(0.08 + 0.22 * smooth((a.S[1] - pos[p + 1]) * s / 0.06) + GOWN.rim + body.arm[v]), neck(pos[p], pos[p + 2]) - L(0.004));
+    const th = Math.atan2((q[0] * e2[0] + q[1] * e2[1] + q[2] * e2[2]) / l1, (q[0] * e1[0] + q[1] * e1[1] + q[2] * e1[2]) / l1), t = clamp01(along / len) * smooth(body.arm[v] / 0.05), out = L(0.005 + 0.009 * t * t + 0.002 * t * (1 + Math.sin(5 * th + 0.7)));   // looser toward its hem, in soft folds; close to the skin on the trunk, where the gown covers it
+    const rest = out - (out + L(0.003)) * smooth(body.arm[v] / 0.03); for (let c = 0; c < 3; c++) { P[p + c] += nrm[p + c] * rest; off[p + c] = nrm[p + c] * (out - rest); }
+    uv[v * 2] = along * s; uv[v * 2 + 1] = Math.abs(th) * 0.055;                          // its print, in metres; mirrored under the arm, so it has no seam
+  }
+  for (let t = 0; t < idx.length; t += 3) if (region[idx[t]] === 5 && region[idx[t + 1]] === 5 && region[idx[t + 2]] === 5) arm.push(idx[t], idx[t + 1], idx[t + 2]);
+  const m = { pos: P, nrm, uv, w, jw, off, jg: body.jg }, sizes = { pos: 3, nrm: 3, uv: 2, w: 2, jw: 3, off: 3, ...(body.jg ? { jg: 3 } : {}) }, cloth = cut({ ...m, idx }, d, L(GOWN.rim), Infinity, sizes), rim = cut({ ...m, idx: arm }, d, 0, L(GOWN.rim), sizes), nc = cloth.pos.length / 3;
+  const out = Object.fromEntries(Object.keys(sizes).map(k => { const o = new Float32Array(cloth[k].length + rim[k].length); o.set(cloth[k]); o.set(rim[k], cloth[k].length); return [k, o]; })), all = new Uint32Array(cloth.idx.length + rim.idx.length);
+  all.set(cloth.idx); all.set(rim.idx.map(v => v + nc), cloth.idx.length);
+  return { ...out, idx: all, tint: Float32Array.from({ length: out.pos.length }, (_, i) => (i < nc * 3 ? 1 : D_RIM[i % 3])) };
 }
 const D_RIM = [2.15, 1.55, 1.35];               // the piping, against the colour of the cloth: near white
 /** Nearest vertex of the skin that carries the cloth: (x, y, z) -> its number, or -1 when there is none within r. */
@@ -278,7 +321,8 @@ export function buildDrape(body, ls, scale = 1, gown = null) {
 export function tuckIn(gown, sheet, scale = 1) {
   const s = scale || 1, P = gown.pos, Q = sheet.pos; gown.skin = Float32Array.from(gown.nrm);
   for (let v = 0; v < P.length / 3; v++) {
-    const p = v * 3, q = P[p] > sheet.edge + GOWN.cell / 2 / s ? -1 : sheet.node(P[p], P[p + 2]); if (q < 0) continue;
+    const p = v * 3, q = P[p] > sheet.edge + GOWN.cell / 2 / s ? -1 : sheet.node(P[p], P[p + 2]), held = smooth((P[p] - sheet.edge) * s / 0.05 - 0.2); for (let c = 0; c < 3; c++) gown.off[p + c] *= held;   // the sheet holds it down there, whatever the arm does
+    if (q < 0) continue;
     const x = Q[q * 3], z = Q[q * 3 + 2], y = gown.at(x, z) || P[p + 1];
     gown.uv[v * 2] += (x - P[p]) * s; gown.uv[v * 2 + 1] += (z - P[p + 2]) * s;
     P[p] = x; P[p + 1] = Math.min(y + 0.006 / s, Math.max(0, Q[q * 3 + 1] - 0.002 / s)); P[p + 2] = z; gown.skin.set([0, 1, 0], p); gown.w[v * 2] = sheet.w[q * 2];

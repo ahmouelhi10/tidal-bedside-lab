@@ -70,3 +70,19 @@ export function top(m, keep = () => true, cell = 0.02) {
     return y;
   };
 }
+
+const unit = (a) => { const l = Math.hypot(...a); return a.map(v => v / l); };
+/** What a camera far away in direction d sees of a mesh, round the point c, in a picture W pixels across, each px wide: per pixel how near
+ *  the surface is (Z), which triangle it is (T), whether that turns its inside to us (inside) and how far up the bed the point lies (along). */
+export function look(m, d, c, px, W) {
+  const U = unit(cross(Math.abs(d[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0], d)), V = cross(d, U), P = m.pos, I = m.idx, n = P.length / 3, u = new Float32Array(n), v = new Float32Array(n), w = new Float32Array(n), Z = new Float32Array(W * W).fill(-1e9), T = new Int32Array(W * W).fill(-1), inside = new Uint8Array(W * W);
+  for (let i = 0; i < n; i++) { const p = [P[i * 3] - c[0], P[i * 3 + 1] - c[1], P[i * 3 + 2] - c[2]]; u[i] = dot(p, U) / px + W / 2; v[i] = dot(p, V) / px + W / 2; w[i] = dot(p, d); }
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], e = I[t + 2], x0 = Math.max(0, Math.ceil(Math.min(u[a], u[b], u[e]))), x1 = Math.min(W - 1, Math.floor(Math.max(u[a], u[b], u[e]))), y0 = Math.max(0, Math.ceil(Math.min(v[a], v[b], v[e]))), y1 = Math.min(W - 1, Math.floor(Math.max(v[a], v[b], v[e]))), det = (v[b] - v[e]) * (u[a] - u[e]) + (u[e] - u[b]) * (v[a] - v[e]); if (Math.abs(det) < 1e-9) continue;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const k = ((v[b] - v[e]) * (x - u[e]) + (u[e] - u[b]) * (y - v[e])) / det, l = ((v[e] - v[a]) * (x - u[e]) + (u[a] - u[e]) * (y - v[e])) / det, r = 1 - k - l; if (k < -1e-5 || l < -1e-5 || r < -1e-5) continue;
+      const z = k * w[a] + l * w[b] + r * w[e], q = y * W + x; if (z > Z[q]) { Z[q] = z; T[q] = t; inside[q] = det > 0 ? 0 : 1; }
+    }
+  }
+  return { Z, T, inside, along: (q) => (U[0] * (q % W - W / 2) + V[0] * (Math.floor(q / W) - W / 2)) * px + d[0] * Z[q] + c[0] };
+}

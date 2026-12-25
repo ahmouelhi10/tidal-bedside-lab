@@ -38,9 +38,9 @@ export function movePoint(p, U, j = [0, 0, 0]) {
   const [cr, an, lf] = U.axes, c = dot(p, cr);
   if (m[1] || m[2] || m[3]) {
     const S = U.arm.slice(0, 3), D = U.armD.slice(0, 3), k = norm(cross(D, an)), t = dot(sub(p, S), D);
-    const aw = j[0] * smooth(-0.03, 0.05, t), fw = aw * smooth(U.arm[3] - 0.03, U.arm[3] + 0.04, t);
+    const aw = j[0], fw = aw * smooth(U.arm[3] - 0.03, U.arm[3] + 0.04, t), tw = aw * smooth(0.1 * U.arm[3], 0.9 * U.arm[3], t);
     const E = add(S, sc(D, U.arm[3]));
-    p = add(E, rotA(sub(p, E), k, m[2] * fw)); p = add(S, rotA(sub(p, S), k, m[1] * aw)); p = add(S, rotA(sub(p, S), cr, -m[3] * aw));
+    p = add(E, rotA(sub(p, E), k, m[2] * fw)); p = add(S, rotA(sub(p, S), D, m[3] * tw)); p = add(S, rotA(sub(p, S), U.armK, m[1] * aw));
   }
   if (m2[0] || m2[1]) {
     const phi = m2[0] * j[1] + m2[1] * j[2];
@@ -55,16 +55,40 @@ export function movePoint(p, U, j = [0, 0, 0]) {
   return p;
 }
 
-// one movement: rises, holds (with a little fumbling), falls; values are [headTurn, shoulder, elbow, across, kneeL, kneeR]
+/** How this patient's left hand gets to T (by the mouth): the shoulder swings about one axis, the upper arm turns about its own
+ *  length and the elbow bends, a hinge. S, E, H: the shoulder, the elbow and the finger pads at rest; an: the way up from the bed;
+ *  depth(q, r): how deep a ball of radius r at q would lie in the body (0: clear of it). The elbow can stand anywhere on a circle
+ *  round the line from the shoulder to T; it goes where the arm clears the chest all the way up, with the least movement.
+ *  Returns { axis: the shoulder's, pose: [swing, elbow, turn] (rad) }. r: how thick the arm is at the elbow and at the wrist. */
+export function reachPose({ S, E, H, T, an, depth = () => 0, r = [0.05, 0.03] }) {
+  const u0 = norm(sub(E, S)), h0 = norm(cross(u0, an)), v0 = cross(h0, u0), a = Math.hypot(...sub(E, S)), b = Math.hypot(...sub(H, E)), f0 = norm(sub(H, E)), len = Math.hypot(...sub(T, S));
+  const d = clamp(len, Math.abs(a - b) * 1.05, (a + b) * 0.98), u = norm(sub(T, S)), ca = (a * a + d * d - b * b) / (2 * a * d), C = add(S, sc(u, a * ca)), R = a * Math.sqrt(Math.max(0, 1 - ca * ca)), goal = add(S, sc(u, d));
+  const e1 = norm(sub(sub(E, C), sc(u, dot(sub(E, C), u)))), e2 = cross(u, e1), fu = dot(f0, u0), fv = dot(f0, v0), fh = dot(f0, h0), rf = Math.hypot(fu, fv), psi = Math.atan2(fv, fu);
+  const on = [[0.7, 0, 0], [1, 0, 0], [1, 0.2, 0], [1, 0.4, 0], [1, 0.6, 0], [1, 0.8, 0], [1, 0.97, 0]].map(([p, q]) => ({ p: add(S, add(sc(sub(E, S), p), sc(sub(H, E), q))), r: r[0] + (r[1] - r[0]) * Math.min(1, q / 0.7) }));
+  const rest = on.map(o => depth(o.p, o.r)); let best = null;
+  for (let i = 0; i < 72; i++) {
+    const ph = i * Math.PI / 36, Q = add(add(C, sc(e1, R * Math.cos(ph))), sc(e2, R * Math.sin(ph))), u1 = norm(sub(Q, S)), swing = Math.acos(clamp(dot(u0, u1), -1, 1)); if (swing > 2.2) continue;
+    const c = cross(u0, u1), axis = Math.hypot(...c) > 1e-6 ? norm(c) : h0, g = rotA(norm(sub(goal, Q)), axis, -swing), gu = dot(g, u0), bend = Math.acos(clamp(gu / rf, -1, 1)) - psi;
+    let turn = Math.atan2(dot(g, h0), dot(g, v0)) - Math.atan2(fh, fu * Math.sin(bend) + fv * Math.cos(bend)); turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const U = { axes: [[1, 0, 0], an, [0, 0, 1]], arm: [...S, a], armD: u0, armK: axis, move2: [0, 0, 0, 0] }; let deep = 0;
+    for (const s of [0.25, 0.5, 0.75, 1]) { U.move = [0, swing * s, bend * s, turn * s]; on.forEach((o, n) => { deep = Math.max(deep, depth(movePoint(o.p, U, [1, 0, 0]), o.r) - rest[n]); }); }
+    const cost = swing + 0.35 * Math.abs(turn) + 25 * deep; if (!best || cost < best.cost) best = { cost, axis, pose: [swing, bend, turn], deep, elbow: Q };
+  }
+  return best;
+}
+
+// one movement: rises, holds (with a little fumbling), falls; values are [headTurn, shoulder, elbow, upper arm's turn, kneeL, kneeR], in
+// radians, but for the arm in parts of this patient's own reach to the face (reachPose)
 const ACTIONS = {
-  reach: { rise: 0.9, hold: 2.2, fall: 1.1, pose: [0, 1.2, 2.15, 1.0, 0, 0], fumble: true },   // hand up to the face / the tube
+  reach: { rise: 0.9, hold: 2.2, fall: 1.1, pose: [0, 1, 1, 1, 0, 0], fumble: true },   // hand up to the face / the tube
   turn: { rise: 0.8, hold: 1.2, fall: 1.0, pose: [0.45, 0, 0, 0, 0, 0] },
   knee: { rise: 1.0, hold: 1.6, fall: 1.2, pose: [0, 0, 0, 0, 0.4, 0] },              // kept modest: the sheet over the thigh only partly follows
-  withdraw: { rise: 0.25, hold: 0.7, fall: 1.2, pose: [0.35, 0.35, 0.9, 0, 0.35, 0] },
+  withdraw: { rise: 0.25, hold: 0.7, fall: 1.2, pose: [0.35, 0.3, 0.42, 0.3, 0.35, 0] },
 };
 
 export class WakeAnim {
-  constructor() { this.t = 0; this.next = 2.5; this.cur = null; this.n = 0; this.out = { move: [0, 0, 0, 0], move2: [0, 0, 0, 0] }; this.wasPainful = false; this.v = [0, 0, 0, 0, 0, 0]; }
+  /** reach: this patient's arm angles with the hand at the face [shoulder, elbow, upper arm's turn] (reachPose). */
+  constructor(reach = [1.15, 2.1, 0.6]) { this.reach = reach; this.t = 0; this.next = 2.5; this.cur = null; this.n = 0; this.out = { move: [0, 0, 0, 0], move2: [0, 0, 0, 0] }; this.wasPainful = false; this.v = [0, 0, 0, 0, 0, 0]; }
 
   /** dt: real seconds; ctx: { painful (a painful gesture is under way), busy: Set of 'head' | 'armL' | 'legL' | 'legR' }. */
   update(dt, p, ctx = {}) {
@@ -92,7 +116,8 @@ export class WakeAnim {
         goal = A.pose.map(v => v * amp);
         goal[0] *= s;                                                     // which way the head turns
         if (this.cur.k === 'knee' || this.cur.k === 'withdraw') { if (s < 0) [goal[4], goal[5]] = [goal[5], goal[4]]; }
-        if (A.fumble) { const f = Math.sin(e * 5.3) * Math.sin(e * 2.1 + 1); goal[2] += 0.12 * amp * f; goal[3] += 0.1 * amp * Math.sin(e * 3.7); }
+        goal = goal.map((v, i) => (i > 0 && i < 4 ? v * this.reach[i - 1] : v));
+        if (A.fumble) { const f = Math.sin(e * 5.3) * Math.sin(e * 2.1 + 1); goal[2] -= 0.07 * amp * (1 + f); goal[3] += 0.1 * amp * Math.sin(e * 3.7); }   // the fingers open and shut on the tube, never into the face
       }
     }
     if (busy.has('head')) goal[0] = 0;

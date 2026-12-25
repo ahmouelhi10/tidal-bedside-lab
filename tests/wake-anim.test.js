@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mk } from './helpers/bots.js';
-import { WakeAnim, wakeDrive, movePoint } from '../src/web/wake-anim.js';
+import { WakeAnim, wakeDrive, movePoint, reachPose } from '../src/web/wake-anim.js';
 
 // body frame like the patient mesh: +x cranial, +y anterior, +z the patient's left; neck at x -0.26, chest half-width 0.2
 const U0 = { axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], ref: [-0.5, -0.3, 0], cprRef: [-0.26, 0.07, 0.2, -1.75],
-  arm: [-0.34, 0.08, 0.27, 0.3], armD: [-0.99, -0.03, 0.12, 0], leg: [-0.85, -1.28, 0.09, 0.06] };
+  arm: [-0.34, 0.08, 0.27, 0.3], armD: [-0.99, -0.03, 0.12, 0], armK: [0, 1, 0], leg: [-0.85, -1.28, 0.09, 0.06] };
 const U = (move, move2 = [0, 0, 0, 0]) => ({ ...U0, move, move2 });
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -15,10 +15,18 @@ test('no movement: every point stays where it is', () => {
 });
 
 test('reaching: the left hand comes up from beside the thigh to the face; the chest (not part of the arm) does not move', () => {
-  const hand = [-1.0, 0.05, 0.36], face = [-0.15, 0.24, 0.02], q = movePoint(hand, U([0, 1.2, 2.15, 1.0]), [1, 0, 0]);
-  assert.ok(dist(q, face) < 0.2 && dist(hand, face) > 0.8, `hand ends ${dist(q, face).toFixed(2)} m from the face`);
-  const chest = [-0.45, 0.22, 0.05]; assert.ok(dist(movePoint(chest, U([0, 1.2, 2.15, 1.0])), chest) < 1e-9);
-  const elbow = [-0.64, 0.07, 0.31], up = movePoint(elbow, U([0, 0, 2.0, 0]), [1, 0, 0]); assert.ok(dist(up, elbow) < 0.03, 'bending the elbow leaves the upper arm');
+  const hand = [-1.0, 0.05, 0.36], face = [-0.15, 0.24, 0.02], S = U0.arm.slice(0, 3), k = 1 / Math.hypot(...U0.armD), E = S.map((v, i) => v + U0.armD[i] * k * U0.arm[3]);
+  const R = reachPose({ S, E, H: hand, T: face, an: [0, 1, 0] }), up = (part) => ({ ...U([0, ...R.pose.map(a => a * part)]), armD: U0.armD.map(v => v * k), armK: R.axis }), q = movePoint(hand, up(1), [1, 0, 0]);
+  assert.ok(dist(q, face) < 0.03 && dist(hand, face) > 0.8, `hand ends ${dist(q, face).toFixed(2)} m from the face`);
+  assert.ok(R.pose[1] > 0 && R.pose[1] < 2.7, `the elbow bends forward, by ${(R.pose[1] * 57.3).toFixed(0)} degrees`);        // 150 is all it can do
+  const chest = [-0.45, 0.22, 0.05]; assert.ok(dist(movePoint(chest, up(1)), chest) < 1e-9);
+  const elbow = [-0.64, 0.07, 0.31], bent = movePoint(elbow, U([0, 0, 2.0, 0]), [1, 0, 0]); assert.ok(dist(bent, elbow) < 0.03, 'bending the elbow leaves the upper arm');
+});
+
+test('reaching over a big chest: the arm goes round it, with the least detour that clears it', () => {
+  const S = [-0.34, 0.08, 0.27], E = [-0.64, 0.07, 0.31], H = [-1.0, 0.05, 0.36], T = [-0.15, 0.24, 0.04], an = [0, 1, 0], ball = (c, R) => (q, r) => Math.max(0, R + r - Math.hypot(...q.map((v, i) => v - c[i])));
+  const free = reachPose({ S, E, H, T, an }), chest = ball([-0.5, 0.05, 0], 0.24), over = reachPose({ S, E, H, T, an, depth: chest });
+  assert.ok(over.deep < 0.005, `the arm passes ${(over.deep * 1000).toFixed(0)} mm into it`); assert.ok(over.elbow[1] > free.elbow[1] + 0.03 && over.elbow[2] > free.elbow[2] + 0.03, 'the elbow goes higher and further out'); assert.ok(over.pose[0] < free.pose[0] + 0.5, 'and no higher than it must');
 });
 
 test('knee drawn up: the knee rises, the foot stays on the bed, the other leg stays', () => {

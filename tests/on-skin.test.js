@@ -59,6 +59,16 @@ test('the cuff goes round the arm above the elbow, the clip on a fingertip, and 
   assert.ok(clipMesh().pos.length / 3 < 1200 && electrodeMesh([1, 0, 0]).pos.length / 3 < 400, 'light enough for a phone');
 });
 
+test('the cuff sits on the arm of the heaviest patients too, 2 to 3 cm above the elbow: even edges, nothing caught in the armpit', () => {
+  for (const [sex, weightKg, heightCm] of [['F', 120, 160], ['F', 127, 140], ['F', 150, 160], ['F', 250, 197], ['M', 166, 160], ['M', 250, 210]]) {
+    const kit = bay({ sex, weightKg, heightCm }).scene.kit, F = kit.F, u = kit.unit, S = F.arm.slice(0, 3), D = F.armD.slice(0, 3), c = kit.cuff(), who = `${sex} ${heightCm} cm ${weightKg} kg`, rings = new Map(); let hi = -9;
+    for (let i = 0; i < c.pos.length / 3; i++) { const d = sub(at(c.pos, i), S), s = dot(d, D); hi = Math.max(hi, s / u); }
+    const gap = F.arm[3] / u - hi; assert.ok(gap > 0.015 && gap < 0.035, `${who}: its lower edge is ${(gap * 100).toFixed(1)} cm above the elbow`);
+    for (let t = 0; t < c.idx.length; t += 3) for (let e = 0; e < 3; e++) { const a = c.idx[t + e], b = c.idx[t + (e + 1) % 3], k = Math.min(a, b); if (!rings.has(k)) rings.set(k, 0); rings.set(k, Math.max(rings.get(k), dist(at(c.pos, a), at(c.pos, b)) / u)); }
+    const long = Math.max(...rings.values()); assert.ok(long < 0.045, `${who}: one of its cells is ${(long * 100).toFixed(1)} cm long`);   // 1 to 2 cm as made
+  }
+});
+
 test('the shoulder is the shoulder at every weight: the arm of a heavy patient does not turn about the elbow', () => {
   let ref = null;
   for (const weightKg of [55, 78, 100, 120, 150, 180]) {

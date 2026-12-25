@@ -3,7 +3,8 @@
 // head and everything on them (lines, tubes, monitoring, the hands working there). The renderer does the same turn per vertex
 // (renderer.js bendW); bendPoint() below is that maths for the camera, the floating labels and picking. Anything off the bed
 // (more than ~0.7 m to the side, or below the mattress: the IV pole, the drain bottle, the ventilator) stays put, so the lines
-// running to it stretch from the patient to the equipment. The bend is spread over the hips so the body curves instead of folding.
+// running to it stretch from the patient to the equipment. The bend is spread over the hips so the body curves instead of folding,
+// and further for what stands high above the hinge: a big belly would otherwise be pushed through itself and through the sheet.
 // Angle (30°), motor speed (~3.5°/s, like an electric bed) and the hinge level are design values judged on screen.
 
 export const HEAD_UP_RAD = 30 * Math.PI / 180, BED_RATE = 3.5 * Math.PI / 180, BEND_ZONE = 0.12;
@@ -12,7 +13,8 @@ const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); ret
 
 /** How much of the turn a world point gets (0..1): along the bed past the hinge, on the bed, not below the mattress. */
 export function bendWeight(w, U) {
-  return smooth(U[0] - BEND_ZONE, U[0] + BEND_ZONE, w[0]) * smooth(0.62, 0.70, w[1]) * (1 - smooth(0.70, 0.80, Math.abs(w[2])));
+  const z = BEND_ZONE + 0.55 * Math.max(0, w[1] - U[1] - 0.2);
+  return smooth(U[0] - z, U[0] + z, w[0]) * smooth(0.62, 0.70, w[1]) * (1 - smooth(0.70, 0.80, Math.abs(w[2])));
 }
 
 /** U: [hinge x, pivot y, angle (rad), 0] (the renderer's uBend). Returns the point carried by the back section. */

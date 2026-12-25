@@ -2,14 +2,14 @@
 // world-to-screen projection for the floating markers. Read-only view of engine state.
 import { PAD_TURN, neckUp, Gestures } from './gestures.js';
 import { breathPose, breathFrame, breathWave, drapeWeights } from './breathing.js';
-import { buildDrape, buildGown, tuckIn } from './gl/drape.js';
+import { buildDrape, buildGown, buildSleeve, gridOf, survey, tuckIn } from './gl/drape.js';
 import { FaceAnim } from './face.js';
 import { CprAnim } from './cpr-anim.js';
 import { BodyAnim } from './body-anim.js';
 import { SkinAnim } from './skin.js';
 import { PupilAnim } from './pupils.js';
 import { bloodState } from './blood.js';
-import { WakeAnim, movePoint } from './wake-anim.js';
+import { WakeAnim, movePoint, reachPose } from './wake-anim.js';
 import { BedAnim, bendPoint, bendWeight, turnDir } from './bed.js';
 import { RescuerAnim, posture, rescuerFlex, bagger } from './rescuer-anim.js';
 import { DripAnim, dropAt } from './drip.js';
@@ -68,12 +68,56 @@ function jointWeights(m, sheet) {
   }
   return w;
 }                                             // hands.glb finger morph targets, weights in opts.act / opts.relax
-/** The skin over the point of the left shoulder, as vertex numbers of the patient mesh (every body is a morph of the same one). */
-function shoulderPatch(pos, marks) {
-  const at = (k) => marks[k].anchorVertex * 3, mid = pos[at('sternum') + 2], edge = Math.abs(pos[at('L_mal5') + 2] - mid) + 0.06, out = []; let top = -Infinity;
+/** How far each point of the skin is, over the skin, from where the left arm meets the trunk (m; negative on the trunk). It says how
+ *  much of the arm's movement the point follows, from none 8 cm before that line to all of it 12 cm beyond. The arm then turns in the
+ *  shoulder like a ball in its socket: the skin round it is only sheared, never folded inside out. Found once, on the unmorphed mesh;
+ *  points that lie together (the seams of the texture) stay together. */
+function fromArm({ pos, idx }, region) {
+  const n = region.length, first = new Map(), id = new Int32Array(n), D = new Float64Array(n).fill(Infinity), E = [], left = (v) => region[v] === 5 && pos[v * 3 + 2] > 0;
+  for (let v = 0; v < n; v++) { const k = `${Math.round(pos[v * 3] * 1e5)},${Math.round(pos[v * 3 + 1] * 1e5)},${Math.round(pos[v * 3 + 2] * 1e5)}`; if (!first.has(k)) first.set(k, v); id[v] = first.get(k); }
+  for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = id[idx[t + e]], b = id[idx[t + (e + 1) % 3]]; if (a >= b || Math.max(pos[a * 3 + 2], pos[b * 3 + 2]) < 0) continue;
+    const l = Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2]); if (left(a) === left(b)) E.push(a, b, l); else { D[a] = Math.min(D[a], l / 2); D[b] = Math.min(D[b], l / 2); }
+  }
+  for (let more = true; more;) { more = false; for (let i = 0; i < E.length; i += 3) { const a = E[i], b = E[i + 1], l = E[i + 2]; if (D[a] + l < D[b]) { D[b] = D[a] + l; more = true; } else if (D[b] + l < D[a]) { D[a] = D[b] + l; more = true; } } }
+  return Float32Array.from({ length: n }, (_, v) => (left(id[v]) ? D[id[v]] : -D[id[v]]));
+}
+/** How a value of the vertices (one of every `size` numbers of w) changes along the surface at each: the slope in each triangle, averaged. */
+function slopeOf({ pos, idx }, w, size) {
+  const n = pos.length / 3, G = new Float32Array(n * 3), A = new Float32Array(n);
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2], wa = w[a * size], wb = w[b * size] - wa, wc = w[c * size] - wa; if (!wa && !wb && !wc) continue;
+    const e = [0, 1, 2].map(i => pos[b * 3 + i] - pos[a * 3 + i]), f = [0, 1, 2].map(i => pos[c * 3 + i] - pos[a * 3 + i]), ee = vec3.dot(e, e), ff = vec3.dot(f, f), ef = vec3.dot(e, f), det = ee * ff - ef * ef; if (det < 1e-14) continue;
+    const p = (wb * ff - wc * ef) / det, q = (wc * ee - wb * ef) / det, area = Math.sqrt(det); for (const v of [a, b, c]) { A[v] += area; for (let i = 0; i < 3; i++) G[v * 3 + i] += area * (e[i] * p + f[i] * q); }
+  }
+  for (let v = 0; v < n; v++) if (A[v]) for (let i = 0; i < 3; i++) G[v * 3 + i] /= A[v];
+  return G;
+}
+/** The left arm's joints as patches of skin (vertex numbers of the patient mesh: every body is a morph of the same one): over the
+ *  point of the shoulder, round the elbow and the wrist, the finger pads. */
+function armPatches(pos, region, marks) {
+  const at = (k) => marks[k].anchorVertex * 3, mid = pos[at('sternum') + 2], edge = Math.abs(pos[at('L_mal5') + 2] - mid) + 0.06, shoulder = [], arm = []; let top = -Infinity;
   for (let i = 0; i < pos.length; i += 3) if (pos[i + 2] - mid > edge) top = Math.max(top, pos[i]);
-  for (let i = 0; i < pos.length; i += 3) if (pos[i + 2] - mid > edge && pos[i] > top - 0.05) out.push(i / 3);
-  return out;
+  for (let i = 0; i < pos.length; i += 3) if (pos[i + 2] - mid > edge && pos[i] > top - 0.05) shoulder.push(i / 3);
+  for (let v = 0; v < region.length; v++) if (region[v] === 5 && pos[v * 3 + 2] > mid) arm.push(v);
+  let tip = arm[0]; for (const v of arm) if (pos[v * 3] < pos[tip * 3]) tip = v;                                  // the longest finger's
+  const S = [0, 1, 2].map(c => shoulder.reduce((a, v) => a + pos[v * 3 + c], 0) / shoulder.length), D = vec3.sub([0, 1, 2].map(c => pos[tip * 3 + c]), S), L2 = vec3.dot(D, D);
+  const along = (v) => ((pos[v * 3] - S[0]) * D[0] + (pos[v * 3 + 1] - S[1]) * D[1] + (pos[v * 3 + 2] - S[2]) * D[2]) / L2, ring = (f, w) => arm.filter(v => Math.abs(along(v) - f) < w);   // parts of the way from the shoulder to the fingertip
+  return { shoulder, elbow: ring(0.42, 0.018), wrist: ring(0.73, 0.014), pads: ring(0.93, 0.02) };
+}
+/** The level of the soles along the body (skin: feet, knees), into its frame F. */
+function solesOf(F, P) { let lo = Infinity; for (let i = 0; i < P.length; i += 3) lo = Math.min(lo, P[i] * F.axes[0] + P[i + 1] * F.axes[1] + P[i + 2] * F.axes[2]); F.cprRef[3] = lo; }
+/** The skin of the trunk as the left arm pulls it, part of the way up to the face. */
+function pulledSkin(m, F, part) {
+  const P = Float32Array.from(m.pos), U = { axes: [F.axes.slice(0, 3), F.axes.slice(3, 6), F.axes.slice(6, 9)], arm: F.arm, armD: F.armD, armK: F.armK, move: [0, ...F.reach.map(a => a * part)], move2: [0, 0, 0, 0] };
+  for (let v = 0; v < m.region.length; v++) if (m.jw[v * 3] > 0 && m.region[v] !== 5) P.set(movePoint([P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], U, [m.jw[v * 3], 0, 0]), v * 3);
+  return P;
+}
+/** How high the body reaches at a point of the bed, its left arm left out: what a moving arm has to stay above. A clothed one, breathing. */
+function bodyTop(m, lf, mid, S, scale) {
+  const c = 0.02 / scale, n = m.region.length, kind = new Uint8Array(n); for (let v = 0; v < n; v++) kind[v] = m.region[v] === 5 && m.pos[v * 3] * lf[0] + m.pos[v * 3 + 1] * lf[1] + m.pos[v * 3 + 2] * lf[2] > mid ? 0 : 1;
+  const G = gridOf(0.02 / scale, S[0] - 0.5 / scale, 0.5 / scale, c), { h } = survey(m, kind, G);
+  return (x, z) => { const i = Math.round((G.x0 - x) / (G.x0 - G.x1) * (G.nx - 1)), k = Math.round((z + G.E) / (2 * G.E) * (G.nz - 1)); return i < 0 || k < 0 || i >= G.nx || k >= G.nz ? 0 : h[i * G.nz + k] > 0 ? h[i * G.nz + k] + 0.02 / scale : 0; };
 }
 const HOTSPOTS = [
   ['head', 'airway', 0.17, 'hs_head'], ['chest', 'sternum', 0.17, 'hs_chest'], ['rarm', 'rightArmIV', 0.11, 'hs_rarm'], ['larm', 'leftArm', 0.11, 'hs_larm'],
@@ -302,20 +346,22 @@ export class Scene {
   /** Frame a site for an action, then glide back to the overview of the patient after holdS seconds. */
   focus(name, holdS = 2.5) { this.setCamera(name); this.returnAt = this.t + (this.tw ? this.tw.dur : 0) + holdS; }
 
-  /** Joints for the waking movements (wake-anim.js), from this patient's mesh: the left shoulder pivot and the arm's direction
-   *  (upper arm ~42 % of shoulder-to-fingertip), the hip at the groin crease and the knee a femur below it (~24.5 % of stature). */
-  _jointFrame(F, P, ls) {
-    const cr = F.axes.slice(0, 3), an = F.axes.slice(3, 6), lf = F.axes.slice(6, 9), d3 = (a, i) => a[0] * P[i] + a[1] * P[i + 1] + a[2] * P[i + 2];
-    const hwid = F.cprRef[2], mid = F.ref[2]; let tip = null;
-    for (let i = 0; i < P.length; i += 3) { const lat = d3(lf, i) - mid; if (lat < hwid + 0.03) continue; const c = d3(cr, i); if (!tip || c < tip[0]) tip = [c, d3(an, i), lat]; }
-    if (!tip) return;
-    // the point of the shoulder: always the same patch of skin, picked on the unmorphed body where the arm stands clear of the
-    // chest. Looked for on a heavy patient's own outline it slid down to the elbow, and the arm then turned about that.
-    const Q = this._shoulderV ??= shoulderPatch(this.asset?.glb?.meshes?.patient_body?.pos, this.asset?.meta?.landmarks);
-    let top = -Infinity, sa = 0, sl = 0; for (const v of Q) { const i = v * 3; top = Math.max(top, d3(cr, i)); sa += d3(an, i); sl += d3(lf, i) - mid; }
-    const S = [top - 0.035, sa / Q.length, sl / Q.length], toMesh = (c, a, l) => [0, 1, 2].map(j => cr[j] * c + an[j] * a + lf[j] * (l + mid));
-    const s0 = toMesh(...S), t0 = toMesh(...tip), D = vec3.sub(t0, s0), L = Math.hypot(...D);
-    F.arm = [...s0, 0.42 * L]; F.armD = [...vec3.scale(D, 1 / L), 0];
+  /** Joints for the waking movements (wake-anim.js), from this patient's mesh: the left shoulder and elbow and how the hand gets to
+   *  the face, the hip at the groin crease and the knee a femur below it (~24.5 % of stature). */
+  _jointFrame(F, m, ls, scale) {
+    const P = m.pos, cr = F.axes.slice(0, 3), an = F.axes.slice(3, 6), lf = F.axes.slice(6, 9), d3 = (a, i) => a[0] * P[i] + a[1] * P[i + 1] + a[2] * P[i + 2];
+    const hwid = F.cprRef[2], mid = F.ref[2];
+    // the shoulder, the elbow and the finger pads: always the same patches of skin, picked on the unmorphed body where the arm stands
+    // clear of the chest. Looked for on the patient's own outline the shoulder of a heavy one slid down to the elbow, and the
+    // fingertip of a thin one was a toe: the arm then turned about that.
+    const J = this._armV ??= armPatches(this.asset.glb.meshes.patient_body.pos, m.region, this.asset.meta.landmarks), mean = (vs) => [0, 1, 2].map(c => vs.reduce((a, v) => a + P[v * 3 + c], 0) / vs.length);
+    let top = -Infinity, sa = 0, sl = 0; for (const v of J.shoulder) { const i = v * 3; top = Math.max(top, d3(cr, i)); sa += d3(an, i); sl += d3(lf, i); }
+    const n = J.shoulder.length, S = [0, 1, 2].map(j => cr[j] * (top - 0.035) + an[j] * sa / n + lf[j] * sl / n), E = mean(J.elbow), D = vec3.sub(E, S), L = Math.hypot(...D);
+    F.arm = [...S, L]; F.armD = [...vec3.scale(D, 1 / L), 0];
+    // the hand comes to the left corner of the mouth, just off the skin
+    const wide = (vs, c) => vs.reduce((a, v) => Math.max(a, Math.hypot(P[v * 3] - c[0], P[v * 3 + 1] - c[1], P[v * 3 + 2] - c[2])), 0);
+    const T = [0, 1, 2].map(j => ls.airway[j] + (an[j] * 0.028 + lf[j] * 0.035 - cr[j] * 0.005) / scale), top2 = bodyTop(m, lf, mid, S, scale), W = mean(J.wrist);
+    const R = reachPose({ S, E, H: mean(J.pads), T, an, r: [wide(J.elbow, E), wide(J.wrist, W)], depth: (q, r) => Math.max(top2(q[0], q[2]), top2(q[0], q[2] - 0.7 * r)) - (q[1] - r) }); F.armK = R.axis; F.reach = R.pose;
     const hip = ls.femoral[0] * cr[0] + ls.femoral[1] * cr[1] + ls.femoral[2] * cr[2], knee = hip - 0.245 * -F.cprRef[3];
     const depth = (lvl) => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < P.length; i += 3) { if (Math.abs(d3(cr, i) - lvl) > 0.02 || Math.abs(d3(lf, i) - mid) > hwid - 0.02) continue; const a = d3(an, i); lo = Math.min(lo, a); hi = Math.max(hi, a); } return lo < hi ? (lo + hi) / 2 : 0.08; };
     F.leg = [hip, knee, depth(hip), depth(knee)];
@@ -558,12 +604,14 @@ export class Scene {
     this.faceAnim = new FaceAnim(); this.wakeAnim = new WakeAnim(); this.bedAnim = new BedAnim(); this.pupilAnim = new PupilAnim(); this.cprAnim = new CprAnim(); this.bodyAnim = new BodyAnim(); this.skinAnim = new SkinAnim();
     if (this.body) for (const g of [...Object.values(this.body.g), ...Object.values(this.body.stuck || {})]) if (g) r.release(g);
     const morph = morphology({ sex: spec.sex, age: spec.age, heightCm: spec.heightCm, weightKg: spec.weightKg });
-    let b, g, M;
+    let b, g, M, F;
     if (this.asset) {
       b = buildGlbBody(this.asset.glb, this.asset.meta, spec, morph);
       const D = b.meshes, sheet = (gown) => { const m = drapeWeights(buildDrape(D.body, b.landmarks, b.scale, gown), D.body); m.jw = jointWeights(m, true); return m; };   // rising with the belly under it
       for (const m of Object.values(D)) if (m.region && m.idx) m.jw = jointWeights(m, false);       // waking movements: which limb each vertex follows
-      D.gown = buildGown(D.body, b.landmarks, b.scale); D.sheet = sheet(D.gown); D.sheetBare = sheet(null); tuckIn(D.gown, D.sheet, b.scale);   // the cloths, laid on this patient's own body (drape.js); without the gown the sheet lies on the skin
+      { const B = D.body, d = B.arm = this._armD ??= fromArm(this.asset.glb.meshes.patient_body, B.region); for (let v = 0; v < d.length; v++) B.jw[v * 3] = smooth01(-0.08, 0.12, d[v]); B.jg = slopeOf(B, B.jw, 3); }
+      F = breathFrame(b.landmarks, [0, 1, 0]); solesOf(F, D.body.pos); this._jointFrame(F, D.body, b.landmarks, b.scale);
+      D.gown = buildGown(D.body, b.landmarks, b.scale, [0.3, 0.6, 1].map(part => pulledSkin(D.body, F, part))); D.sheet = sheet(D.gown); D.sheetBare = sheet(null); tuckIn(D.gown, D.sheet, b.scale); D.gown.face = [null, D.gown.off]; D.sleeve = buildSleeve(D.body, b.landmarks, b.scale); D.sleeve.face = [null, D.sleeve.off];   // the cloths, laid on this patient's own body (drape.js); without the gown the sheet lies on the skin
       g = Object.fromEntries(Object.entries(b.meshes).map(([k, m]) => [k, r.upload(m)]));
       M = mat4.multiply(mat4.translation(CROWN_X, BED_TOP, 0), mat4.scaling(b.scale, b.scale, b.scale));
     } else {
@@ -571,9 +619,8 @@ export class Scene {
       g = { skin: r.upload(b.skin), hair: r.upload(b.hair), eyes: r.upload(b.eyes), pupils: r.upload(b.pupils), lips: r.upload(b.lips), sheet: r.upload(b.sheet) };
       M = supineMatrix(b);
     }
-    this.body = { b, g, M, spec, bFrame: breathFrame(b.landmarks, b.glb ? [0, 1, 0] : [0, 0, 1]) }; this.cut = null; this.skinAnim = new SkinAnim(); this._skinT = null; this.pupilAnim = new PupilAnim(); this._pupT = null; this.pupilCheck = null; this.wakeAnim = new WakeAnim(); this.bedAnim = new BedAnim(); this._bedT = null;
-    { const F = this.body.bFrame, P = b.meshes?.body?.pos; if (P) { let lo = Infinity; for (let i = 0; i < P.length; i += 3) lo = Math.min(lo, P[i] * F.axes[0] + P[i + 1] * F.axes[1] + P[i + 2] * F.axes[2]); F.cprRef[3] = lo; } }   // soles level (skin: feet, knees)
-    if (b.glb) this._jointFrame(this.body.bFrame, b.meshes.body.pos, b.landmarks);
+    this.body = { b, g, M, spec, bFrame: F || breathFrame(b.landmarks, [0, 0, 1]) }; this.cut = null; this.skinAnim = new SkinAnim(); this._skinT = null; this.pupilAnim = new PupilAnim(); this._pupT = null; this.pupilCheck = null; this.wakeAnim = new WakeAnim(); this.bedAnim = new BedAnim(); this._bedT = null;
+    if (F) this.wakeAnim.reach = F.reach;
     this.tone = tone; this.gest.clear();
     const ls = b.landmarks;
     this.hot = HOTSPOTS.map(([id, lm, rad, label]) => ({ id, label, c: localToWorld(this.body.M, ls[lm]), rad: rad * (0.8 + 0.5 * Math.min(1, morph.bmi / 40)) }));
@@ -840,7 +887,7 @@ export class Scene {
       }
       if (this.pupilCheck || this.ghost) busy.add('head');
       const F = B.bFrame, mv = first('wake', () => this.wakeAnim.update(realDt, p, { painful: !!hurt, busy }));
-      this._moveU = F.arm ? { axes: [F.axes.slice(0, 3), F.axes.slice(3, 6), F.axes.slice(6, 9)], ref: F.ref, cprRef: F.cprRef, arm: F.arm, armD: F.armD, leg: F.leg, move: mv.move, move2: mv.move2 } : null;
+      this._moveU = F.arm ? { axes: [F.axes.slice(0, 3), F.axes.slice(3, 6), F.axes.slice(6, 9)], ref: F.ref, cprRef: F.cprRef, arm: F.arm, armD: F.armD, armK: F.armK, leg: F.leg, move: mv.move, move2: mv.move2 } : null;
       this._moveO = this._moveU ? mv : null;
     }
     const faceW = first('face', () => this.faceAnim.update(realDt, p, { painful: !!hurt, side: hurt?.f?.p ? clamp(-(hurt.f.p[2] - st[2]) * (this.sideSign || 1) / 0.2, -1, 1) : 0 }));
@@ -869,7 +916,11 @@ export class Scene {
       { const hairCol = { color: [1 + grey * 1.6, 1 + grey * 1.55, 1 + grey * 1.5], spec: 0.2, pattern: 4, albedo: A(sx('hair')).albedo, cull: false, noShadow: true, ...o };
         r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: 0.5 });                                   // the solid hair, which writes depth
         r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: -0.5, depthWrite: false }); }             // then the fringe the cut threw away: opaque where the solid hair stops, fading to nothing on the skin
-      if (!exposed) r.draw(B.g.gown, M, { color: [0.36, 0.55, 0.66], spec: 0.05, pattern: 9, cull: false, ...o });
+      if (!exposed) {
+        // while the left arm is lifted the gown falls from it onto the trunk, and a sleeve of its own comes out round it (drape.js)
+        const lift = clamp((this._moveU?.move[1] || 0) / (B.bFrame.reach?.[0] || 1), 0, 1), cloth = { color: [0.36, 0.55, 0.66], spec: 0.05, pattern: 9, cull: false, ...o };
+        r.draw(B.g.gown, M, { ...cloth, fall: smooth01(0, 0.3, lift) }); r.draw(B.g.sleeve, M, { ...cloth, fall: smooth01(0, 0.04, lift) });
+      }
       r.draw(exposed ? B.g.sheetBare : B.g.sheet, M, { color: sheetCol, spec: 0.05, pattern: 5, cull: false, ...o, breath: sheetBreath, cloth: true, blood: bloodSheet });   // the draped sheet's normals are not consistently outward: no inflate
       // arm board under the abducted right arm
       const ra = this.world.rightArmIV, sh = [this.world.padRight[0] + 0.07, BED_TOP, this.world.padRight[2] - 0.12], d = [ra[0] - sh[0], 0, ra[2] - sh[2]], dl = Math.hypot(d[0], d[2]) || 1, ex = [d[0] / dl, 0, d[2] / dl], ez = [-ex[2], 0, ex[0]];

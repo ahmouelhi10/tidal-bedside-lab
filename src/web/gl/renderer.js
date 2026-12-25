@@ -36,17 +36,19 @@ ${GLSL_NOISE}
 // chest compressions: the sternum with the ribs around it (wider than the asset's sternum weight), the body sinking into the
 // mattress, the head rocking about the neck, the arms and the belly following
 // waking movements (wake-anim.js, which repeats this maths for things attached to the body): smooth weighted joint rotations
-uniform vec4 uMove;    // head turn, left shoulder lift, left elbow bend, left arm across the body (rad)
+uniform vec4 uMove;    // head turn, left shoulder's swing (about uArmK), left elbow bend, left upper arm's turn about its own length (rad)
 uniform vec4 uMove2;   // left knee, right knee drawn up (rad)
 uniform vec4 uArm;     // left shoulder pivot (mesh space), upper-arm length
-uniform vec4 uArmD;    // left arm direction, shoulder toward the fingertips (unit)
+uniform vec4 uArmD;    // left upper arm direction, shoulder toward the elbow (unit)
+uniform vec3 uArmK;    // the axis the left shoulder swings about (unit), this patient's own
 uniform vec4 uLeg;     // hip and knee levels along the cranial axis, hip and knee depth (anterior)
 // head of the bed raised (bed.js, which repeats this maths): world-space turn about a hinge at the hips, spread over the hips,
-// only on the bed (not to the side of it, not below the mattress)
+// further for what stands high above the hinge, only on the bed (not to the side of it, not below the mattress)
 uniform vec4 uBend;    // hinge x, pivot y, angle (rad)
 vec3 bendW(vec3 w, inout vec3 n){
   if (uBend.z == 0.0) return w;
-  float k = smoothstep(uBend.x - 0.12, uBend.x + 0.12, w.x) * smoothstep(0.62, 0.70, w.y) * (1.0 - smoothstep(0.70, 0.80, abs(w.z)));
+  float z = 0.12 + 0.55 * max(0.0, w.y - uBend.y - 0.2);
+  float k = smoothstep(uBend.x - z, uBend.x + z, w.x) * smoothstep(0.62, 0.70, w.y) * (1.0 - smoothstep(0.70, 0.80, abs(w.z)));
   float th = uBend.z * k, c = cos(th), s = sin(th); vec2 d = w.xy - uBend.xy;
   n = vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
   return vec3(uBend.x + d.x * c - d.y * s, uBend.y + d.x * s + d.y * c, w.z);
@@ -83,17 +85,20 @@ vec3 flexP(vec3 p, inout vec3 n, vec3 j){
 }
 vec3 rotA(vec3 v, vec3 k, float th){ float c = cos(th), s = sin(th); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
 // j: how much the vertex belongs to the left arm, the left leg, the right leg (body regions, smoothed; Scene.jointWeights)
-vec3 moveP(vec3 p, inout vec3 n, vec3 j){
+// g: how j.x changes along the surface there (slopeOf in scene.js). Where it does, the turning arm shears the skin and tilts it: without
+// that tilt the light took it for skin seen edge-on, a pale band round the shoulder
+vec3 moveP(vec3 p, inout vec3 n, vec3 j, vec3 g){
   if (uMove == vec4(0.0) && uMove2 == vec4(0.0)) return p;
   vec3 cr = uBAxes[0], an = uBAxes[1], lf = uBAxes[2];
   float c = dot(p, cr);
   if (uMove.y != 0.0 || uMove.z != 0.0 || uMove.w != 0.0) {
     vec3 S = uArm.xyz, D = uArmD.xyz, k = normalize(cross(D, an)); float t = dot(p - S, D);
-    float aw = j.x * smoothstep(-0.03, 0.05, t), fw = aw * smoothstep(uArm.w - 0.03, uArm.w + 0.04, t);
+    float aw = j.x, fw = aw * smoothstep(uArm.w - 0.03, uArm.w + 0.04, t), tw = aw * smoothstep(0.1 * uArm.w, 0.9 * uArm.w, t);
     vec3 E = S + D * uArm.w; float th = uMove.z * fw;
     p = E + rotA(p - E, k, th); n = rotA(n, k, th);
-    th = uMove.y * aw; p = S + rotA(p - S, k, th); n = rotA(n, k, th);
-    th = -uMove.w * aw; p = S + rotA(p - S, cr, th); n = rotA(n, cr, th);
+    th = uMove.w * tw; p = S + rotA(p - S, D, th); n = rotA(n, D, th);
+    vec3 u = cross(uArmK, p - S) * uMove.y; n = normalize(n - g * (dot(u, n) / max(1.0 + dot(u, g), 0.25)));
+    th = uMove.y * aw; p = S + rotA(p - S, uArmK, th); n = rotA(n, uArmK, th);
   }
   if (uMove2.x != 0.0 || uMove2.y != 0.0) {
     float phi = uMove2.x * j.y + uMove2.y * j.z;
@@ -144,18 +149,18 @@ vec3 breathDisp(vec3 p, vec3 n, float w){
   return w * (tc * mix(uBreath.y, uBreath.x, side) * g * dC + (1.0 - tc) * uBreath.z * dA);
 }`;
 
-const NOBLOOD = new Float32Array(4), FACE0 = [0, 0, 0, 0], CPR0 = [0, 0, 0, 0], CPRREF0 = [99, 0, 99, 0], COMPPT0 = [0, 0, 99];
+const NOBLOOD = new Float32Array(4), FACE0 = [0, 0, 0, 0], FALL = [0, 0, 0, 0], CPR0 = [0, 0, 0, 0], CPRREF0 = [99, 0, 99, 0], COMPPT0 = [0, 0, 99];
 const BFRAME0 = { axes: [0, 1, 0, 0, 0, 1, 1, 0, 0], ref: [-9, 99, 0] };   // default: everything counts as chest
 
 const VS = `#version 300 es
-in vec3 aPos; in vec3 aNorm; in vec2 aW; in vec3 aTint; in vec2 aUV; in vec3 aF0; in vec3 aF1; in vec3 aF2; in vec3 aF3; in vec3 aJ;
+in vec3 aPos; in vec3 aNorm; in vec2 aW; in vec3 aTint; in vec2 aUV; in vec3 aF0; in vec3 aF1; in vec3 aF2; in vec3 aF3; in vec3 aJ; in vec3 aG;
 uniform mat4 uModel; uniform mat4 uVP; uniform float uCompress; uniform float uInflate; uniform vec3 uCompDir;
 ${GLSL_BREATH}
 out vec3 vN; out vec3 vWP; out vec3 vTint; out vec2 vUV; out vec3 vMP;
 void main(){
   vec3 f = aPos + uFace.x * aF0 + uFace.y * aF1 + uFace.z * aF2 + uFace.w * aF3; vec3 sk = uStuck > 0.5 ? aF0 : aNorm; float wcomp; vec3 cd = cprDisp(aPos, sk, aW.x, aW.y, wcomp); vec3 p = f + aNorm * uInflate + breathDisp(aPos, sk, aW.x) + cd;
   p -= uCompDir * (uCompress * wcomp);
-  vec3 mn = aNorm; p += moveP(aPos, mn, aJ) - aPos; p = flexP(p, mn, aJ); if (uHoseA.w > 0.0) { mn = aNorm; p = hoseP(aPos, mn); }
+  vec3 mn = aNorm; p += moveP(f, mn, aJ, aG) - f; p = flexP(p, mn, aJ); if (uHoseA.w > 0.0) { mn = aNorm; p = hoseP(aPos, mn); }
   if (uSkinB.y > 0.0) p += aNorm * (0.0035 * uSkinB.y * jugular(aPos) * step(-0.2, dot(aNorm, uBAxes[1])));   // distended neck veins stand out
   vMP = aPos;
   vec4 wp = uModel * vec4(p, 1.0); vec3 wn = transpose(inverse(mat3(uModel))) * mn; wp.xyz = bendW(wp.xyz, wn);
@@ -168,7 +173,7 @@ const VS_SHADOW = `#version 300 es
 in vec3 aPos; in vec3 aNorm; in vec2 aW; in vec3 aF0; in vec3 aF1; in vec3 aF2; in vec3 aF3; in vec3 aJ;
 uniform mat4 uModel; uniform mat4 uVP; uniform float uCompress; uniform float uInflate; uniform vec3 uCompDir;
 ${GLSL_BREATH}
-void main(){ vec3 f = aPos + uFace.x * aF0 + uFace.y * aF1 + uFace.z * aF2 + uFace.w * aF3; vec3 sk = uStuck > 0.5 ? aF0 : aNorm; float wcomp; vec3 cd = cprDisp(aPos, sk, aW.x, aW.y, wcomp); vec3 p = f + aNorm * uInflate + breathDisp(aPos, sk, aW.x) + cd; p -= uCompDir * (uCompress * wcomp); vec3 mn = aNorm; p += moveP(aPos, mn, aJ) - aPos; p = flexP(p, mn, aJ); if (uHoseA.w > 0.0) { mn = aNorm; p = hoseP(aPos, mn); } vec4 wp = uModel * vec4(p, 1.0); wp.xyz = bendW(wp.xyz, mn); gl_Position = uVP * wp; }`;
+void main(){ vec3 f = aPos + uFace.x * aF0 + uFace.y * aF1 + uFace.z * aF2 + uFace.w * aF3; vec3 sk = uStuck > 0.5 ? aF0 : aNorm; float wcomp; vec3 cd = cprDisp(aPos, sk, aW.x, aW.y, wcomp); vec3 p = f + aNorm * uInflate + breathDisp(aPos, sk, aW.x) + cd; p -= uCompDir * (uCompress * wcomp); vec3 mn = aNorm; p += moveP(f, mn, aJ, vec3(0.0)) - f; p = flexP(p, mn, aJ); if (uHoseA.w > 0.0) { mn = aNorm; p = hoseP(aPos, mn); } vec4 wp = uModel * vec4(p, 1.0); wp.xyz = bendW(wp.xyz, mn); gl_Position = uVP * wp; }`;
 const FS_SHADOW = `#version 300 es
 precision mediump float; out vec4 o; void main(){ o = vec4(1.0); }`;
 
@@ -178,7 +183,7 @@ in vec3 vN; in vec3 vWP; in vec3 vTint; in vec2 vUV; in vec3 vMP;
 uniform sampler2D uAlbedo; uniform sampler2D uNormalMap; uniform int uTexMode; uniform float uAlphaCut;
 uniform vec3 uColor; uniform vec3 uEmissive; uniform float uSpec; uniform float uAlpha;
 uniform int uPattern; uniform vec3 uEye; uniform vec3 uLightPos; uniform vec3 uLightDir; uniform float uLightK;
-uniform mat4 uLightVP; uniform sampler2DShadow uShadow; uniform int uDirect;
+uniform mat4 uLightVP; uniform sampler2DShadow uShadow; uniform int uDirect; uniform vec4 uMove;
 out vec4 o;
 const float PI = 3.14159265;
 ${GLSL_NOISE}
@@ -240,6 +245,10 @@ void main(){
     base = pow(tx.rgb, vec3(2.2)) * clamp(uColor, 0.0, 2.0);
     if (irisW > 0.0) { float l = dot(base, vec3(0.6, 0.3, 0.1)); base = mix(base, l * vec3(3.5, 1.4, 0.5), irisW); }   // the texture's iris is too red: a natural brown
     if (uTexMode > 1) n = perturb(n, vWP, vUV, texture(uNormalMap, vUV).xyz * 2.0 - 1.0);
+  }
+  if (uPattern == 7 && uMove.y != 0.0) {                    // a lifted arm folds the skin of the shoulder: a crease faces the way it lies, or it would shine like skin seen edge-on
+    vec3 gn = normalize(cross(dFdx(vWP), dFdy(vWP))); float gv = dot(gn, V); gn *= sign(gv);
+    n = normalize(mix(n, gn, smoothstep(0.4, 0.05, dot(n, V)) * smoothstep(0.1, 0.4, abs(gv))));
   }
   float rough = clamp(1.0 - uSpec * 1.7, 0.2, 0.95), f0 = 0.04, wrap = 0.0, sss = 0.0, spMul = 1.0;
   vec3 em = pow(uEmissive * vTint, vec3(2.2)) * 3.2;                // the tint is the light's own colour, so lamps of several colours are one mesh
@@ -420,7 +429,7 @@ function compile(gl, type, src) {
 function program(gl, vs, fs) {
   const p = gl.createProgram();
   gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
-  gl.bindAttribLocation(p, 0, 'aPos'); gl.bindAttribLocation(p, 1, 'aNorm'); gl.bindAttribLocation(p, 2, 'aW'); gl.bindAttribLocation(p, 3, 'aTint'); gl.bindAttribLocation(p, 4, 'aUV'); for (let i = 0; i < 4; i++) gl.bindAttribLocation(p, 5 + i, 'aF' + i); gl.bindAttribLocation(p, 9, 'aJ');
+  gl.bindAttribLocation(p, 0, 'aPos'); gl.bindAttribLocation(p, 1, 'aNorm'); gl.bindAttribLocation(p, 2, 'aW'); gl.bindAttribLocation(p, 3, 'aTint'); gl.bindAttribLocation(p, 4, 'aUV'); for (let i = 0; i < 4; i++) gl.bindAttribLocation(p, 5 + i, 'aF' + i); gl.bindAttribLocation(p, 9, 'aJ'); gl.bindAttribLocation(p, 10, 'aG');
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
   return p;
@@ -446,8 +455,8 @@ export class Renderer {
     this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { this._boxed = true; }) : null;
     this._ro?.observe(canvas);
     this.prog = program(gl, VS, FS); this.progShadow = program(gl, VS_SHADOW, FS_SHADOW); this.progTex = program(gl, VS_TEX, FS_TEX);
-    this.u = uniforms(gl, this.prog, ['uModel', 'uVP', 'uBreath', 'uCompress', 'uColor', 'uEmissive', 'uSpec', 'uAlpha', 'uPattern', 'uEye', 'uLightPos', 'uLightDir', 'uLightK', 'uLightVP', 'uShadow', 'uDirect', 'uAlbedo', 'uNormalMap', 'uTexMode', 'uAlphaCut', 'uInflate', 'uCompDir', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uStuck', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uPupil', 'uBloodA', 'uBloodB', 'uBloodDry', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uHoseA', 'uHoseB', 'uHoseC', 'uFlex', 'uFlex2', 'uFlex3']);
-    this.us = uniforms(gl, this.progShadow, ['uModel', 'uVP', 'uBreath', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uStuck', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uLeg', 'uBend', 'uHoseA', 'uHoseB', 'uHoseC', 'uFlex', 'uFlex2', 'uFlex3', 'uCompress', 'uInflate', 'uCompDir']);
+    this.u = uniforms(gl, this.prog, ['uModel', 'uVP', 'uBreath', 'uCompress', 'uColor', 'uEmissive', 'uSpec', 'uAlpha', 'uPattern', 'uEye', 'uLightPos', 'uLightDir', 'uLightK', 'uLightVP', 'uShadow', 'uDirect', 'uAlbedo', 'uNormalMap', 'uTexMode', 'uAlphaCut', 'uInflate', 'uCompDir', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uStuck', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uPupil', 'uBloodA', 'uBloodB', 'uBloodDry', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uArmK', 'uLeg', 'uBend', 'uHoseA', 'uHoseB', 'uHoseC', 'uFlex', 'uFlex2', 'uFlex3']);
+    this.us = uniforms(gl, this.progShadow, ['uModel', 'uVP', 'uBreath', 'uBAxes', 'uBRef', 'uCloth', 'uFace', 'uStuck', 'uCpr', 'uCprRef', 'uCompPt', 'uTremor', 'uTime', 'uSkinA', 'uSkinB', 'uMouth', 'uMove', 'uMove2', 'uArm', 'uArmD', 'uArmK', 'uLeg', 'uBend', 'uHoseA', 'uHoseB', 'uHoseC', 'uFlex', 'uFlex2', 'uFlex3', 'uCompress', 'uInflate', 'uCompDir']);
     this.ut = uniforms(gl, this.progTex, ['uModel', 'uVP', 'uTex', 'uGlow', 'uDirect']);
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -550,6 +559,7 @@ export class Renderer {
     if (mesh.uv) mk(mesh.uv, 4, 2); else gl.disableVertexAttribArray(4);
     for (let i = 0; i < 4; i++) { const d = i || !mesh.skin ? mesh.face?.[i] : mesh.skin; if (d) mk(d, 5 + i, 3); else { gl.disableVertexAttribArray(5 + i); gl.vertexAttrib3f(5 + i, 0, 0, 0); } }   // face expression deltas (patient)
     if (mesh.jw) mk(mesh.jw, 9, 3); else { gl.disableVertexAttribArray(9); gl.vertexAttrib3f(9, 0, 0, 0); }   // joint weights (waking movements)
+    if (mesh.jg) mk(mesh.jg, 10, 3); else { gl.disableVertexAttribArray(10); gl.vertexAttrib3f(10, 0, 0, 0); }   // and how the arm's changes along the skin
     const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     return { vao, bufs, count: mesh.idx.length, ref: mesh, hasTint: !!mesh.tint, hasUV: !!mesh.uv, stuck: !!mesh.skin };
@@ -653,13 +663,14 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.enable(gl.CULL_FACE);
   }
 
-  /** breathing uniforms: o.breath = [left chest, right chest, abdomen] in metres (or one number for all), o.bFrame = breathFrame() */
+  /** breathing uniforms: o.breath = [left chest, right chest, abdomen] in metres (or one number for all), o.bFrame = breathFrame();
+   *  o.fall: how far a cloth has fallen to its second shape (mesh.face[1]) */
   _breath(u, o, stuck = false) {
     const gl = this.gl, b = o.breath || 0, f = o.bFrame || BFRAME0;
     this._4(u.uBreath, Array.isArray(b) ? b[0] : b, Array.isArray(b) ? b[1] : b, Array.isArray(b) ? b[2] : b, 0);
-    this._m3(u.uBAxes, f.axes); this._v3(u.uBRef, f.ref); this._f(u.uCloth, o.cloth ? 1 : 0); const fw = (!stuck && o.face) || FACE0; this._f(u.uStuck, stuck ? 1 : 0); this._4(u.uFace, fw[0], fw[1], fw[2], fw[3]);
+    this._m3(u.uBAxes, f.axes); this._v3(u.uBRef, f.ref); this._f(u.uCloth, o.cloth ? 1 : 0); const fw = o.fall != null ? (FALL[1] = o.fall, FALL) : stuck ? FACE0 : o.face || FACE0; this._f(u.uStuck, stuck ? 1 : 0); this._4(u.uFace, fw[0], fw[1], fw[2], fw[3]);
     const cp = o.cpr || CPR0; this._4(u.uCpr, cp[0], cp[1], cp[2], cp[3]); this._v4(u.uCprRef, f.cprRef || CPRREF0); this._v3(u.uCompPt, f.compPt || COMPPT0); const tr = o.tremor || CPR0; this._4(u.uTremor, tr[0], tr[1], tr[2], tr[3]); this._f(u.uTime, o.time || 0);
-    const mv = o.move; this._v4(u.uMove, mv?.move || CPR0); this._v4(u.uMove2, mv?.move2 || CPR0); this._v4(u.uArm, f.arm || CPR0); this._v4(u.uArmD, f.armD || CPR0); this._v4(u.uLeg, f.leg || CPR0);   // waking movements
+    const mv = o.move; this._v4(u.uMove, mv?.move || CPR0); this._v4(u.uMove2, mv?.move2 || CPR0); this._v4(u.uArm, f.arm || CPR0); this._v4(u.uArmD, f.armD || CPR0); this._v3(u.uArmK, f.armK || CPR0); this._v4(u.uLeg, f.leg || CPR0);   // waking movements
     this._v4(u.uBend, (o.bend !== false && this.bend) || CPR0);
     const h = o.hose; if (h) { this._4(u.uHoseA, h.a[0], h.a[1], h.a[2], h.r); this._4(u.uHoseB, h.b[0], h.b[1], h.b[2], h.rings || 0); this._v3(u.uHoseC, h.c); } else this._v4(u.uHoseA, CPR0);   // a tube along a curve (hose.js)
     this._v4(u.uFlex, o.flex?.a || CPR0); this._v4(u.uFlex2, o.flex?.b || CPR0); this._v4(u.uFlex3, o.flex?.c || CPR0);   // a rescuer bending at the hips and neck   // head of the bed raised (the scene sets this.bend around the bed and the patient)

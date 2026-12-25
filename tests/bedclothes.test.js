@@ -10,12 +10,12 @@ import { DRAPE } from '../src/web/gl/drape.js';
 import { skinMove } from '../src/web/gl/on-skin.js';
 import { bay } from './helpers/bay.js';
 import { axes, glsl } from './helpers/glsl.js';
-import { top } from './helpers/mesh.js';
+import { look, top } from './helpers/mesh.js';
 
 const F = (weightKg, heightCm = 163, age = 45) => ({ sex: 'F', age, heightCm, weightKg }), M = (weightKg, heightCm = 175, age = 45) => ({ sex: 'M', age, heightCm, weightKg });
 const BODIES = [F(35, 150, 80), M(67, 210), F(65), M(135, 172, 41), M(160), F(150, 160, 50), F(168, 161, 20), F(250, 197), M(250, 210)];   // BMI 15 to 65; 135 kg is the heaviest of the cases
 const name = (s) => `${s.sex} ${s.heightCm} cm ${s.weightKg} kg`, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(...a); return a.map(v => v / l); };
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], step = (lo, hi, x) => { const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
+const step = (lo, hi, x) => { const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
 
 /** A mesh with every point where the vertex shader puts it when it is drawn with these options (its breathing; nothing else moves here).
  *  Every fiftieth point is put to the shader itself: a cloth goes straight up, and forgetting that once hid what this file looks for. */
@@ -32,19 +32,7 @@ function breathed(m, o) {
 }
 
 const VIEWS = { above: [0, 1, 0], 'the left': [0, 1, 1], 'low on the left': [0, 0.35, 1], 'the right': [0, 1, -1], 'the head end': [0.6, 0.37, 0.7] }, PX = 0.003, W = 467;   // the last is how the head view of scene.js looks at the edge of the sheet: from as low as the app goes
-/** What a camera far away in direction d sees of a mesh, round the point c: per pixel (px wide) how near the surface is (Z), which triangle it is (T) and how far up the bed the point lies (along). */
-function seen(m, d, c = [-0.45, 0.15, 0], px = PX) {
-  const U = unit(cross(Math.abs(d[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0], d)), V = cross(d, U), P = m.pos, I = m.idx, n = P.length / 3, u = new Float32Array(n), v = new Float32Array(n), w = new Float32Array(n), Z = new Float32Array(W * W).fill(-1e9), T = new Int32Array(W * W).fill(-1);
-  for (let i = 0; i < n; i++) { const p = [P[i * 3] - c[0], P[i * 3 + 1] - c[1], P[i * 3 + 2] - c[2]]; u[i] = dot(p, U) / px + W / 2; v[i] = dot(p, V) / px + W / 2; w[i] = dot(p, d); }
-  for (let t = 0; t < I.length; t += 3) {
-    const a = I[t], b = I[t + 1], e = I[t + 2], x0 = Math.max(0, Math.ceil(Math.min(u[a], u[b], u[e]))), x1 = Math.min(W - 1, Math.floor(Math.max(u[a], u[b], u[e]))), y0 = Math.max(0, Math.ceil(Math.min(v[a], v[b], v[e]))), y1 = Math.min(W - 1, Math.floor(Math.max(v[a], v[b], v[e]))), det = (v[b] - v[e]) * (u[a] - u[e]) + (u[e] - u[b]) * (v[a] - v[e]); if (Math.abs(det) < 1e-9) continue;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const k = ((v[b] - v[e]) * (x - u[e]) + (u[e] - u[b]) * (y - v[e])) / det, l = ((v[e] - v[a]) * (x - u[e]) + (u[a] - u[e]) * (y - v[e])) / det, r = 1 - k - l; if (k < -1e-5 || l < -1e-5 || r < -1e-5) continue;
-      const z = k * w[a] + l * w[b] + r * w[e], q = y * W + x; if (z > Z[q]) { Z[q] = z; T[q] = t; }
-    }
-  }
-  return { Z, T, along: (q) => (U[0] * (q % W - W / 2) + V[0] * (Math.floor(q / W) - W / 2)) * px + d[0] * Z[q] + c[0] };
-}
+const seen = (m, d, c = [-0.45, 0.15, 0], px = PX) => look(m, d, c, px, W);
 
 /** One patient in the scene: at(moment, bare) gives the meshes of a frame of their deepest breath. moment: how much of it is in, 0 to 1;
  *  FALLING, when they breathe out and the sheet settles behind them, furthest from the body; or BLOCKED, the top of it with a high spinal

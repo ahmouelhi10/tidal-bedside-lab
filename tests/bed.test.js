@@ -25,6 +25,15 @@ test('across the hips the turn is spread out: no tear between neighbouring point
   assert.ok(bendWeight([U[0] - BEND_ZONE, 1, 0], U) === 0 && bendWeight([U[0] + BEND_ZONE, 1, 0], U) === 1);
 });
 
+test('a high belly is bent, not folded through itself: what lies ahead of a point stays ahead of it', () => {
+  let least = Infinity, where = ''; const e = 1e-4;
+  for (let h = 0.02; h <= 0.5; h += 0.02) for (let x = -0.5; x <= 0.5; x += 0.01) {   // 50 cm above the mattress: more than the highest belly
+    const p = [U[0] + x, U[1] + h, 0], q = bendPoint(p, U), a = bendPoint([p[0] + e, p[1], 0], U), b = bendPoint([p[0], p[1] + e, 0], U), k = ((a[0] - q[0]) * (b[1] - q[1]) - (a[1] - q[1]) * (b[0] - q[0])) / (e * e);
+    if (k < least) { least = k; where = `${(h * 100).toFixed(0)} cm up, ${(x * 100).toFixed(0)} cm from the hinge`; }
+  }
+  assert.ok(least > 0.1, `${where}: the cloth there keeps ${(least * 100).toFixed(0)} % of its size`);
+});
+
 test('equipment off the bed stays put: the IV pole, the ventilator, a drain bottle on the floor', () => {
   for (const w of [[0.3, 1.25, -0.8], [1.25, 1.08, 0.83], [0.3, 0.16, 0.62]]) assert.ok(dist(bendPoint(w, U), w) < 1e-9, String(w));
   const hand = [0.4, 1.02, -0.66]; assert.ok(bendPoint(hand, U)[1] > hand[1] + 0.1, 'the right hand on the arm board still goes up with the trunk');
@@ -46,7 +55,8 @@ test('real engine: the "head-up" action raises the bed, "flat" lowers it', () =>
 });
 
 test('the vertex shader uses the same hinge zone and the same limits as bendPoint', () => {
-  const src = readFileSync(new URL('../src/web/gl/renderer.js', import.meta.url), 'utf8'), line = src.split('\n').find(l => l.includes('float k = smoothstep(uBend.x'));
+  const src = readFileSync(new URL('../src/web/gl/renderer.js', import.meta.url), 'utf8'), all = src.split('\n'), i = all.findIndex(l => l.includes('float k = smoothstep(uBend.x')), line = all[i];
   assert.ok(line, 'bendW weight line');
-  for (const s of [`uBend.x - ${BEND_ZONE}`, `uBend.x + ${BEND_ZONE}`, 'smoothstep(0.62, 0.70, w.y)', 'smoothstep(0.70, 0.80, abs(w.z))']) assert.ok(line.includes(s), s);
+  assert.ok(all[i - 1].includes(`float z = ${BEND_ZONE} + 0.55 * max(0.0, w.y - uBend.y - 0.2);`), 'as far as bendWeight, further for what stands high');
+  for (const s of ['uBend.x - z', 'uBend.x + z', 'smoothstep(0.62, 0.70, w.y)', 'smoothstep(0.70, 0.80, abs(w.z))']) assert.ok(line.includes(s), s);
 });

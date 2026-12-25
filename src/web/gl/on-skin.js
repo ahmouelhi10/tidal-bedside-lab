@@ -253,8 +253,9 @@ export class SkinKit {
     return join([layCable(this.map, [a, [Q[0] + 0.02 * u, a[1]], end], r, red, { ends: [0.004 * u, 0.004 * u], n: 24 }), layCable(this.map, [b, [low - 0.03 * u, this.R * 0.02 * u], end], r, red, { ends: [0.004 * u, 0.004 * u] }),
       ride(merge([part(roundBox(0.05 * u, 0.018 * u, 0.026 * u, 0.005 * u), [0.25, 0.27, 0.31], Q)]))]);
   }
-  /** The blood-pressure cuff wrapped round the middle of the left upper arm. port: where its hose comes off. */
-  cuff({ from = 0.075, to = 0.205, n = 12, m = 28 } = {}) {
+  /** The blood-pressure cuff round the left upper arm, its lower edge 2.5 cm above this patient's elbow, as it is put on (a fixed way
+   *  below the shoulder it sat in the armpit of a heavy one). port: where its hose comes off. */
+  cuff({ to = this.F.arm[3] / this.unit - 0.025, from = to - 0.13, n = 12, m = 28 } = {}) {
     const { body, F, unit: u } = this, S = F.arm.slice(0, 3), D = F.armD.slice(0, 3), left = -this.R, arm = (v) => body.region?.[v] === 5 && body.pos[v * 3 + 2] * left > 0;
     const e1 = norm(cross(D, UP)), e2 = cross(e1, D), P = patch(body, add(S, D, (from + to) / 2 * u), 0.2 * u, arm), pts = [];
     for (let v = 0; v < body.pos.length / 3; v++) if (arm(v)) { const d = sub(at(body.pos, v), S); pts.push([dot(d, D), dot(d, e1), dot(d, e2)]); }
