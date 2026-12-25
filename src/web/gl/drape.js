@@ -38,14 +38,14 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x)), smooth = (x) => { const t = 
 const smax = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.max(a, b) + h * h * k / 4; };
 
 /** A grid over the bed: i runs from x0 (head end) to x1, k from -E to E. */
-function gridOf(x0, x1, E, c) {
+export function gridOf(x0, x1, E, c) {
   const nx = Math.max(8, Math.ceil((x0 - x1) / c) + 1), nz = Math.max(8, Math.ceil((2 * E) / c) + 1);
   return { x0, x1, E, nx, nz, n: nx * nz, X: (i) => x0 - (x0 - x1) * i / (nx - 1), Z: (k) => -E + 2 * E * k / (nz - 1) };
 }
 
 /** The body seen from above. kind, per vertex: 1 carries the cloth (h: how high it reaches), 2 lies on it (lo, hi: its underside
  *  and top; Infinity and 0 where there is none), 0 is left out. */
-function survey({ pos, idx }, kind, { x0, x1, E, nx, nz, n, X, Z }) {
+export function survey({ pos, idx }, kind, { x0, x1, E, nx, nz, n, X, Z }) {
   const h = new Float32Array(n), lo = new Float32Array(n).fill(Infinity), hi = new Float32Array(n);
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t], b = idx[t + 1], d = idx[t + 2], top = kind[a] === 2 || kind[b] === 2 || kind[d] === 2; if (!top && !(kind[a] && kind[b] && kind[d])) continue;
@@ -91,7 +91,7 @@ function tension(base, { nx, nz }, steps, sag) {
   return H;
 }
 /** Normals of a mesh of grid cells, each turned to the side out(v) says is the outside. */
-function clothNormals(P, I, out) {
+export function clothNormals(P, I, out) {
   const N = new Float32Array(P.length);
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t] * 3, b = I[t + 1] * 3, d = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];

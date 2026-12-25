@@ -21,7 +21,7 @@ export function countingGl() {
 }
 
 /** A bay with a patient in it. size: the canvas in CSS pixels. frame(p) draws one frame and returns what was drawn in the picture
- *  (the shadow pass is counted but not listed): [{ mesh: its name in the scene, M: model matrix, o: options }]. */
+ *  (the shadow pass is counted but not listed): [{ mesh: its name in the scene, M: model matrix, o: options, bend: the raised head of the bed it curves with, or null }]. */
 export function bay(spec = {}, { size = [1280, 800], tone = 2 } = {}) {
   globalThis.window ??= { devicePixelRatio: 1 };
   glb ??= parseGlb(file('patient.glb')); meta ??= JSON.parse(fs.readFileSync(path.join(ASSETS, 'patient.json'), 'utf8')); inst ??= parseGlb(file('instruments.glb'));
@@ -31,8 +31,8 @@ export function bay(spec = {}, { size = [1280, 800], tone = 2 } = {}) {
   scene.instruments = Object.fromEntries(Object.entries(inst.meshes).map(([name, m]) => [name, m.prims.map(pr => ({ g: scene.r.upload({ pos: pr.pos, nrm: pr.nrm, w: new Float32Array(pr.pos.length / 3 * 2), idx: pr.idx }), color: [1, 1, 1], alpha: 1, metal: 0, mat: pr.material?.name || '' }))]));
   scene.setPatient({ sex: 'M', age: 45, heightCm: 176, weightKg: 78, ...spec }, tone);
   scene.setCamera('default');
-  const names = new Map(); for (const [k, g] of Object.entries(scene.g)) names.set(g, k);
+  const names = { get: (g) => Object.entries(scene.g).find(([, v]) => v === g)?.[0] };      // looked up each time: some of them are made again for each patient
   const draw = scene.r.draw.bind(scene.r); let list = [];
-  scene.r.draw = (g, M, o = {}) => { if (scene.r.mode === 'main') list.push({ mesh: names.get(g) || Object.entries(scene.body.g).find(([, v]) => v === g)?.[0] || 'part', g, M, o }); return draw(g, M, o); };
+  scene.r.draw = (g, M, o = {}) => { if (scene.r.mode === 'main') list.push({ mesh: names.get(g) || Object.entries(scene.body.g).find(([, v]) => v === g)?.[0] || 'part', g, M, o, bend: (o.bend !== false && scene.r.bend) || null }); return draw(g, M, o); };
   return { scene, gl: n, frame(p, dt = 1 / 60) { list = []; const before = n.draws; scene.draw(dt, p); list.calls = n.draws - before; return list; } };
 }

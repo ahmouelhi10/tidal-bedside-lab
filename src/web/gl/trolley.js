@@ -1,64 +1,73 @@
-// The resuscitation trolley the patient lies on, built once as a single mesh: deck, H base with four castors, a foot panel
-// and the two side rails (the far one up, the near one folded down, as a team working at the bedside leaves them). Each part
-// carries its colour in the per-vertex tint, so the whole trolley is one draw call - fewer than the flat plank, four legs
-// and floating rail it replaces, which matters on a phone.
+// The resuscitation trolley the patient lies on: deck, lower frame, two telescopic columns, a base on four castors, and split
+// side rails (the far ones up, the near ones folded down, as a team working at the bedside leaves them). The far rails leave a
+// gap where the patient's right arm goes out on its board. Each part carries its colour in the per-vertex tint, so all of it is
+// two draw calls: the fixed part, and the back section, which turns about the patient's hips as one rigid piece.
 // Local axes are the bay's: +x toward the head, +y up, +z the patient's left. The origin is the middle of the deck, and the
-// deck top sits at y = 0 so the caller places it under the mattress. The mattress and the pillow are drawn apart from this,
-// because they bend with the back section of the bed.
-import { box, cylinder, merge, part } from './geometry.js';
+// deck top sits at y = 0, under the mattress; the floor is at TROLLEY.floor. Mattress and pillow: bedding.js.
+import { box, cylinder, merge, part, pipe, roundBox, rounded } from './geometry.js';
 
 export const TROLLEY = Object.freeze({
-  len: 2.26, wide: 0.88, deck: 0.06,       // deck: length along the bed, width, thickness
-  hinge: 0.21,                             // where the back section starts (bed.js hinges the trunk at the hips)
-  railTop: 0.26, railLow: 0.16,            // far-side rail bars, above the deck top
-  railX: [-0.62, 0.62], railLen: 1.0,      // the two rails: middle of each along the bed, and their length
-  wheel: 0.06, baseY: -0.60,               // castor radius, and the height of the base below the deck top
+  len: 2.12, wide: 0.88, deck: 0.05,       // deck: length along the bed (the mattress is 2.10), width, thickness
+  hinge: 0.21,                             // where the back section starts, for a patient of average height (scene.js gives each patient's own)
+  floor: -0.74, wheel: 0.075,              // the floor below the deck top, and the radius of the castors standing on it
+  frameY: -0.115,                          // the lower frame, which stays level when the back section rises
+  footRail: [-1.02, -0.06], headRail: [0.54, 1.04],   // where the rails begin and end along the bed: the arm board goes out between them
+  up: [0.08, 0.27], down: [-0.36, -0.17],  // lower and upper bar above the deck top, for a rail that is up and one folded down
+  railZ: 0.432,
   colors: {
-    deck: [0.42, 0.45, 0.50], frame: [0.58, 0.61, 0.66], rail: [0.72, 0.75, 0.79], wheel: [0.13, 0.13, 0.15], hub: [0.45, 0.47, 0.5],
+    deck: [0.42, 0.45, 0.50], frame: [0.58, 0.61, 0.66], rail: [0.74, 0.77, 0.81], chrome: [0.80, 0.82, 0.85], cover: [0.68, 0.71, 0.76],
+    wheel: [0.13, 0.13, 0.15], hub: [0.52, 0.54, 0.57], brake: [0.72, 0.13, 0.11], steer: [0.14, 0.48, 0.24],
   },
 });
 
-/** One side rail: two horizontal bars and four uprights, as a frame in the plane z = zSide, its bars at y = yLow and yTop. */
-function rail(out, { x, len, z, yLow, yTop, color, bar = 0.028 }) {
-  for (const y of [yLow, yTop]) out.push(part(cylinder(bar / 2, len, 10), color, [x, y, z], 'z'));
-  const n = 4;
-  for (let i = 0; i < n; i++) out.push(part(cylinder(bar * 0.4, yTop - yLow, 8), color, [x - len / 2 + (len * (i + 0.5)) / n, (yLow + yTop) / 2, z]));
-  for (const s of [-1, 1]) out.push(part(box(bar, Math.abs(yLow) + 0.04, bar * 1.6), color, [x + (s * len) / 2, Math.min(yLow, 0) / 2 - 0.02, z]));   // the posts that hold it to the deck
+/** One side rail from x0 to x1: a bent tube frame with upright bars, on two flat arms that hold it to the deck. */
+function rail(out, [x0, x1], z, [lo, hi]) {
+  const C = TROLLEY.colors, n = Math.max(2, Math.round((x1 - x0) / 0.17));
+  out.push(part(pipe(rounded([[x0, lo, 0], [x1, lo, 0], [x1, hi, 0], [x0, hi, 0]], 0.055, { closed: true }), 0.014, { closed: true }), C.rail, [0, 0, z]));
+  for (let i = 1; i < n; i++) out.push(part(cylinder(0.007, hi - lo - 0.02, 8), C.rail, [x0 + (x1 - x0) * i / n, (lo + hi) / 2, z]));
+  const a = lo > 0 ? -0.045 : hi - 0.01, b = lo > 0 ? lo + 0.01 : -0.005; for (const x of [x0 + 0.11, x1 - 0.11]) out.push(part(box(0.036, b - a, 0.012), C.chrome, [x, (a + b) / 2, z]));
 }
+/** The pair of rails at one place along the bed. nearSide: +1 = +z, the side the team works from. */
+const rails = (out, at, nearSide) => { rail(out, at, -nearSide * TROLLEY.railZ, TROLLEY.up); rail(out, at, nearSide * TROLLEY.railZ, TROLLEY.down); };
 
-/** The whole trolley. nearSide: which side of the bed (+1 = +z) has its rail folded down, the side the team works from. */
-export function trolleyMesh(nearSide = 1) {
-  const T = TROLLEY, C = T.colors, half = T.wide / 2, out = [];
-  const fixed = T.hinge + T.len / 2;                                                                          // the deck up to the hinge; beyond it deckBack() is drawn, which rises with the back section
-  out.push(part(box(fixed, T.deck, T.wide), C.deck, [(T.hinge - T.len / 2) / 2, -T.deck / 2, 0]));                 // deck, its top at y = 0
-  out.push(part(box(fixed - 0.1, 0.05, T.wide - 0.12), C.frame, [(T.hinge - T.len / 2) / 2, -T.deck - 0.03, 0]));  // the frame under it
-  out.push(part(box(0.05, 0.16, T.wide - 0.16), C.rail, [-T.len / 2 + 0.03, -0.02, 0]));                       // foot end: a bumper at deck level, low enough to leave the feet in view
-  for (const s of [-1, 1]) out.push(part(cylinder(0.035, 0.46, 12), C.frame, [s * 0.62, -0.30, 0]));           // two columns down to the base
-  out.push(part(box(0.09, 0.07, 0.50), C.frame, [0, T.baseY + 0.12, 0]));                                      // base spine
+/** Everything that stays put. nearSide: which side of the bed (+1 = +z) has its rails folded down; hinge: where the back section starts. */
+export function trolleyMesh(nearSide = 1, hinge = TROLLEY.hinge) {
+  const T = TROLLEY, C = T.colors, x0 = -T.len / 2, out = [], put = (m, c, at, rot) => out.push(part(m, c, at, rot));
+  put(roundBox(hinge - x0, T.deck, T.wide, 0.012), C.deck, [(x0 + hinge) / 2, -T.deck / 2, 0]);                 // the deck up to the hinge, its top at y = 0
+  for (const z of [-0.385, 0.385]) {
+    put(roundBox(2.0, 0.05, 0.04, 0.01), C.frame, [0, T.frameY, z]);                                           // the lower frame: two long beams...
+    for (const x of [-0.95, -0.45, hinge - 0.06]) put(box(0.05, 0.05, 0.03), C.frame, [x, -T.deck - 0.018, z]);     // ...that carry the deck
+  }
+  for (const x of [-0.98, -0.62, 0.62, 0.98]) put(box(0.05, 0.04, 0.76), C.frame, [x, T.frameY, 0]);
+  put(roundBox(0.045, 0.07, 0.80, 0.02), C.rail, [x0 - 0.02, -0.03, 0]);                                       // foot end: a bumper at deck level, low enough to leave the feet in view
+  put(roundBox(0.045, 0.06, 0.80, 0.02), C.rail, [1.0 + 0.02, T.frameY, 0]);                                   // head end: on the lower frame
+  const base = T.floor + 2 * T.wheel + 0.035;                                                                // the base clears the castors
+  put(roundBox(1.36, 0.07, 0.12, 0.02), C.frame, [0, base, 0]); put(roundBox(0.90, 0.045, 0.42, 0.02), C.cover, [0, base + 0.05, 0]);   // the spine of the base, and the tray on it
   for (const s of [-1, 1]) {
-    out.push(part(box(0.07, 0.06, T.wide - 0.2), C.frame, [s * 0.62, T.baseY + 0.12, 0]));                     // base cross-pieces
-    for (const z of [-1, 1]) {
-      const at = [s * 0.62, T.baseY + 0.06, z * (half - 0.1)];
-      out.push(part(box(0.05, 0.09, 0.05), C.hub, at));                                                        // castor fork
-      out.push(part(cylinder(T.wheel, 0.035, 14), C.wheel, [at[0], T.baseY, at[2]], 'x'));                     // wheel, lying on its side
+    const x = s * 0.62; put(cylinder(0.054, 0.24, 16), C.frame, [x, base + 0.13, 0]); put(cylinder(0.040, T.frameY - base - 0.1, 14), C.chrome, [x, (T.frameY + base + 0.1) / 2, 0]);   // telescopic columns
+    put(roundBox(0.10, 0.07, 0.74, 0.025), C.frame, [s * 0.66, base, 0]);
+    for (const z of [-0.33, 0.33]) {
+      const w = [s * 0.66 + 0.02, T.floor + T.wheel, z]; put(cylinder(T.wheel, 0.032, 18), C.wheel, w, 'x'); put(cylinder(0.042, 0.037, 12), C.hub, w, 'x');   // the castors lie on their side
+      for (const q of [-0.026, 0.026]) put(box(0.045, 0.10, 0.008), C.hub, [w[0] - 0.008, w[1] + 0.045, z + q]);
+      put(box(0.10, 0.012, 0.05), s < 0 ? C.brake : C.steer, [s * 0.75, base - 0.02, z]);                          // pedals: brake at the foot, steering at the head
     }
   }
-  for (const x of T.railX) if (x < T.hinge) rails(out, x, nearSide, half);   // the foot-end rails; the head-end pair belongs to the back section and rises with it
+  rails(out, T.footRail, nearSide);
   return merge(out);
 }
 
-/** The pair of rails at one place along the bed: the far one up, the near one folded down, as a team at the bedside leaves them. */
-function rails(out, x, nearSide, half) {
-  const T = TROLLEY, C = T.colors;
-  rail(out, { x, len: T.railLen, z: -nearSide * (half - 0.015), yLow: T.railLow, yTop: T.railTop, color: C.rail });
-  rail(out, { x, len: T.railLen, z: nearSide * (half - 0.015), yLow: -0.30, yTop: -0.20, color: C.rail });
+/** The back section: the deck beyond the hinge with the rails bolted to it. It is drawn with the matrix of backMatrix(), never bent. */
+export function deckBack(nearSide = 1, hinge = TROLLEY.hinge) {
+  const T = TROLLEY, x1 = T.len / 2, out = [part(roundBox(x1 - hinge, T.deck, T.wide, 0.012), T.colors.deck, [(hinge + x1) / 2, -T.deck / 2, 0])];
+  rails(out, T.headRail, nearSide);
+  return merge(out);
 }
 
-/** The back section of the deck and the rails bolted to it, under the part of the mattress that rises with the head of the
- *  bed: drawn on its own so they turn with it (r.bend) instead of standing flat while the patient sits up. Its own origin
- *  is the same as the trolley's. */
-export function deckBack(nearSide = 1) {
-  const T = TROLLEY, len = T.len / 2 - T.hinge, out = [part(box(len, T.deck, T.wide), T.colors.deck, [T.hinge + len / 2, -T.deck / 2, 0])];
-  for (const x of T.railX) if (x >= T.hinge) rails(out, x, nearSide, T.wide / 2);
-  return merge(out);
+/** The board under the patient's right forearm: +x toward the hand, the pad's middle at the origin, with the arm that holds it to the lower frame. */
+export function armBoard() {
+  const C = TROLLEY.colors;
+  return merge([
+    part(roundBox(0.62, 0.035, 0.15, 0.015, 2), [0.20, 0.24, 0.29], [0, 0, 0]), part(roundBox(0.50, 0.012, 0.10, 0.005), C.chrome, [0, -0.022, 0]),
+    part(pipe(rounded([[0.10, -0.03, 0], [0.02, -0.05, 0], [-0.17, -0.21, 0]], 0.05), 0.012), C.chrome, [0, 0, 0]),
+  ]);
 }

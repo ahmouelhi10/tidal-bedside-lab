@@ -20,7 +20,8 @@ import { CamMove, moveDuration, handheld, handheldAmp, blocksView } from './came
 import { crewParts, clearView, bodyInWay } from './crew-view.js';
 import { Renderer, mat4, vec3 } from './gl/renderer.js';
 import { box, sphere, cylinder } from './gl/geometry.js';
-import { trolleyMesh, deckBack } from './gl/trolley.js';
+import { armBoard, deckBack, TROLLEY, trolleyMesh } from './gl/trolley.js';
+import { MATTRESS, mattressMesh, PILLOW, pillowMesh, undersideOf } from './gl/bedding.js';
 import { tube } from './gl/hose.js';
 import { SkinKit, skinMove, LEAD_COLORS } from './gl/on-skin.js';
 import { morphology, buildBody, supineMatrix, SKIN_TONES, skinColor, localToWorld } from './gl/body.js';
@@ -78,7 +79,7 @@ const HOTSPOTS = [
 ];
 const PIN_PATIENT = new Set(['head', 'chest', 'rarm', 'larm', 'groin', 'neck', 'flank']);
 // realistic patient (assets/patient.glb): crown position on the mattress and mattress top; asset axes already match the bay (+x head, +y up, +z patient's left)
-const MAT_N = 28;   // the mattress in slices, so it bends with the back section of the bed
+const DECK_AT = [MATTRESS.x, -MATTRESS.thick, 0];   // the middle of the trolley's deck, from the mattress top (gl/trolley.js)
 const CROWN_X = 0.93, BED_TOP = 0.86, TONE_REF = [0.80, 0.60, 0.44];
 
 // Room and equipment layout (metres; the bed is centred on x = -0.1, the patient's head points to +x). The IV pole stands on the far side, by the IV arm, out of the overview's line of sight.
@@ -128,7 +129,7 @@ export class Scene {
     const r = this.r; r.clear = [0.12, 0.13, 0.14]; r.lightPos = [0.1, 2.7, 0.4]; r.lightTarget = [-0.05, 0.85, 0.05]; r.lightK = 1.05;
     this.g = {
       ub: r.upload(box(1, 1, 1)), cyl: r.upload(cylinder(1, 1, 18)), sph: r.upload(sphere(1, 1, 1, 16, 10)),
-      trolley: r.upload(trolleyMesh(1)), deckBack: r.upload(deckBack(1)), mattress: r.upload(box(2.1 / MAT_N, 0.12, 0.8)), pillow: r.upload(sphere(0.185, 0.055, 0.26, 20, 12)),
+      trolley: r.upload(trolleyMesh(1)), deckBack: r.upload(deckBack(1)), armBoard: r.upload(armBoard()), mattress: r.upload(mattressMesh()), pillow: r.upload(pillowMesh()),   // setPatient fits the trolley's hinge and the pillow to each patient
       monitorBody: r.upload(box(1.0, 0.56, 0.08)), hose: r.upload(tube(24, 10)), limb: r.upload(tube(168, 10)),   // a cable or giving set, and corrugated breathing tubing (hose.js)
       pad: r.upload(cylinder(1, 0.02, 20)), bag: r.upload(sphere(1, 1.25, 0.5, 14, 10)),
       wallW: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.h)), wallD: r.upload(plane(ROOM.z1 - ROOM.z0, ROOM.h)), floor: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0)),
@@ -586,6 +587,8 @@ export class Scene {
         let top = -Infinity; for (let v = 0; v < R.length; v++) if (R[v] === 5 && P[v * 3] < mx + 0.025 && Math.abs(P[v * 3 + 2] - mz) < 0.01) top = Math.max(top, P[v * 3 + 1]);
         if (top > -Infinity) this.world.fingerL = localToWorld(this.body.M, [mx + 0.02, top - 0.004, mz]);
       } }
+    // the bed fits the patient: its back section starts at their hips, and the pillow is pressed in by their own head
+    this.hingeX = this.world.femoral[0] + 0.04; { const hinge = Math.max(0.05, Math.min(0.38, this.hingeX - DECK_AT[0])), fit = { trolley: trolleyMesh(1, hinge), deckBack: deckBack(1, hinge), pillow: pillowMesh(b.glb ? undersideOf(b.meshes.body, b.scale) : null) }; for (const [k, m] of Object.entries(fit)) { r.release(this.g[k]); this.g[k] = r.upload(m); } }
     this.procSites = this._procSites();
     this.kit = null; if (b.glb) { let top = -Infinity; const q = b.meshes.sheet?.pos || []; for (let i = 0; i < q.length; i += 3) top = Math.max(top, q[i]); this.kit = new SkinKit(b.meshes.body, ls, this.body.bFrame, 1 / b.scale, top); }   // pads, electrodes, dressings and the cuff, shaped on this body when first needed
     { const R = this.sideSign || 1, s = b.scale || 1, toL = (w) => [(w[0] - CROWN_X) / s, (w[1] - BED_TOP) / s, w[2] / s];   // where blood comes from (blood.js)
@@ -766,7 +769,7 @@ export class Scene {
   draw(realDt, p) {
     const r = this.r, B = this.body; if (!B) return; this.t += realDt; this._measure();
     { const a = this.bedAnim.update(Math.max(realDt, this._bedT == null ? 0 : p.t - this._bedT), p); this._bedT = p.t;   // head of the bed (bed.js)
-      this.bendU = a && this.world ? [this.world.femoral[0] + 0.04, BED_TOP, a, 0] : null; }
+      this.bendU = a && this.world ? [this.hingeX, BED_TOP, a, 0] : null; }
     // camera rig (camera-rig.js): presets are reached by a velocity-matched minimum-jerk move (setCamera), an action frames its site and then glides back to the overview (focus),
     // a drag orbits the view and it drifts back to the framing a few seconds after release
     // the phone was turned or the window resized: aim the overview again for the new shape
@@ -838,12 +841,19 @@ export class Scene {
     this._room(p); this._equipment(p);
     const face = this.world.face;
     // bed
-    r.draw(fr.trolley, mat4.translation(-0.1, BED_TOP - 0.12, 0), { color: [1, 1, 1], spec: 0.35 });   // one mesh: deck, base, castors, foot panel and the two side rails (gl/trolley.js)
-    r.bend = this.bendU;                                     // the back section of the deck, the mattress and everything on the patient follow the raised head of the bed
-    r.draw(fr.deckBack, mat4.translation(-0.1, BED_TOP - 0.12, 0), { color: [1, 1, 1], spec: 0.35 });
-    for (let i = 0; i < MAT_N; i++) r.draw(fr.mattress, mat4.translation(-1.15 + 2.1 * (i + 0.5) / MAT_N, 0.80, 0), { color: [0.19, 0.23, 0.28], spec: 0.15 });
-    r.draw(fr.pillow, mat4.translation(CROWN_X - 0.09, BED_TOP - 0.015, 0), { color: [0.86, 0.87, 0.89], spec: 0.1 });   // under the head, squashed: its edges show around the skull
-    r.bend = null;
+    { const steel = { color: [1, 1, 1], spec: 0.35 }, U = this.bendU, deck = [DECK_AT[0], BED_TOP + DECK_AT[1], 0], at = mat4.translation(...deck); r.bend = null;
+      r.draw(fr.trolley, at, steel);                         // gl/trolley.js: deck, frame, columns, base, castors and the foot-end rails
+      // the back section is a steel plate with rails bolted to it: it turns as one rigid piece about the patient's hips, at the level of the mattress top
+      const turn = U ? mat4.multiply(mat4.translation(U[0], U[1], 0), mat4.multiply(mat4.rotationZ(U[2]), mat4.translation(deck[0] - U[0], deck[1] - U[1], 0))) : at;
+      r.draw(fr.deckBack, turn, steel);
+      if (U) for (const z of [-0.24, 0.24]) {                // the two struts that push it up, from the lower frame
+        const a = [deck[0] + 0.62, deck[1] + TROLLEY.frameY, z], b = localToWorld(turn, [0.86, -TROLLEY.deck, z]), d = [b[0] - a[0], b[1] - a[1], 0], l = Math.hypot(d[0], d[1]);
+        r.draw(fr.cyl, mat4.multiply(mat4.multiply(mat4.translation((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z), mat4.rotationZ(Math.atan2(d[1], d[0]) - Math.PI / 2)), mat4.scaling(0.014, l, 0.014)), { color: TROLLEY.colors.chrome, spec: 0.5 });
+      }
+      r.bend = U;                                            // the mattress, the pillow and everything on the patient curve over the hips
+      r.draw(fr.mattress, mat4.translation(MATTRESS.x, BED_TOP - MATTRESS.thick / 2, 0), { color: [0.19, 0.23, 0.28], spec: 0.15 });
+      r.draw(fr.pillow, mat4.translation(CROWN_X - PILLOW.back, BED_TOP, 0), { color: [0.90, 0.91, 0.94], spec: 0.04, pattern: 5 });
+      r.bend = null; }
     // monitor on its stand: the screen shows the very same canvas as the HUD monitor
     const [standX, standZ] = STAND;
     r.draw(fr.cyl, mat4.multiply(mat4.translation(standX, 0.7, standZ), mat4.scaling(0.025, 1.4, 0.025)), { color: [0.3, 0.3, 0.32] });
@@ -900,8 +910,7 @@ export class Scene {
       // arm board under the abducted right arm
       const ra = this.world.rightArmIV, sh = [this.world.padRight[0] + 0.07, BED_TOP, this.world.padRight[2] - 0.12], d = [ra[0] - sh[0], 0, ra[2] - sh[2]], dl = Math.hypot(d[0], d[2]) || 1, ex = [d[0] / dl, 0, d[2] / dl], ez = [-ex[2], 0, ex[0]];
       const c = [ra[0] + ex[0] * 0.08, BED_TOP - 0.025, ra[2] + ex[2] * 0.08];
-      r.draw(fr.ub, mat4.multiply(mat4.fromBasis(ex, [0, 1, 0], ez, c), mat4.scaling(0.62, 0.035, 0.15)), { color: [0.20, 0.24, 0.29], spec: 0.15 });
-      r.draw(fr.cyl, mat4.multiply(mat4.translation(c[0] + ex[0] * 0.12, BED_TOP - 0.33, c[2] + ex[2] * 0.12), mat4.scaling(0.018, 0.6, 0.018)), { color: [0.62, 0.64, 0.68], spec: 0.4 });
+      r.draw(fr.armBoard, mat4.fromBasis(ex, [0, 1, 0], ez, c), { color: [1, 1, 1], spec: 0.25 });
     } else {
       r.draw(B.g.skin, M, { color: skin, spec: 0.3, pattern: 3, ...o });
       r.draw(B.g.hair, M, { color: B.b.morph.fem ? [0.24, 0.14, 0.08] : [0.17, 0.115, 0.075], spec: 0.2, pattern: 4 });

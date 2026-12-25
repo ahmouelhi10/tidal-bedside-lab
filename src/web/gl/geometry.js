@@ -121,17 +121,41 @@ export function merge(list) {
 }
 
 /** A box with rounded edges and corners, radius r: a moulded housing instead of a crate. seg: steps in each half of an edge. */
-export function roundBox(sx = 1, sy = 1, sz = 1, r = 0.01, seg = 1) {
-  const h = [sx / 2, sy / 2, sz / 2], R = Math.min(r, ...h.map(v => v * 0.98)), pos = [], nrm = [], idx = [], n = 2 * seg + 2;
-  const line = (a) => { const l = []; for (let k = 0; k <= seg; k++) l.push(-h[a] + R * k / seg); for (let k = 0; k <= seg; k++) l.push(h[a] - R + R * k / seg); return l; };
+export function roundBox(sx = 1, sy = 1, sz = 1, r = 0.01, seg = 1, cuts = []) {
+  const h = [sx / 2, sy / 2, sz / 2], R = Math.min(r, ...h.map(v => v * 0.98)), pos = [], nrm = [], idx = [];
+  const line = (a) => { const l = []; for (let k = 0; k <= seg; k++) l.push(-h[a] + R * k / seg); if (a === 0) l.push(...cuts); for (let k = 0; k <= seg; k++) l.push(h[a] - R + R * k / seg); return l; };
   const lines = [0, 1, 2].map(line);
   for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
-    const u = (a + 1) % 3, v = (a + 2) % 3, base = pos.length / 3;
+    const u = (a + 1) % 3, v = (a + 2) % 3, base = pos.length / 3, m = lines[u].length, n = lines[v].length;
     for (const x of lines[u]) for (const y of lines[v]) {
       const p = [0, 0, 0]; p[a] = sg * h[a]; p[u] = x; p[v] = y; const c = p.map((q, k) => Math.max(-(h[k] - R), Math.min(h[k] - R, q))), d = p.map((q, k) => q - c[k]), l = Math.hypot(...d);
       pos.push(...c.map((q, k) => q + d[k] / l * R)); nrm.push(...d.map(q => q / l));
     }
-    for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) { const q = base + i * n + j, e = q + n; if (sg > 0) idx.push(q, e, q + 1, q + 1, e, e + 1); else idx.push(q, q + 1, e, q + 1, e + 1, e); }
+    for (let i = 0; i < m - 1; i++) for (let j = 0; j < n - 1; j++) { const q = base + i * n + j, e = q + n; if (sg > 0) idx.push(q, e, q + 1, q + 1, e, e + 1); else idx.push(q, q + 1, e, q + 1, e + 1, e); }
+  }
+  return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), w: new Float32Array(pos.length / 3 * 2), idx: new Uint32Array(idx) };
+}
+
+/** A polyline with its corners rounded to the radius R, each in n steps. */
+export function rounded(points, R, { n = 4, closed = false } = {}) {
+  const N = points.length, out = [], to = (a, b, d) => { const v = b.map((x, i) => x - a[i]), l = Math.hypot(...v) || 1; return a.map((x, i) => x + v[i] / l * Math.min(d, l / 2)); };
+  for (let i = 0; i < N; i++) {
+    if (!closed && (i === 0 || i === N - 1)) { out.push(points[i]); continue; }
+    const p = points[i], a = to(p, points[(i + N - 1) % N], R), b = to(p, points[(i + 1) % N], R);
+    for (let k = 0; k <= n; k++) { const t = k / n, s = 1 - t; out.push(p.map((x, q) => s * s * a[q] + 2 * s * t * x + t * t * b[q])); }
+  }
+  return out;
+}
+/** A bent metal tube of radius r along points that lie in one plane (normal: that plane's normal). */
+export function pipe(points, r, { sides = 8, closed = false, normal = [0, 0, 1] } = {}) {
+  const N = points.length, pos = [], nrm = [], idx = [], row = sides + 1, unit = (v) => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+  const tangent = (i) => { const a = points[closed ? (i + N - 1) % N : Math.max(0, i - 1)], b = points[closed ? (i + 1) % N : Math.min(N - 1, i + 1)]; return unit(b.map((x, q) => x - a[q])); };
+  const side = (T) => [normal[1] * T[2] - normal[2] * T[1], normal[2] * T[0] - normal[0] * T[2], normal[0] * T[1] - normal[1] * T[0]], rings = closed ? N + 1 : N;
+  for (let i = 0; i < rings; i++) { const p = points[i % N], S = side(tangent(i % N)); for (let j = 0; j <= sides; j++) { const a = (j / sides) * Math.PI * 2, d = [0, 1, 2].map(q => normal[q] * Math.cos(a) + S[q] * Math.sin(a)); pos.push(...p.map((x, q) => x + d[q] * r)); nrm.push(...d); } }
+  for (let i = 0; i < rings - 1; i++) for (let j = 0; j < sides; j++) { const a = i * row + j, b = a + row; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  if (!closed) for (const [i, sg] of [[0, -1], [N - 1, 1]]) {                            // its two ends
+    const c = pos.length / 3, T = tangent(i).map(x => x * sg); pos.push(...points[i]); nrm.push(...T); for (let j = 0; j <= sides; j++) { pos.push(...pos.slice((i * row + j) * 3, (i * row + j) * 3 + 3)); nrm.push(...T); }
+    for (let j = 0; j < sides; j++) idx.push(c, c + 1 + j + (sg > 0 ? 1 : 0), c + 2 + j - (sg > 0 ? 1 : 0));
   }
   return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), w: new Float32Array(pos.length / 3 * 2), idx: new Uint32Array(idx) };
 }
