@@ -133,9 +133,19 @@ export class Scene {
     this.gest = new Gestures(); this.rescuerHands = true; this.rescuerAnim = new RescuerAnim(); this._crew = []; this._crewKey = ''; this._out = {}; this.drip = new DripAnim(); this.pins = []; this._bindInput(canvas);
   }
 
+  /** The overview, turned for the shape of the screen. A bed lies across a wide screen, but a phone held upright is tall and
+   *  narrow: there the camera swings round toward the foot of the bed and looks along it, so the patient fills the height
+   *  instead of lying as a thin strip across the middle. `along` is how far it has swung (0 on a wide screen, 1 on a phone). */
+  _overview() {
+    const d = CAMERAS.default, c = { ...d, target: [...d.target] }, asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    this.along = clamp((0.95 - asp) / 0.45, 0, 1);
+    c.yaw = d.yaw - 0.72 * this.along; c.pitch = d.pitch + 0.08 * this.along; c.dist = d.dist - 0.5 * this.along;
+    return c;
+  }
   /** Frame a named view. Close-ups follow the real landmarks of this patient (head, sternum, neck, IV arm, groin) so they stay centred for any body. */
   setCamera(name) {
-    const c = { ...(CAMERAS[name] || CAMERAS.default), target: [...(CAMERAS[name] || CAMERAS.default).target] }, w = this.world;
+    const base = name === 'default' || !CAMERAS[name] ? this._overview() : CAMERAS[name];
+    const c = { ...base, target: [...base.target] }, w = this.world;
     if (w) {
       const at = (p, dy = 0) => [p[0], p[1] + dy, p[2]];
       if (name === 'head') c.target = at(w.face, -0.02);
@@ -728,6 +738,10 @@ export class Scene {
       this.bendU = a && this.world ? [this.world.femoral[0] + 0.04, BED_TOP, a, 0] : null; }
     // camera rig (camera-rig.js): presets are reached by a velocity-matched minimum-jerk move (setCamera), an action frames its site and then glides back to the overview (focus),
     // a drag orbits the view and it drifts back to the framing a few seconds after release
+    if (this.view === 'default' && !this.tw && !this.dragging && !this.auto) {   // the phone was turned or the window resized: aim the overview again for the new shape
+      const was = this.along; this._overview();
+      if (Math.abs((this.along || 0) - (was || 0)) > 0.08) this.setCamera('default');
+    }
     if (this.returnAt != null && this.t >= this.returnAt && !this.dragging) { this.setCamera('default'); if (this.slowReturn && this.tw) { this.tw.dur = Math.max(this.tw.dur, 2.6); } this.slowReturn = false; this.dolly = null; }
     { const k = this._crew.map(c => c.to).join(); if (k !== this._crewKey) { this._crewKey = k; this._reframe(); } }
     let lift = 0;
@@ -751,7 +765,9 @@ export class Scene {
     const hh = handheld(this.t, this.hh), tgt = this.target.map((v, i) => v + hh.target[i]);
     if (!this.dragging && this.releasedAt != null && this.t - this.releasedAt > 3) { const k = 1 - Math.exp(-realDt * 1.6); this.off.yaw *= 1 - k; this.off.pitch *= 1 - k; }
     const yawV = this.yaw + this.off.yaw + hh.yaw, pitchV = clamp(this.pitch + this.off.pitch + hh.pitch, 0.08, 1.52);
-    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight), pull = asp < 1.25 ? (Math.min(2.1, 1.25 / asp) - 1) * (0.35 + 0.65 * smooth01(1.4, 2.7, this.dist)) : 0, D = (this.dist + lift) * (1 + hh.dist) * (1 + pull);   // portrait screens: pull back so the whole bay still fits; a close-up only a little, so the arm or face stays large
+    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    // a narrow screen sees less across, so the camera stands back; looking along the bed (_overview) already fits it, so there it stands back less
+    const pull = (asp < 1.25 ? (Math.min(2.1, 1.25 / asp) - 1) * (0.35 + 0.65 * smooth01(1.4, 2.7, this.dist)) : 0) * (1 - 0.55 * (this.view === 'default' ? this.along || 0 : 0)), D = (this.dist + lift) * (1 + hh.dist) * (1 + pull);   // portrait screens: pull back so the whole bay still fits; a close-up only a little, so the arm or face stays large
     const eye = [tgt[0] + D * Math.cos(pitchV) * Math.sin(yawV), tgt[1] + D * Math.sin(pitchV), tgt[2] + D * Math.cos(pitchV) * Math.cos(yawV)];
     { const U = this.bendU; if (U && U[2] && tgt[0] < 1.2) {                     // head of the bed raised: what is framed on the patient rises with it, close-ups turn with it
       const th = U[2] * bendWeight(tgt, U) * (1 - smooth01(0.9, 1.7, D)), tb = bendPoint(tgt, U), off = turnDir([eye[0] - tgt[0], eye[1] - tgt[1], eye[2] - tgt[2]], th);
