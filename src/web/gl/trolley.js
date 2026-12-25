@@ -51,16 +51,22 @@ export function trolleyMesh(nearSide = 1) {
       out.push(part(cylinder(T.wheel, 0.035, 14), C.wheel, [at[0], T.baseY, at[2]], 'x'));                     // wheel, lying on its side
     }
   }
-  for (const x of T.railX) {
-    rail(out, { x, len: T.railLen, z: -nearSide * (half - 0.015), yLow: T.railLow, yTop: T.railTop, color: C.rail });        // far side: up
-    rail(out, { x, len: T.railLen, z: nearSide * (half - 0.015), yLow: -0.30, yTop: -0.20, color: C.rail });                 // near side: folded down
-  }
+  for (const x of T.railX) if (x < T.hinge) rails(out, x, nearSide, half);   // the foot-end rails; the head-end pair belongs to the back section and rises with it
   return merge(out);
 }
 
-/** The back section of the deck, under the part of the mattress that rises with the head of the bed: drawn on its own so it
- *  turns with it (r.bend) instead of letting the mattress float. Its own origin is the same as the trolley's. */
-export function deckBack() {
-  const T = TROLLEY, len = T.len / 2 - T.hinge;
-  return merge([part(box(len, T.deck, T.wide), T.colors.deck, [T.hinge + len / 2, -T.deck / 2, 0])]);
+/** The pair of rails at one place along the bed: the far one up, the near one folded down, as a team at the bedside leaves them. */
+function rails(out, x, nearSide, half) {
+  const T = TROLLEY, C = T.colors;
+  rail(out, { x, len: T.railLen, z: -nearSide * (half - 0.015), yLow: T.railLow, yTop: T.railTop, color: C.rail });
+  rail(out, { x, len: T.railLen, z: nearSide * (half - 0.015), yLow: -0.30, yTop: -0.20, color: C.rail });
+}
+
+/** The back section of the deck and the rails bolted to it, under the part of the mattress that rises with the head of the
+ *  bed: drawn on its own so they turn with it (r.bend) instead of standing flat while the patient sits up. Its own origin
+ *  is the same as the trolley's. */
+export function deckBack(nearSide = 1) {
+  const T = TROLLEY, len = T.len / 2 - T.hinge, out = [part(box(len, T.deck, T.wide), T.colors.deck, [T.hinge + len / 2, -T.deck / 2, 0])];
+  for (const x of T.railX) if (x >= T.hinge) rails(out, x, nearSide, T.wide / 2);
+  return merge(out);
 }

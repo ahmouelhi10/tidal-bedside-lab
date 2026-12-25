@@ -117,7 +117,7 @@ export class Scene {
     const r = this.r; r.clear = [0.12, 0.13, 0.14]; r.lightPos = [0.1, 2.7, 0.4]; r.lightTarget = [-0.05, 0.85, 0.05]; r.lightK = 1.05;
     this.g = {
       ub: r.upload(box(1, 1, 1)), cyl: r.upload(cylinder(1, 1, 18)), sph: r.upload(sphere(1, 1, 1, 16, 10)),
-      trolley: r.upload(trolleyMesh(1)), deckBack: r.upload(deckBack()), mattress: r.upload(box(2.1 / MAT_N, 0.12, 0.8)), pillow: r.upload(sphere(0.185, 0.055, 0.26, 20, 12)),
+      trolley: r.upload(trolleyMesh(1)), deckBack: r.upload(deckBack(1)), mattress: r.upload(box(2.1 / MAT_N, 0.12, 0.8)), pillow: r.upload(sphere(0.185, 0.055, 0.26, 20, 12)),
       monitorBody: r.upload(box(1.0, 0.56, 0.08)),
       pad: r.upload(cylinder(1, 0.02, 20)), bag: r.upload(sphere(1, 1.25, 0.5, 14, 10)),
       wallW: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.h)), wallD: r.upload(plane(ROOM.z1 - ROOM.z0, ROOM.h)), floor: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0)),
@@ -136,10 +136,13 @@ export class Scene {
   /** The overview, turned for the shape of the screen. A bed lies across a wide screen, but a phone held upright is tall and
    *  narrow: there the camera swings round toward the foot of the bed and looks along it, so the patient fills the height
    *  instead of lying as a thin strip across the middle. `along` is how far it has swung (0 on a wide screen, 1 on a phone). */
+  _alongBed() {
+    const w = this.canvas?.clientWidth, h = this.canvas?.clientHeight, asp = w > 0 && h > 0 ? w / h : 2;   // before the page is laid out: the wide overview, and draw() aims again once the size is known
+    return clamp((0.95 - asp) / 0.45, 0, 1);
+  }
   _overview() {
     const d = CAMERAS.default, c = { ...d, target: [...d.target] };
-    const w = this.canvas?.clientWidth, h = this.canvas?.clientHeight, asp = w > 0 && h > 0 ? w / h : 2;   // before the page is laid out: the wide overview, and draw() aims again once the size is known
-    this.along = clamp((0.95 - asp) / 0.45, 0, 1);
+    this.along = this._alongBed();
     c.yaw = d.yaw - 0.72 * this.along; c.pitch = d.pitch + 0.08 * this.along; c.dist = d.dist - 0.5 * this.along;
     return c;
   }
@@ -739,10 +742,8 @@ export class Scene {
       this.bendU = a && this.world ? [this.world.femoral[0] + 0.04, BED_TOP, a, 0] : null; }
     // camera rig (camera-rig.js): presets are reached by a velocity-matched minimum-jerk move (setCamera), an action frames its site and then glides back to the overview (focus),
     // a drag orbits the view and it drifts back to the framing a few seconds after release
-    if (this.view === 'default' && !this.tw && !this.dragging && !this.auto) {   // the phone was turned or the window resized: aim the overview again for the new shape
-      const was = this.along; this._overview();
-      if (Math.abs((this.along || 0) - (was || 0)) > 0.08) this.setCamera('default');
-    }
+    // the phone was turned or the window resized: aim the overview again for the new shape
+    if (this.view === 'default' && !this.tw && !this.dragging && !this.auto && Math.abs(this._alongBed() - (this.along || 0)) > 0.08) this.setCamera('default');
     if (this.returnAt != null && this.t >= this.returnAt && !this.dragging) { this.setCamera('default'); if (this.slowReturn && this.tw) { this.tw.dur = Math.max(this.tw.dur, 2.6); } this.slowReturn = false; this.dolly = null; }
     { const k = this._crew.map(c => c.to).join(); if (k !== this._crewKey) { this._crewKey = k; this._reframe(); } }
     let lift = 0;

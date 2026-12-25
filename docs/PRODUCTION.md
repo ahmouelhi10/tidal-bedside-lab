@@ -47,8 +47,8 @@ Before picking up the phone, run `npm run phone` on a computer: it checks every 
 8. Reload the page during a case: the resume offer appears and the case continues.
 9. Finish a case: the self-assessment and the debrief open, and the score is marked verified (needs the network).
 10. Switch to French: no raw text keys such as `ui.something` anywhere.
-11. Instructor: on a laptop, follow the phone's case with its code; send one change; the phone shows it.
-12. Rotate the phone during a case, with a dock section open: nothing is cut off, nothing scrolls sideways, and the section is still open.
+11. Instructor: on a laptop, follow the phone's case with its code; send one change; the phone shows it. (`npm run live-e2e` plays the same exchange between two browser pages on one computer, so this step is about the real network, not the feature.)
+12. Rotate the phone during a case, with a dock section open: nothing is cut off, nothing scrolls sideways, and the section is still open. Held upright the camera looks along the bed, from the foot toward the head, and the patient fills the height; turned on its side it looks across the bed as a computer does, and the view swings over by itself within a second or two.
 13. With a thumb, not a fingertip: the dock tabs, the dose steppers, the drug names and the time-skip buttons all take the tap at the first try (every control is at least 32 px high; `npm run phone` warns about any that is not).
 14. Open two dock sections one after the other, then the ☰ menu: only one is open at a time, and the patient and the vital signs stay in view. Pull the handle of a section up, then down twice: tall, half height, closed.
 15. "Finish" asks for a second tap, so a slip of the thumb does not end the case.

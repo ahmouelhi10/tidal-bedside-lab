@@ -20,7 +20,9 @@ test('one mesh, well formed, with a colour on every vertex', () => {
 });
 
 test('it is the size of a trolley and the deck top is at y = 0, where the mattress starts', () => {
-  const { lo, hi } = bounds(trolleyMesh(1));
+  const span = (pick) => { const a = bounds(trolleyMesh(1), pick), b = bounds(deckBack(1), pick);   // the trolley is drawn as two meshes: the fixed part and the back section that rises
+    return { lo: a.lo.map((v, k) => Math.min(v, b.lo[k])), hi: a.hi.map((v, k) => Math.max(v, b.hi[k])) }; };
+  const { lo, hi } = span();
   { const isDeck = (p, c) => Math.abs(c[0] - TROLLEY.colors.deck[0]) < 1e-3 && Math.abs(c[2] - TROLLEY.colors.deck[2]) < 1e-3;   // the deck, by its own colour
     const f = bounds(trolleyMesh(1), isDeck), d = bounds(deckBack(), isDeck);       // the back section, drawn apart so it rises with the head of the bed, carries on where the fixed deck stops
     assert.ok(Math.abs(f.hi[0] - TROLLEY.hinge) < 1e-6 && Math.abs(d.lo[0] - TROLLEY.hinge) < 1e-6, `${f.hi[0].toFixed(3)} then ${d.lo[0].toFixed(3)}: no gap and no overlap at the hinge`);
@@ -30,6 +32,9 @@ test('it is the size of a trolley and the deck top is at y = 0, where the mattre
   assert.ok(hi[1] > 0.2 && hi[1] < 0.35, `rails ${hi[1].toFixed(2)} m above the mattress`);
   assert.ok(lo[1] < -0.6 && lo[1] > -0.75, `the floor is ${(-lo[1]).toFixed(2)} m below the deck`);
   assert.ok(hi[2] <= TROLLEY.wide / 2 + 0.01 && lo[2] >= -TROLLEY.wide / 2 - 0.01, 'nothing sticks out sideways');
+  { const head = bounds(deckBack(1), (p) => p[1] > 0.05), foot = bounds(trolleyMesh(1), (p) => p[1] > 0.05 && p[0] > TROLLEY.hinge);
+    assert.ok(head.hi[1] > 0.2 && head.lo[0] > -0.5, 'the head-end rail is part of the back section, so it rises when the patient sits up');
+    assert.ok(!Number.isFinite(foot.hi[1]), 'and the fixed part has nothing standing beyond the hinge'); }
 });
 
 test('nothing rises through the mattress where the patient lies, and the near side is left clear', () => {
