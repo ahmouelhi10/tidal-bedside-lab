@@ -8,7 +8,7 @@ import { mk, scen } from './helpers/bots.js';
 
 const page = install();
 const { PhoneUI, PHONE, ON_ITS_SIDE } = await import('../src/web/phone.js');
-const { t, setLang } = await import('../src/web/i18n.js'); setLang('en');
+const { t, setLang, rhythmName } = await import('../src/web/i18n.js'); setLang('en');
 const read = (f) => fs.readFileSync(new URL('../src/web/' + f, import.meta.url), 'utf8');
 const ALL = { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true };
 
@@ -103,8 +103,8 @@ test('the strip connects the monitor first, then opens it and folds it again', (
 test('an arrest is named on the strip; the rhythm only once electrodes show it', () => {
   const p = scen('stemi_vf', 1); while (!p.arrest.arrested && p.t < 1500) p.run(10);   // nobody connected the monitor before he fibrillated
   assert.equal(p.arrest.key, 'VF'); assert.equal(p.flags.ecgLeads, false); const u = mkUi(p); u.phone.tick(p);
-  assert.ok(u.dom.strip.textContent.includes(t('alarm_arrest'))); assert.ok(!u.dom.strip.textContent.includes(t('ph_vf')), 'no electrodes: nobody can read the rhythm yet');
-  p.dispatch({ type: 'monitor.attach', items: ALL }); p.run(1); u.phone.tick(p); assert.ok(u.dom.strip.textContent.includes(`${t('ph_arrest')} · ${t('ph_vf')}`)); assert.ok(u.dom.strip.classList.contains('arrested'));
+  assert.ok(u.dom.strip.textContent.includes(t('alarm_arrest'))); assert.ok(!u.dom.strip.textContent.includes(rhythmName('VF')), 'no electrodes: nobody can read the rhythm yet');
+  p.dispatch({ type: 'monitor.attach', items: ALL }); p.run(1); u.phone.tick(p); assert.ok(u.dom.strip.textContent.includes(`${t('ph_arrest')} · ${rhythmName('VF')}`)); assert.ok(u.dom.strip.classList.contains('arrested'));
   assert.equal(mkUi(mk()).dom.strip.classList.contains('arrested'), false);
 });
 

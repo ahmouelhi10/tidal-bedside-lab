@@ -20,6 +20,7 @@ import { CamMove, moveDuration, handheld, handheldAmp, blocksView } from './came
 import { crewParts, clearView, bodyInWay } from './crew-view.js';
 import { Renderer, mat4, vec3 } from './gl/renderer.js';
 import { box, sphere, cylinder } from './gl/geometry.js';
+import { trolleyMesh, deckBack } from './gl/trolley.js';
 import { morphology, buildBody, supineMatrix, SKIN_TONES, skinColor, localToWorld } from './gl/body.js';
 import { raySphere } from './gl/math.js';
 import { parseGlb, decodeImages } from './gl/gltf.js';
@@ -116,8 +117,8 @@ export class Scene {
     const r = this.r; r.clear = [0.12, 0.13, 0.14]; r.lightPos = [0.1, 2.7, 0.4]; r.lightTarget = [-0.05, 0.85, 0.05]; r.lightK = 1.05;
     this.g = {
       ub: r.upload(box(1, 1, 1)), cyl: r.upload(cylinder(1, 1, 18)), sph: r.upload(sphere(1, 1, 1, 16, 10)),
-      bedFrame: r.upload(box(2.25, 0.08, 0.86)), mattress: r.upload(box(2.1 / MAT_N, 0.12, 0.8)), rail: r.upload(box(2.0, 0.05, 0.04)),
-      leg: r.upload(cylinder(0.04, 0.8, 12)), monitorBody: r.upload(box(1.0, 0.56, 0.08)),
+      trolley: r.upload(trolleyMesh(1)), deckBack: r.upload(deckBack()), mattress: r.upload(box(2.1 / MAT_N, 0.12, 0.8)), pillow: r.upload(sphere(0.185, 0.055, 0.26, 20, 12)),
+      monitorBody: r.upload(box(1.0, 0.56, 0.08)),
       pad: r.upload(cylinder(1, 0.02, 20)), bag: r.upload(sphere(1, 1.25, 0.5, 14, 10)),
       wallW: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.h)), wallD: r.upload(plane(ROOM.z1 - ROOM.z0, ROOM.h)), floor: r.upload(plane(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0)),
     };
@@ -792,12 +793,12 @@ export class Scene {
     this._room(p); this._equipment(p);
     const face = this.world.face;
     // bed
-    r.draw(fr.bedFrame, mat4.translation(-0.1, 0.74, 0), { color: [0.55, 0.58, 0.62], spec: 0.3 });
-    for (const [x, z] of [[-1.0, -0.35], [-1.0, 0.35], [0.8, -0.35], [0.8, 0.35]]) r.draw(fr.leg, mat4.translation(x, 0.36, z), { color: [0.4, 0.42, 0.45], spec: 0.3 });
-    r.bend = this.bendU;                                     // the back section of the mattress and everything on the patient follow the raised head of the bed
+    r.draw(fr.trolley, mat4.translation(-0.1, BED_TOP - 0.12, 0), { color: [1, 1, 1], spec: 0.35 });   // one mesh: deck, base, castors, foot panel and the two side rails (gl/trolley.js)
+    r.bend = this.bendU;                                     // the back section of the deck, the mattress and everything on the patient follow the raised head of the bed
+    r.draw(fr.deckBack, mat4.translation(-0.1, BED_TOP - 0.12, 0), { color: [1, 1, 1], spec: 0.35 });
     for (let i = 0; i < MAT_N; i++) r.draw(fr.mattress, mat4.translation(-1.15 + 2.1 * (i + 0.5) / MAT_N, 0.80, 0), { color: [0.19, 0.23, 0.28], spec: 0.15 });
+    r.draw(fr.pillow, mat4.translation(CROWN_X - 0.09, BED_TOP - 0.015, 0), { color: [0.86, 0.87, 0.89], spec: 0.1 });   // under the head, squashed: its edges show around the skull
     r.bend = null;
-    r.draw(fr.rail, mat4.translation(-0.1, 0.98, 0.43), { color: [0.7, 0.72, 0.75], spec: 0.4 });
     // monitor on its stand: the screen shows the very same canvas as the HUD monitor
     const [standX, standZ] = STAND;
     r.draw(fr.cyl, mat4.multiply(mat4.translation(standX, 0.7, standZ), mat4.scaling(0.025, 1.4, 0.025)), { color: [0.3, 0.3, 0.32] });

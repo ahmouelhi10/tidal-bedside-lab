@@ -7,7 +7,7 @@
 //     strip instead of floating over the patient.
 // Larger screens keep their layout: the elements go back to where ui.js built them. Display only: it reads the engine and
 // never changes it. The layout itself is in phone.css, under the same media conditions.
-import { t } from './i18n.js';
+import { t, rhythmName } from './i18n.js';
 import { el } from './dom.js';
 import { stripVitals, monitorConnected } from './vitals-strip.js';
 
@@ -15,8 +15,6 @@ export const PHONE = '(max-width: 600px), (max-height: 520px)';
 export const ON_ITS_SIDE = '(max-height: 520px) and (min-width: 601px)';
 /** Cards of the right-hand column that a phone opens as a sheet, each from its own small button. */
 const CARDS = ['coach', 'effects', 'teach'];
-/** What the strip calls each arrest rhythm (the engine's keys are not words). */
-const RHYTHM = { VF: 'ph_vf', VT_PULSELESS: 'ph_vt', TORSADES: 'ph_tdp', PEA: 'ph_pea', ASYSTOLE: 'ph_asys' };
 
 const put = (node, txt) => { if (node.textContent !== txt) node.textContent = txt; };
 
@@ -144,7 +142,7 @@ export class PhoneUI {
   _strip(p) {
     const d = this.ui.dom, on = monitorConnected(p.flags); d.strip.classList.toggle('unplugged', !on);
     const tip = t(on ? 'ph_mon_open' : 'mon_attach_sub'); if (d.strip.title !== tip) d.strip.title = tip;
-    const rh = !p.arrest.arrested ? '' : !on ? t('alarm_arrest') : `${t('ph_arrest')} · ${RHYTHM[p.arrest.key] ? t(RHYTHM[p.arrest.key]) : p.arrest.key}`;   // no electrodes yet: the arrest, not its rhythm
+    const rh = !p.arrest.arrested ? '' : !on ? t('alarm_arrest') : `${t('ph_arrest')} · ${rhythmName(p.arrest.key)}`;   // no electrodes yet: the arrest, not its rhythm
     if (this._rhythm.textContent !== rh) { this._rhythm.textContent = rh; this._rhythm.hidden = !rh; d.strip.classList.toggle('arrested', !!rh); }
     if (!on) { put(this._offSub, rh || t('mon_attach_sub')); if (d.top.classList.contains('mon-full')) this.bigMonitor(false); return; }
     stripVitals(p).forEach((x, i) => {
