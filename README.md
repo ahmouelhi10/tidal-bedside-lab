@@ -29,6 +29,8 @@ node src/server/server.js              # http://localhost:8080
 npm test                               # over 550 automated tests (~2-5 min)
 npm run verify                         # syntax check + tests
 npm run smoke                          # play every case in headless Chrome (Node >= 22, Chrome or Chromium installed)
+npm run phone                          # every screen at seven iPhone sizes, portrait and landscape, EN and FR
+npm run live-e2e                       # the live instructor channel: two browser pages teaching one case
 npm run build                          # self-contained dist/ with BUILD.json
 npm run docs                           # regenerate docs/REFERENCES.md
 ```

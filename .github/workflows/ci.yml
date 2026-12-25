@@ -52,6 +52,22 @@ jobs:
           SMOKE_REQUIRED: '1'
           SMOKE_ONLY: ${{ matrix.part }}
 
+  live:
+    name: Live instructor channel (end to end)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Two real pages on one server, the learner's and the instructor's: join code, true physiology, a change sent from
+      # the console applied and logged on the learner, the acknowledgement back, a debrief marker the learner cannot see.
+      - name: Teach a case from another browser
+        run: npm run live-e2e
+        env:
+          LIVE_E2E_REQUIRED: '1'
+
   build:
     name: Build and references
     runs-on: ubuntu-latest
