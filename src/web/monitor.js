@@ -153,7 +153,7 @@ export class Monitor {
     if (!measure) return S.ctx ? S : null;
     if (!c.clientWidth) { S.ctx = null; return null; }
     const d = Math.min(window.devicePixelRatio || 1, 2), w = Math.floor(c.clientWidth * d), h = Math.floor(c.clientHeight * d);
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; S.ctx = c.getContext('2d'); S.x = 0; S.y = null; }
+    if (!S.ctx || c.width !== w || c.height !== h) { c.width = w; c.height = h; S.ctx = c.getContext('2d'); S.x = 0; S.y = null; }   // a new size, or back at the old one after the full monitor was folded: a clean start either way
     S.d = d; return S;
   }
 

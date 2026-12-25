@@ -65,7 +65,7 @@ test('without a ResizeObserver the canvas is measured every frame, as it always 
 function screen(w = 420, h = 262) {
   const calls = [], ctx = new Proxy({ measureText: (s) => ({ width: String(s).length * 6 }) }, { get: (o, k) => (k in o ? o[k] : (...a) => { calls.push([k, ...a]); }), set: (o, k, v) => { o[k] = v; calls.push(['set', k, v]); return true; } });
   const box = { n: 0 }, cv = { width: 0, height: 0, getContext: () => ctx, animate() { calls.push(['flash']); } };
-  Object.defineProperty(cv, 'clientWidth', { get() { box.n++; return w; } });
+  Object.defineProperty(cv, 'clientWidth', { get() { box.n++; return typeof w === 'function' ? w() : w; } });
   Object.defineProperty(cv, 'clientHeight', { get() { return h; } });
   return { calls, box, cv };
 }
@@ -75,6 +75,20 @@ const play = (items = ALL, prep = null, touch = false) => {
   globalThis.window = { devicePixelRatio: 1 }; globalThis.matchMedia = () => ({ matches: touch });
   const S = screen(), m = new Monitor(S.cv); return { p, m, S, frames: (n) => { S.calls.length = 0; for (let i = 0; i < n; i++) m.update(1 / 60, p); return S.calls.slice(); } };
 };
+
+test('the small trace of a phone runs on after the full monitor was opened over it and folded again', () => {
+  for (const watched of [true, false]) {
+    if (watched) globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; } observe() {} };
+    try {
+      let shown = true; const { m, frames } = play(), small = screen(() => (shown ? 177 : 0), 38), lines = () => { const n = small.calls.filter(c => c[0] === 'lineTo').length; small.calls.length = 0; return n; };
+      m.strip = { cv: small.cv }; m.watch(small.cv); frames(30); assert.ok(lines() > 60, 'it runs while it is shown');
+      for (let k = 1; k <= 3; k++) {
+        shown = false; m._ro?.fn(); frames(30); assert.equal(lines(), 0, 'behind the full monitor it is not drawn');
+        shown = true; m._ro?.fn(); frames(30); assert.ok(lines() > 60, `folded for the ${k}. time: same size as before, and the trace still runs (${watched ? 'watched' : 'measured every frame'})`);
+      }
+    } finally { delete globalThis.ResizeObserver; }
+  }
+});
 
 test('nothing is painted over a trace, and the text and the numbers are drawn again only when they change', () => {
   const { p, frames } = play(); frames(30);
