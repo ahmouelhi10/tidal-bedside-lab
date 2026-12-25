@@ -1,6 +1,6 @@
 // 3D clinical scene: an emergency bay (room, bed, equipment, staff), the procedural patient, camera orbit, hotspot picking and
 // world-to-screen projection for the floating markers. Read-only view of engine state.
-import { PAD_TURN, Gestures } from './gestures.js';
+import { PAD_TURN, neckUp, Gestures } from './gestures.js';
 import { breathPose, breathFrame, breathWave, drapeWeights } from './breathing.js';
 import { buildDrape, buildGown, tuckIn } from './gl/drape.js';
 import { FaceAnim } from './face.js';
@@ -1101,11 +1101,12 @@ export class Scene {
     if (nk && this.gest.ok('neck', this.t)) {
       const f = SF('neck') || { p: W.neck, n: [0, 1, 0] };
       if (nk.marked && !nk.fona) { disc(onSkin(f, 0.0015), f.n, [0, 0, 1], 0.012, 0.0012, [0.15, 0.2, 0.75], { spec: 0.3 }); }   // skin marker line over the membrane
-      if (nk.fona?.kind === 'tube') {                                           // 6.0 cuffed tube through the membrane, connector up, ties around the neck
-        const dir = vec3.norm(vec3.add(vec3.scale(f.n, -1), [-0.7, 0, 0]));
-        hose(vec3.add(f.p, vec3.scale(dir, 0.05)), f.p, vec3.add(f.p, vec3.scale(f.n, 0.07)), 0.0052, [0.88, 0.94, 0.96], { alpha: 0.85, spec: 1 });
-        const top = vec3.add(f.p, vec3.scale(f.n, 0.07)); seg(top, vec3.add(top, vec3.scale(f.n, 0.025)), 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
-      } else if (nk.fona?.kind === 'cannula') { inst('needle14G', vec3.add(f.p, vec3.scale(f.n, -0.03)), f.n, 0, { skip: ['steel', 'flash_orange'], noHand: true }); }
+      const out = neckUp(f.n);
+      if (nk.fona?.kind === 'tube') {                                           // 6.0 cuffed tube: from the windpipe, where it runs toward the feet, through the membrane and up to its connector
+        const deep = vec3.add(f.p, vec3.scale(vec3.norm(vec3.add(vec3.scale(out, -1), [-0.7, 0, 0])), 0.05)), top = vec3.add(f.p, vec3.scale(out, 0.07));
+        hose(deep, vec3.sub(vec3.scale(f.p, 2), vec3.scale(vec3.add(deep, top), 0.5)), top, 0.0052, [0.88, 0.94, 0.96], { alpha: 0.85, spec: 1 });   // pulled so that it passes through the cut itself
+        seg(top, vec3.add(top, vec3.scale(out, 0.025)), 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
+      } else if (nk.fona?.kind === 'cannula') { inst('needle14G', vec3.add(f.p, vec3.scale(out, -0.03)), out, 0, { skip: ['steel', 'flash_orange'], noHand: true }); }
     }
     this.gest.draw({ r, fr, seg, blob, scene: this, inst, disc, hose }, this.t);
     if (pc && this.eyeC) {                                          // penlight in a pen grip, swept in from the side onto the eyes and away again

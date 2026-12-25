@@ -93,3 +93,15 @@ test('the hairline fades: the fringe is solid exactly where the hair that hides 
     for (const k of ['eyebrows', 'eyelashes']) { const q = d.find(x => x.mesh.startsWith(k)); assert.ok(Math.abs(alpha(0.4, q) - 0.4) < 1e-9, `${k} keep the fine hairs as painted`); }
   }
 });
+
+test('a tube in the front of the neck goes through the cut and stands up from the windpipe, whatever way the skin faces there', () => {
+  for (const [who, { scene, frame }] of Object.entries({ ...bays, 'the woman of the failed airway case': bay({ sex: 'F', age: 56, heightCm: 165, weightKg: 98 }) })) {
+    const p = mk({}); p.neck.fona = { kind: 'tube', t: 0 }; frame(p);
+    const h = frame(p).find(d => d.o.hose?.r === 0.0052)?.o.hose, site = scene.siteFrame('neck').p; assert.ok(h, `${who}: no tube drawn`);
+    const on = (t) => [0, 1, 2].map(k => (1 - t) ** 2 * h.a[k] + 2 * (1 - t) * t * h.b[k] + t * t * h.c[k]), near = Math.min(...Array.from({ length: 101 }, (_, i) => dist(on(i / 100), site)));
+    const out = sub(h.c, site), lean = Math.atan2(-out[0], out[1]) * 180 / Math.PI;
+    assert.ok(near < 0.002, `${who}: the tube passes ${(near * 1000).toFixed(0)} mm beside the cut`);
+    assert.ok(Math.abs(lean) <= 25, `${who}: the outer end leans ${lean.toFixed(0)} degrees toward the feet`);
+    assert.ok(h.a[1] < site[1] - 0.03 && h.a[0] < site[0] - 0.01, `${who}: inside, the tube does not run down the windpipe`);
+  }
+});

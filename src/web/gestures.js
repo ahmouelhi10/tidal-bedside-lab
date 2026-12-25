@@ -30,6 +30,9 @@ export const PLUNGER = 0.036, THUMB = 0.014;               // m: the whole plung
 /** How the two pads are turned about the skin's normal: the right one across the chest, its wire toward the right flank; the left one
  *  along the body, its wire toward the feet. The same as the pads that stay stuck there (gl/on-skin.js padFrame). */
 export const PAD_TURN = [Math.PI, Math.PI / 2];
+/** The way out of the windpipe through the front of the neck: square to it, at most 20 degrees toward the feet or the head, whichever
+ *  way the skin faces there (under a heavy chin it faces the feet, and a tube along the skin's normal would lie on the chest). */
+export const neckUp = (n) => { const a = Math.max(-0.35, Math.min(0.35, Math.atan2(n[0], n[1]))); return norm([Math.sin(a), Math.cos(a), n[2]]); };
 
 export class Gestures {
   constructor() { this.list = []; this.hold = {}; this.marks = []; }
@@ -259,7 +262,7 @@ export class Gestures {
       c.inst('scalpel', add(add(add(f.p, tan, slide), f.n, away - 0.008), m.off), norm(add(f.n, g.side, m.tilt)), (Math.PI / 2) * seg01(u, 0.22, 0.32) + m.roll, { act: seg01(u, 0.1, 0.14) * (1 - seg01(u, 0.34, 0.38)) });
     }
     if (u >= 0.12 && !g._m) { g._m = { kind: 'cut', p: f.p, n: f.n, tan, len: g.vertical ? 0.06 : 0.015, t0: g.t0 + g.dur * 0.12, grow: g.dur * 0.15 }; this.marks.push(g._m); }
-    if (u >= 0.4 && u < 0.92) { const dir = norm(add(neg(f.n), FOOT, 0.7)); this._insert(c, 'bougie', f.p, dir, 0.08 * seg01(u, 0.45, 0.75), 0.25 * (1 - seg01(u, 0.4, 0.5)), 0, g, t); }
+    if (u >= 0.4 && u < 0.92) { const dir = norm(add(neg(neckUp(f.n)), FOOT, 0.7)); this._insert(c, 'bougie', f.p, dir, 0.08 * seg01(u, 0.45, 0.75), 0.25 * (1 - seg01(u, 0.4, 0.5)), 0, g, t); }
   }
   /** a hand or instrument lowered onto the skin along its normal: `lift` metres above, coming in on the operator's curve */
   _onto(c, g, name, p, n, lift, roll, t, opts) {

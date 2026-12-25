@@ -110,16 +110,17 @@ const GUIDE_STATE = `(async () => {
   const W = scene.world, cs = scene.chestSites;
   const tgt = h.target === 'chestSite' ? cs[g.prm.side || 'R'][h.site || g.prm.site || 'mal5'] : W[h.target];
   const ax = h.axis === 'cross' ? [0, 0, 1] : [1, 0, 0], len = ((h.minCm ?? 2) + (h.maxCm ?? 4)) / 200;   // a stroke: half-way between the shortest and longest cut, along the body
-  // an incision is judged by its midpoint: cut across the site, from half a length before it to half a length after
-  const P = (k) => [tgt[0] + ax[0] * len * k, tgt[1], tgt[2] + ax[2] * len * k], cut = h.gesture === 'stroke';
-  const shot = () => ({ a: scene.project(cut ? P(-0.5) : tgt), b: scene.project(P(0.5)) });
+  // an incision is judged by its midpoint: cut across the site, from half a length before it to half a length after. Both ends
+  // are on the skin, which rises and falls along the cut (on the neck by more than a centimetre): the blade is put down there
+  const cut = h.gesture === 'stroke', P = (k) => scene.surfaceAt([tgt[0] + ax[0] * len * k, tgt[1], tgt[2] + ax[2] * len * k]).p, from = cut ? P(-0.5) : tgt, to = P(0.5);
+  const shot = () => ({ a: scene.project(from), b: scene.project(to) });
   // the guide frames the step's site after a short delay: wait until the camera is headed there and has arrived
   const key = h.target === 'chestSite' ? (g.prm.side || 'R') + '_' + (h.site || g.prm.site || 'mal5') : h.target, site = scene.siteFrame?.(key)?.p || tgt;
   const there = () => scene.goal?.target && Math.hypot(scene.goal.target[0] - site[0], scene.goal.target[1] - site[1], scene.goal.target[2] - site[2]) < 0.02 && !scene.tw;
   for (let k = 0; k < 80 && !there(); k++) await wait(100);
   // aim by checking, not by trusting the camera: the body point under the drop pixel must be on the site (within a third of
   // the step's tolerance; for a cut, the cut's start). Software rendering in headless Chrome is slow, so this can take seconds.
-  const c0 = scene.canvas.getBoundingClientRect(), aim = cut ? P(-0.5) : tgt, tol = (h.radiusCm ?? 3) / 300;
+  const c0 = scene.canvas.getBoundingClientRect(), aim = from, tol = (h.radiusCm ?? 3) / 300;
   let cur = shot(), off = Infinity;
   for (let k = 0; k < 400; k++) {                                       // up to 40 s: a hosted CI runner renders at a frame or two per second
     cur = shot(); const hit = cur.a && scene.pickBody(c0.left + cur.a.x, c0.top + cur.a.y);
