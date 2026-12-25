@@ -37,7 +37,7 @@
  },
  "bmiCalibration": {
   "weights": [
-   0.0,
+   0,
    0.1,
    0.2,
    0.3,
@@ -47,7 +47,7 @@
    0.7,
    0.8,
    0.9,
-   1.0
+   1
   ],
   "density_kg_per_L": 1.01,
   "atReferenceHeight": true,
@@ -55,16 +55,16 @@
    "male_25y": {
     "heavy": [
      21.24,
-     23.41,
-     25.73,
-     28.2,
-     30.83,
-     33.61,
-     36.56,
-     39.66,
+     23.42,
+     25.74,
+     28.22,
+     30.84,
+     33.63,
+     36.57,
+     39.67,
      42.94,
      46.38,
-     50.0
+     50
     ],
     "thin": [
      21.24,
@@ -77,22 +77,22 @@
      17.48,
      16.98,
      16.48,
-     16.0
+     16
     ]
    },
    "male_90y": {
     "heavy": [
      21.52,
-     23.69,
-     26.01,
-     28.47,
-     31.09,
-     33.87,
-     36.8,
-     39.89,
-     43.15,
-     46.58,
-     50.17
+     23.7,
+     26.03,
+     28.51,
+     31.14,
+     33.92,
+     36.86,
+     39.96,
+     43.22,
+     46.65,
+     50.25
     ],
     "thin": [
      21.52,
@@ -111,16 +111,16 @@
    "female_25y": {
     "heavy": [
      20.75,
-     23.07,
-     25.53,
-     28.13,
-     30.88,
-     33.75,
-     36.76,
-     39.89,
-     43.14,
-     46.52,
-     50.0
+     23.08,
+     25.55,
+     28.16,
+     30.91,
+     33.79,
+     36.79,
+     39.92,
+     43.17,
+     46.53,
+     50
     ],
     "thin": [
      20.75,
@@ -133,22 +133,22 @@
      17.33,
      16.88,
      16.43,
-     16.0
+     16
     ]
    },
    "female_90y": {
     "heavy": [
      20.85,
      23.19,
-     25.67,
-     28.31,
-     31.08,
+     25.68,
+     28.32,
+     31.09,
      33.99,
-     37.04,
-     40.21,
-     43.51,
-     46.93,
-     50.47
+     37.03,
+     40.19,
+     43.47,
+     46.87,
+     50.38
     ],
     "thin": [
      20.85,
@@ -195,7 +195,7 @@
    "position": [
     -0.4732,
     0.23,
-    0.0
+    0
    ],
    "region": 3,
    "blenderVertex": 1893
@@ -205,7 +205,7 @@
    "position": [
     -0.1759,
     0.2583,
-    -0.0
+    0
    ],
    "region": 1,
    "blenderVertex": 467
@@ -225,7 +225,7 @@
    "position": [
     -0.258,
     0.1846,
-    0.0
+    0
    ],
    "region": 2,
    "blenderVertex": 797
@@ -255,7 +255,7 @@
    "position": [
     -0.6916,
     0.231,
-    0.0
+    0
    ],
    "region": 6,
    "blenderVertex": 4115
@@ -356,14 +356,6 @@
    "vertices": 13380,
    "triangles": 26756
   },
-  "patient_gown": {
-   "vertices": 1243,
-   "triangles": 2366
-  },
-  "patient_sheet": {
-   "vertices": 448,
-   "triangles": 810
-  },
   "patient_eyes": {
    "vertices": 96,
    "triangles": 172
@@ -391,7 +383,7 @@
  },
  "macros": {
   "B": {
-   "gender": 1.0,
+   "gender": 1,
    "age": 0.5,
    "muscle": 0.5,
    "weight": 0.5,
@@ -406,7 +398,7 @@
    }
   },
   "F": {
-   "gender": 0.0,
+   "gender": 0,
    "age": 0.5,
    "muscle": 0.5,
    "weight": 0.5,
@@ -421,8 +413,8 @@
    }
   },
   "O": {
-   "gender": 1.0,
-   "age": 1.0,
+   "gender": 1,
+   "age": 1,
    "muscle": 0.5,
    "weight": 0.5,
    "proportions": 0.5,
@@ -436,10 +428,10 @@
    }
   },
   "H": {
-   "gender": 1.0,
+   "gender": 1,
    "age": 0.5,
-   "muscle": 0.0,
-   "weight": 1.0,
+   "muscle": 0,
+   "weight": 1,
    "proportions": 0.5,
    "height": 0.5,
    "cupsize": 0.5,
@@ -451,10 +443,10 @@
    }
   },
   "T": {
-   "gender": 1.0,
+   "gender": 1,
    "age": 0.5,
-   "muscle": 0.0,
-   "weight": 0.0,
+   "muscle": 0,
+   "weight": 0,
    "proportions": 0.5,
    "height": 0.5,
    "cupsize": 0.5,
@@ -466,10 +458,10 @@
    }
   },
   "FH": {
-   "gender": 0.0,
+   "gender": 0,
    "age": 0.5,
-   "muscle": 0.0,
-   "weight": 1.0,
+   "muscle": 0,
+   "weight": 1,
    "proportions": 0.5,
    "height": 0.5,
    "cupsize": 0.5,
@@ -481,10 +473,10 @@
    }
   },
   "FT": {
-   "gender": 0.0,
+   "gender": 0,
    "age": 0.5,
-   "muscle": 0.0,
-   "weight": 0.0,
+   "muscle": 0,
+   "weight": 0,
    "proportions": 0.5,
    "height": 0.5,
    "cupsize": 0.5,
@@ -496,8 +488,8 @@
    }
   },
   "FO": {
-   "gender": 0.0,
-   "age": 1.0,
+   "gender": 0,
+   "age": 1,
    "muscle": 0.5,
    "weight": 0.5,
    "proportions": 0.5,
@@ -512,24 +504,32 @@
   }
  },
  "pose": {
-  "left_abduction": 12.0,
-  "right_abduction": 40.0,
-  "arm_extension": 0.0,
-  "foot_plantarflexion": 22.0,
-  "leg_external_rotation": 8.0,
-  "leg_adduction": 4.0
+  "left_abduction": 12,
+  "right_abduction": 40,
+  "arm_extension": 0,
+  "foot_plantarflexion": 22,
+  "leg_external_rotation": 8,
+  "leg_adduction": 4
  },
  "palmNormalsStanding": {
   "L": [
-   0.0,
-   1.0,
-   -0.0
+   0,
+   1,
+   0
   ],
   "R": [
-   -0.0,
-   1.0,
-   -0.0
+   0,
+   1,
+   0
   ]
  },
- "triangles": 35334
+ "triangles": 32158,
+ "finished": {
+  "by": "assets-src/finish_patient.mjs",
+  "smoothM": 0.034,
+  "armAsideM": {
+   "M": 0.05,
+   "F": 0.05
+  }
+ }
 }

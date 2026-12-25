@@ -305,9 +305,13 @@ void main(){
     float st = vnoise(vWP * vec3(260.0, 90.0, 260.0)), st2 = vnoise(vWP * 700.0);
     base *= 0.7 + 0.6 * st; base += 0.015 * st2; rough = 0.62; f0 = 0.03; wrap = 0.3; spMul = 0.45;
     n = normalize(n + (vec3(vnoise(vWP * 400.0), vnoise(vWP * 400.0 + 5.0), vnoise(vWP * 400.0 + 11.0)) - 0.5) * 0.12);
-  } else if (uPattern == 5) { // fabric: faint weave and soft sheen
+  } else if (uPattern == 5 || uPattern == 9) { // fabric: faint weave and soft sheen; 9: a hospital gown, printed with rows of small diamonds (vUV in metres along the cloth)
     float w = sin(vWP.x * 520.0) * sin(vWP.z * 520.0) + sin(vWP.y * 480.0) * sin(vWP.x * 480.0);
     base *= 0.97 + 0.03 * w; rough = 0.9; wrap = 0.25; spMul = 0.4;
+    if (uPattern == 9) {
+      vec2 q = vUV * 38.0; q.x += 0.5 * mod(floor(q.y), 2.0); vec2 c = abs(fract(q) - 0.5); float px = max(length(dFdx(vUV)), length(dFdy(vUV))) * 38.0;   // px: one pixel, in cells
+      base *= mix(vec3(1.0), vec3(0.50, 0.62, 0.78), 0.55 * (1.0 - smoothstep(0.13 - px, 0.13 + px, c.x + c.y)) * (1.0 - smoothstep(0.12, 0.35, px)));
+    }
   } else if (uPattern == 6) { // wet eye
     rough = 0.08; f0 = 0.06; spMul = 2.5;
   } else if (uPattern == 8) { // nitrile glove: satin rubber, fine stipple (textured grip), thin enough to let a little light through

@@ -2,7 +2,7 @@
 // world-to-screen projection for the floating markers. Read-only view of engine state.
 import { PAD_TURN, Gestures } from './gestures.js';
 import { breathPose, breathFrame, drapeWeights } from './breathing.js';
-import { buildDrape } from './gl/drape.js';
+import { buildDrape, buildGown, tuckIn } from './gl/drape.js';
 import { FaceAnim } from './face.js';
 import { CprAnim } from './cpr-anim.js';
 import { BodyAnim } from './body-anim.js';
@@ -556,8 +556,9 @@ export class Scene {
     let b, g, M;
     if (this.asset) {
       b = buildGlbBody(this.asset.glb, this.asset.meta, spec, morph);
-      if (b.meshes.sheet) b.meshes.sheet = drapeWeights(buildDrape(b.meshes.body, b.landmarks, b.scale), b.meshes.body);   // a sheet draped on this patient's body (drape.js), rising with the belly under it
-      for (const [k, m] of Object.entries(b.meshes)) if (m.region && m.idx) m.jw = jointWeights(m, k === 'sheet');   // waking movements: which limb each vertex follows
+      const D = b.meshes, sheet = (gown) => { const m = drapeWeights(buildDrape(D.body, b.landmarks, b.scale, gown), D.body); m.jw = jointWeights(m, true); return m; };   // rising with the belly under it
+      for (const m of Object.values(D)) if (m.region && m.idx) m.jw = jointWeights(m, false);       // waking movements: which limb each vertex follows
+      D.gown = buildGown(D.body, b.landmarks, b.scale); D.sheet = sheet(D.gown); D.sheetBare = sheet(null); tuckIn(D.gown, D.sheet, b.scale);   // the cloths, laid on this patient's own body (drape.js); without the gown the sheet lies on the skin
       g = Object.fromEntries(Object.entries(b.meshes).map(([k, m]) => [k, r.upload(m)]));
       M = mat4.multiply(mat4.translation(CROWN_X, BED_TOP, 0), mat4.scaling(b.scale, b.scale, b.scale));
     } else {
@@ -894,9 +895,8 @@ export class Scene {
       { const hairCol = { color: [1 + grey * 1.6, 1 + grey * 1.55, 1 + grey * 1.5], spec: 0.2, pattern: 4, albedo: A(sx('hair')).albedo, cull: false, noShadow: true, ...o };
         r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: 0.5 });                                   // the solid hair, which writes depth
         r.draw(B.g[sx('hair')], M, { ...hairCol, alphaCut: -0.5, depthWrite: false }); }             // then the fringe the cut threw away: opaque where the solid hair stops, fading to nothing on the skin
-      const infl = 0.004 + 0.016 * Math.min(1, B.b.weights.heavy + 0.5 * B.b.weights.female_heavy);   // heavier morphs need more clearance
-      if (!exposed) r.draw(B.g.gown, M, { color: [0.36, 0.55, 0.66], spec: 0.05, pattern: 5, cull: false, inflate: infl, ...o });
-      r.draw(B.g.sheet, M, { color: sheetCol, spec: 0.05, pattern: 5, cull: false, ...o, breath: sheetBreath, cloth: true, blood: bloodSheet });   // the draped sheet's normals are not consistently outward: no inflate
+      if (!exposed) r.draw(B.g.gown, M, { color: [0.36, 0.55, 0.66], spec: 0.05, pattern: 9, cull: false, ...o });
+      r.draw(exposed ? B.g.sheetBare : B.g.sheet, M, { color: sheetCol, spec: 0.05, pattern: 5, cull: false, ...o, breath: sheetBreath, cloth: true, blood: bloodSheet });   // the draped sheet's normals are not consistently outward: no inflate
       // arm board under the abducted right arm
       const ra = this.world.rightArmIV, sh = [this.world.padRight[0] + 0.07, BED_TOP, this.world.padRight[2] - 0.12], d = [ra[0] - sh[0], 0, ra[2] - sh[2]], dl = Math.hypot(d[0], d[2]) || 1, ex = [d[0] / dl, 0, d[2] / dl], ez = [-ex[2], 0, ex[0]];
       const c = [ra[0] + ex[0] * 0.08, BED_TOP - 0.025, ra[2] + ex[2] * 0.08];

@@ -15,7 +15,9 @@ must stay dependency-free (ADR-001), run offline, keep a strict CSP, and keep it
 1. **One realistic supine patient** is built in Blender from MakeHuman data through MPFB (`assets-src/build_patient.py`) and exported as
    `src/web/assets/patient.glb` with `patient.json` (conventions in `assets-src/README.md`). Seven morph targets
    (female, heavy, thin, old and three female correctives) let one mesh follow every patient. Sex, age and BMI map to
-   morph weights through a calibration table (`gl/patient-glb.js`), and height is a uniform scale.
+   morph weights through a calibration table (`gl/patient-glb.js`), and height is a uniform scale. A last step in Node
+   (`assets-src/finish_patient.mjs`) smooths the two weight shapes so heavy patients are not crumpled. The gown and the sheet
+   are laid on each patient's own body in the browser (`gl/drape.js`), not shipped.
 2. **Instruments** (`assets/instruments.glb`) use the same pipeline: the origin is the working point and +Y the long axis.
 3. **Loading** uses a minimal GLB reader written for this project (`gl/gltf.js`): no glTF library. The engine never sees the
    asset. The meshes are visual only, and landmarks are read from anchor vertices after morphing.

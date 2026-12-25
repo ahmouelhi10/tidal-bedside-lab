@@ -5,7 +5,8 @@ Source scripts for the realistic patient (`src/web/assets/patient.glb` + `patien
 
 | File | What it is |
 |---|---|
-| `build_patient.py` | MakeHuman/MPFB patient: posed supine, shape keys, baked skin, gown, sheet, COLOR_0, landmark empties, export, check renders |
+| `build_patient.py` | MakeHuman/MPFB patient: posed supine, shape keys, baked skin, COLOR_0, landmark empties, export, check renders |
+| `finish_patient.mjs` | Last step of the patient build (Node, no packages): smooths the two weight shapes, moves the left arm off a wide flank, measures the BMI table again, drops what the browser now works out itself |
 | `build_instruments.py` | Procedural instruments (no external assets), export, render |
 | `build_hands.py` | Gloved MakeHuman right hands posed on each instrument, exported in the instrument frames |
 | `renders/` | Check renders: `patient_{male,female}_bmi{17,25,45}.png`, `patient_grid.png`, `patient_landmarks.png`, `instruments.png`, `hands.png` |
@@ -20,6 +21,7 @@ assets pack (`makehuman_system_assets_cc0.zip`) extracted into MPFB's user data 
 
 ```bash
 blender -b --python assets-src/build_patient.py
+node assets-src/finish_patient.mjs                    # always after build_patient.py (about 10 s); it refuses a file it has already finished
 blender -b --python assets-src/build_instruments.py
 blender -b --python assets-src/build_hands.py        # after build_instruments.py (renders read instruments.glb)
 blender -b --python assets-src/build_rescuer.py      # the two CPR rescuers (a few seconds)
@@ -55,8 +57,6 @@ plantar-flexed 22°.
 | Node | Triangles | Material | Notes |
 |---|---|---|---|
 | `patient_body` | 26,756 | `skin`: 2048 JPEG albedo + 2048 JPEG tangent-space normal map | MakeHuman basemesh with helpers removed, closed surface |
-| `patient_gown` | 2,366 | `cloth_gown`: plain colour, double-sided | sleeveless gown, from the sternal notch to the hips |
-| `patient_sheet` | 810 | `cloth_sheet`: plain colour, double-sided | sheet from just above the umbilicus to mid-thigh, hangs to the mattress |
 | `patient_hair` | 3,344 | `hair`: 512 PNG, `alphaMode: MASK` (cutoff 0.5) | MakeHuman `short02` |
 | `patient_eyebrows` | 192 | `eyebrows`: 256 PNG, `alphaMode: BLEND` | MakeHuman `eyebrow001` |
 | `patient_eyes` | 172 | `eyes`: 256 JPEG | MakeHuman low-poly eyes, brown |
@@ -68,16 +68,18 @@ plantar-flexed 22°.
 the female set; the app draws the set that matches `female` (0 or 1). `patient_albedo_female.jpg` (beside the GLB, 2048 JPEG,
 same UVs as `patient_body`) is the skin baked from MPFB's female textures at the same tone mix; the app swaps it in for a woman.
 
-Total: 33,640 triangles, 5.83 MB. Textures are embedded. There are no tangents (compute MikkTSpace if you need
+Total: 32,158 triangles, 5.0 MB. Textures are embedded. There are no tangents (compute MikkTSpace if you need
 them) and no skin or animation. Indices are u16/u32 as the exporter chose.
 
-The gown and the sheet are separate nodes, so the app can hide the gown for chest procedures (pads, drains, CPR)
-while the sheet keeps the pelvis covered.
+**Gown and sheet** are not in the file. `src/web/gl/drape.js` lays both on each patient's own blended body when the patient is
+loaded: a gown with a round neck and short sleeves, and a sheet that lies on the gown (or on the skin once the gown is off for
+pads, leads, a drain or CPR). `build_patient.py` still makes its own two cloths; `finish_patient.mjs` drops them.
 
 ### Shape keys (glTF morph targets, `mesh.extras.targetNames`)
 
-Order: `female`, `heavy`, `thin`, `old`, `female_heavy`, `female_thin`, `female_old`. Each target has POSITION and
-NORMAL deltas.
+Order: `female`, `heavy`, `thin`, `old`, `female_heavy`, `female_thin`, `female_old`. Each target has POSITION deltas; the
+head assets also have NORMAL deltas. The body has none: `patient-glb.js` computes the normals of the blended body, which are
+right at every mix of weights (blended normal deltas are not).
 
 | Weight | Set it to |
 |---|---|
@@ -105,9 +107,14 @@ the same way and normalised to the same height. The male-to-female difference is
 age 0.5 → 1.0. Heavy is weight 1, muscle 0, scaled by 1.48 to reach BMI 50. Thin is weight 0, muscle 0, scaled by
 0.72 to reach BMI 16. The correctives store the true female-heavy, female-thin and female-old bodies minus the linear
 sum (female heavy is scaled by 1.80, female thin by 0.61). For each key, the lowest point of the back stays on y = 0.
-Hair, eyebrows and eyes are MPFB-fitted per body, so they follow the head. The gown is re-derived from every body
-state with the same cut, smoothing and offset operations, then pushed at least 12 mm off the skin. The sheet is
-re-draped on every state by ray casting.
+Hair, eyebrows and eyes are MPFB-fitted per body, so they follow the head.
+
+**Why the weight shapes are smoothed.** MakeHuman's heaviest bodies stop well short of BMI 50, so `heavy` and
+`female_heavy` are pushed further along the same line (`morphScale` in `patient.json`). Small dents in the heaviest body
+became folds of skin that way: at 120 kg a woman's chest was crumpled. `finish_patient.mjs` takes wrinkles shorter than
+about 7 cm out of the *movement* of the skin (the lean body keeps all its detail, the head keeps its own movement),
+bows the left arm outward by up to 5 cm so a wide flank does not swallow it, and rescales so that 1 is still BMI 50.
+`tests/drape.test.js` counts the sharp edges of heavy bodies against the lean ones and weighs every body.
 
 **BMI calibration** (`patient.json` → `bmiCalibration`, at reference height; mass = mesh volume × 1.01 kg/L, a design
 value). Interpolate linearly between the 11 weights `0, 0.1, ..., 1`:
@@ -115,7 +122,7 @@ value). Interpolate linearly between the 11 weights `0, 0.1, ..., 1`:
 | Table | heavy 0 → 1 | thin 0 → 1 |
 |---|---|---|
 | male 25 y | 21.2, 23.4, 25.7, 28.2, 30.8, 33.6, 36.6, 39.7, 42.9, 46.4, 50.0 | 21.2, 20.7, 20.1, 19.6, 19.0, 18.5, 18.0, 17.5, 17.0, 16.5, 16.0 |
-| female 25 y | 20.8, 23.1, 25.5, 28.1, 30.9, 33.8, 36.8, 39.9, 43.1, 46.5, 50.0 | 20.8, 20.2, 19.7, 19.2, 18.7, 18.3, 17.8, 17.3, 16.9, 16.4, 16.0 |
+| female 25 y | 20.8, 23.1, 25.6, 28.2, 30.9, 33.8, 36.8, 39.9, 43.2, 46.5, 50.0 | 20.8, 20.2, 19.7, 19.2, 18.7, 18.3, 17.8, 17.3, 16.9, 16.4, 16.0 |
 
 The tables for 90 y (`old = 1`) are in `patient.json` and differ by less than 0.5 BMI.
 
@@ -130,8 +137,7 @@ The tables for 90 y (`old = 1`) are in `patient.json` and differ by less than 0.
 
 Region ids: **0** none, **1** head, **2** neck, **3** chest L, **4** chest R, **5** arms (both, split by the sign of z),
 **6** abdomen, **7** groin, **8** legs. Regions come from the MakeHuman default-rig skin weights (largest share per
-vertex), so the boundaries follow the skinning, not exact anatomy. Hair, eyebrows and eyes are all region 1. The
-gown and sheet copy R, G and B from the skin under them; sheet cells that hang off the body are region 7. Interpolated
+vertex), so the boundaries follow the skinning, not exact anatomy. Hair, eyebrows and eyes are all region 1. Interpolated
 B between vertices is not an id, so read ids per vertex.
 
 ### Landmark empties (16 nodes, named exactly)

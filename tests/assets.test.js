@@ -52,10 +52,12 @@ test('ray picking hits the triangle and reports a normal facing the ray', () => 
 const glbPath = path.join(ASSETS, 'patient.glb'), have = fs.existsSync(glbPath);
 
 test('patient asset: size budget and expected content', { skip: !have && 'patient.glb not built' }, () => {
-  assert.ok(fs.statSync(glbPath).size < 6.7e6, 'patient.glb under 6.7 MB');   // was 6.5 MB; the four face expressions add about 0.1 MB
+  assert.ok(fs.statSync(glbPath).size < 5.2e6, 'patient.glb under 5.2 MB');   // 5.0 MB since finish_patient.mjs (the browser works out the body's normals and drapes the cloths itself)
+  assert.ok(JSON.parse(fs.readFileSync(path.join(ASSETS, 'patient.json'), 'utf8')).finished, 'the last build step (assets-src/finish_patient.mjs) has run: without it heavy patients are crumpled');
   assert.ok(fs.statSync(path.join(ASSETS, 'instruments.glb')).size < 1e6, 'instruments.glb under 1 MB');
   const g = parseGlb(ab(fs.readFileSync(glbPath)));
-  for (const k of ['patient_body', 'patient_gown', 'patient_sheet', 'patient_hair', 'patient_eyes', 'patient_hair_f', 'patient_eyebrows_f', 'patient_eyelashes']) assert.ok(g.meshes[k], k);   // male and female head sets
+  for (const k of ['patient_gown', 'patient_sheet']) assert.ok(!g.meshes[k], `${k} is draped in the browser (gl/drape.js), not shipped`);
+  for (const k of ['patient_body', 'patient_hair', 'patient_eyes', 'patient_hair_f', 'patient_eyebrows_f', 'patient_eyelashes']) assert.ok(g.meshes[k], k);   // male and female head sets
   assert.ok(fs.existsSync(path.join(ASSETS, 'patient_albedo_female.jpg')), 'female skin albedo beside the GLB');
   const ins = parseGlb(ab(fs.readFileSync(path.join(ASSETS, 'instruments.glb'))));
   for (const k of ['stethoscope', 'usProbe', 'laryngoscope', 'faceMask']) assert.ok(ins.meshes[k], 'instrument ' + k);
