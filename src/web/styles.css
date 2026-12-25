@@ -808,6 +808,7 @@ body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none
 .pb-team { display: flex; align-items: baseline; gap: 6px; padding: 8px 10px; border: 1px dashed var(--line-2); border-radius: var(--r-sm); margin-top: 8px; }
 .sbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (max-width: 600px) { .sbar { grid-template-columns: 1fr; } }
+body:has(.tm-card) .dock-tip { visibility: hidden; }   /* a read-back waits for an answer, so the step's bubble waits too (phone.css hides the whole row on a phone) */
 @media (max-height: 560px) { .team-box { bottom: 8px; } .tm-card { padding: 6px 10px; } .tm-rb { margin: 4px 0 6px; font-size: 14px; } }   /* short windows: the decision covers the dock briefly rather than the top bar */
 
 /* ================================================================ scores box, 12-lead ECG */

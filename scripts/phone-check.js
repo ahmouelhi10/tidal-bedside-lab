@@ -95,7 +95,7 @@ const RULE = `(() => {
     for (const [n, e] of [['the arrest banner', d.alarmText], ['the CPR card', d.cprBar], ["the patient's words", d.say], ['the injection label', d.inj], ['the signs', document.getElementById('signsBanner')], ['the hint', document.querySelector('.ho-chip')]]) { const a = seen(e); if (!a || !a.width) continue;
       for (const [m, f] of solid) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
     for (const [n, e] of [['the pointer', d.dockTip], ["the nurse's question", document.querySelector('.tm-card')]]) { const a = e && getComputedStyle(e).visibility !== 'hidden' && seen(e); if (!a || !a.width) continue;   // they may stand on the section they speak of
-      for (const [m, f] of [...solid.filter(([m]) => m === 'the monitor' || m.startsWith('the card')), ['the CPR card', d.cprBar]]) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
+      for (const [m, f] of [...solid.filter(([m]) => m === 'the monitor' || m.startsWith('the card')), ['the CPR card', d.cprBar], ...(n === 'the pointer' ? [["the nurse's question", document.querySelector('.tm-card')]] : [])]) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
     return out;
   }
   const open = [['panel', d.panelWrap], ['briefing', d.card], ['card', u.phone.card ? d.right : null], ['log', d.logBox]].filter(([, e]) => box(e)).map(([k]) => k); if (open.length > 1) out.push('two sheets open: ' + open.join(' + '));
