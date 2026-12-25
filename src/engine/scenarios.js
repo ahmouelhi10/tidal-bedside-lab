@@ -1065,7 +1065,7 @@ SCENARIOS.pulmonary_oedema = {
   track(p) { if (p.sbp0 == null) p.sbp0 = p.circ.sbp; },
   score: () => [
     ecg12Crit('esc_hf2021', 600),
-    C('po_upright', 'Sat upright', 5, 'esc_hf2021', p => ({ frac: p.headUp ? 1 : 0, detail: '' })),
+    C('po_upright', 'Sat upright', 5, 'esc_hf2026', p => ({ frac: p.headUp ? 1 : 0, detail: '' })),
     C('po_cpap', 'CPAP or bilevel NIV within 10 min', 20, 'rochwerg2017_niv', p => { const e = acts(p).find(x => x.type === 'niv.set' && ['cpap', 'bipap'].includes(x.mode)); return { frac: e ? lerpScore(e.t, 600, 1500) : 0, detail: e ? `${e.mode} at ${Math.round(e.t / 60)} min` : 'no NIV' }; }),
     C('po_nitrate', 'IV nitrate within 10 min (systolic > 110)', 20, 'esc_hf2021', p => {
       const e = acts(p).find(x => (x.type === 'drug.infusion' && x.drug === 'nitroglycerin' && x.rate > 0) || (x.type === 'drug.bolus' && x.drug === 'nitroglycerin'));
@@ -1076,7 +1076,7 @@ SCENARIOS.pulmonary_oedema = {
     C('po_spo2', 'SpO2 >= 92 % at the end', 10, 'esc_hf2021', p => ({ frac: lerpScore(92 - p.resp.spo2, 0, 6), detail: `${p.resp.spo2.toFixed(0)} %` })),
     criteria.survival(),
   ],
-  learning: ['Acute pulmonary oedema with a high pressure: the lungs are flooded because the left heart cannot empty against the afterload. Sit the patient up.', 'CPAP or bilevel NIV early: it re-opens flooded alveoli and reduces the work of breathing.', 'IV nitrate when systolic pressure is above 110 mmHg (it lowers preload and afterload), and IV furosemide 40 mg (or the home dose).', 'No fluid. Look for the trigger: ischaemia (12-lead), arrhythmia, missed tablets.'],
+  learning: ['Acute pulmonary oedema with a high pressure: the lungs are flooded because the left heart cannot empty against the afterload. Sit the patient up.', 'The 2026 ESC guidelines call this decompensated heart failure, not acute, and keep two phenotypes only: ejection fraction under 50 % (reduced) and 50 % or more (preserved).', 'CPAP or bilevel NIV early: it re-opens flooded alveoli and reduces the work of breathing.', 'IV nitrate when systolic pressure is above 110 mmHg (it lowers preload and afterload), and IV furosemide 40 mg (or the home dose).', 'No fluid. Look for the trigger: ischaemia (12-lead), arrhythmia, missed tablets.'],
 };
 
 SCENARIOS.hypertensive_emergency = {
@@ -1203,12 +1203,12 @@ SCENARIOS.pacu_ponv = {
   },
   track(p) { if (p.vomitT == null && p.ponv.vomits.length) p.vomitT = p.ponv.vomits[0]; if (p.nauseaT == null && p.ponv.nausea > 0.6) p.nauseaT = p.t; },
   score: () => [
-    C('pacu_rescue', 'Rescue antiemetic (ondansetron or droperidol) within 5 min of nausea', 30, 'gan2020', p => {
+    C('pacu_rescue', 'Rescue antiemetic (ondansetron or droperidol) within 5 min of nausea', 30, 'gan2026', p => {
       const t0 = p.nauseaT ?? p.vomitT; if (t0 == null) return { frac: 1, detail: 'no nausea' };
       const d = firstAfter(p, ['ondansetron', 'droperidol'], 0); if (!d) return { frac: 0, detail: firstAfter(p, ['dexamethasone'], 0) ? 'dexamethasone only (too slow for rescue)' : 'none given' };
       return { frac: lerpScore(d.t - t0, 300, 900), detail: `${d.key} ${Math.max(0, Math.round(d.t - t0))} s after` };
     }),
-    C('pacu_settled', 'No vomiting in the last 10 min', 15, 'gan2020', p => { const late = p.ponv.vomits.filter(x => x > p.t - 600).length; return { frac: late ? 0 : 1, detail: `${p.ponv.vomits.length} episode(s) in all, ${late} in the last 10 min` }; }),
+    C('pacu_settled', 'No vomiting in the last 10 min', 15, 'gan2026', p => { const late = p.ponv.vomits.filter(x => x > p.t - 600).length; return { frac: late ? 0 : 1, detail: `${p.ponv.vomits.length} episode(s) in all, ${late} in the last 10 min` }; }),
     C('pacu_warm', 'Shivering treated: forced-air warming or pethidine within 10 min', 20, 'kranke2002', p => {
       const w = acts(p).find(x => x.type === 'thermal.device' && x.target != null), d = firstAfter(p, ['pethidine'], 0), t = Math.min(w?.t ?? Infinity, d?.t ?? Infinity);
       return Number.isFinite(t) ? { frac: lerpScore(t, 600, 1200), detail: `${w ? 'warming' : 'pethidine'} at ${Math.round(t / 60)} min` } : { frac: 0, detail: 'not treated' };
@@ -1216,5 +1216,5 @@ SCENARIOS.pacu_ponv = {
     C('pacu_o2', 'Oxygen while she is shivering', 10, 'sessler2016', p => ({ frac: acts(p).some(x => x.type === 'o2.mask' || x.type === 'niv.set') ? 1 : 0, detail: '' })),
     C('pacu_temp', 'Core temperature at least 36.0 C before discharge from recovery', 15, 'nice_cg65', p => ({ frac: p.therm.tc >= 36.0 ? 1 : lerpScore(36.0 - p.therm.tc, 0, 0.3), detail: `${p.therm.tc.toFixed(1)} C` })),
   ],
-  learning: ['Apfel score: female, non-smoker, previous PONV or motion sickness, postoperative opioids. Four factors: about 80 % risk. She should have had two or three antiemetics as prophylaxis.', 'Rescue with a class not already given (ondansetron 4 mg, or droperidol 0.625-1.25 mg). Dexamethasone takes 1-2 hours: prophylaxis, not rescue.', 'Shivering after surgery: warm actively (forced air), give oxygen (it raises the oxygen consumption), and pethidine 25 mg IV if it continues.', 'Discharge from recovery only when the core temperature is at least 36.0 C.'],
+  learning: ['Apfel score: female, non-smoker, previous PONV or motion sickness, postoperative opioids. Four factors: about 80 % risk. The fifth consensus (2026) gives every adult two antiemetics as prophylaxis whatever the risk, and three or four from three risk factors, so she should have had three.', 'Rescue with a class not already given (ondansetron 4 mg, or droperidol 0.625-1.25 mg). Dexamethasone takes 1-2 hours: prophylaxis, not rescue.', 'Shivering after surgery: warm actively (forced air), give oxygen (it raises the oxygen consumption), and pethidine 25 mg IV if it continues.', 'Discharge from recovery only when the core temperature is at least 36.0 C.'],
 };

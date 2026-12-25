@@ -1,7 +1,8 @@
 // Nausea and vomiting: postoperative (PONV) and from hypotension (spinal anaesthesia).
+// Two antiemetics are given to every adult as prophylaxis, whatever the risk, since the fifth consensus (REF gan2026).
 // Apfel simplified score: female sex, non-smoker, previous PONV or motion sickness, postoperative opioids; 0-4 risk factors give
 // a 24-h PONV risk of about 10, 20, 40, 60 and 80 % (REF apfel1999). Each prophylactic antiemetic of a different class cuts the
-// relative risk by about a quarter (REF apfel2004); rescue uses a class not already given (REF gan2020).
+// relative risk by about a quarter (REF apfel2004); rescue uses a class not already given (REF gan2026).
 // Hypotension below about 80 % of baseline makes an awake patient nauseated, and correcting the pressure relieves it (REF
 // carpenter1992, textbook). Vomiting is deterministic here: nausea above 0.4 fills an emesis integrator, each crossing is one
 // episode (REF design). Vomiting while unconscious without a tracheal tube risks aspiration (REF textbook; size REF design).
