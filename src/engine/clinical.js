@@ -19,7 +19,7 @@ export function ecg12(p) {
   const st = Object.fromEntries(LEADS.map(l => [l, 0]));
   // a beat that comes down from the atria shows the potassium, the QT and the patterns below; one that starts in the ventricles (tachycardia, escape, pacer) is wide and hides them (REF surawicz2009)
   const rate = Math.round(p.monitor.hr ?? p.circ.hr), pace = p.crises?.pacing(rate) ?? null, paced = !!pace?.captured;
-  const supra = !['VT_PULSE', 'VT_PULSELESS', 'VF', 'TORSADES', 'PEA', 'ASYSTOLE'].includes(key), conducted = supra && !paced && key !== 'AV_BLOCK3', stemi = p.stElevation && supra;
+  const supra = !['VT_PULSE', 'VT_PULSELESS', 'VF', 'TORSADES', 'PEA', 'ASYSTOLE'].includes(key), conducted = supra && !paced && key !== 'AV_BLOCK3', sine = (m.sine || 0) > 0.3, stemi = p.stElevation && supra;
   if (stemi) { for (const l of terr.up) st[l] = l === 'V2' || l === 'V3' ? 3.5 : 2.5; for (const l of terr.down) st[l] = -1.0; }
   if (key === 'AV_BLOCK1') m.prS = (m.prS || 0) + 0.14;   // PR ~300 ms (> 200 ms)
   const qtc = Math.round(400 * (m.qt - 1) + (p.crises ? p.crises.riskQtc(p.lytes) : 400));   // calcium (ST length) + drugs / congenital + hypokalaemia (QT-U)
@@ -41,7 +41,7 @@ export function ecg12(p) {
   if (X.has('lahb')) findings.push('lahb');                                    // axis about -60 degrees, qR in I and aVL, rS in II, III, aVF
   if (X.has('wellens')) { for (const l of ['V2', 'V3']) tinv.add(l); findings.push('wellens'); }   // deep symmetric T inversion in V2-V3: critical LAD stenosis
   if (X.has('bigeminy')) findings.push('bigeminy');
-  return { rhythm: key, rate, qtc, qrs, bbb, morph: m, st, findings, x: [...X], tinv: [...tinv], conducted, pace, vfAmp: p.arrest.vfAmp };
+  return { rhythm: key, rate, qtc, qrs, bbb, morph: m, st, findings, x: [...X], tinv: [...tinv], conducted, qtReadable: conducted && !sine, pace, vfAmp: p.arrest.vfAmp };
 }
 
 /** Cardiac and renal laboratory values (REF design dynamics; reference limits cited in labs.js; NT-proBNP rises with age (roughly doubling

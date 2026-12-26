@@ -152,7 +152,7 @@ export function showEcg12(ui) {
   };
   SHEET.leads.forEach((row, r) => row.forEach((lead, c) => trace(lead, left + c * secs * S, SHEET.rows[r], c * secs, secs))); trace('II', left, SHEET.strip, 0, SHEET.secs);
   const ov = el('div', { class: 'modal ecg12-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('od_ecg12') });
-  const read = el('details', { class: 'small' }, el('summary', { text: t('e12_reading') }), el('p', { text: `${T.beats.length ? `${t('e12_rate')} ${e.rate}/min · QRS ${e.qrs} ms · ` : ''}${e.conducted ? `QTc ${e.qtc} ms · ` : ''}${e.findings.length ? e.findings.map(f => t('e12_' + f) || f).join(', ') : t('e12_normal')}` }));
+  const read = el('details', { class: 'small' }, el('summary', { text: t('e12_reading') }), el('p', { text: `${T.beats.length ? `${t('e12_rate')} ${e.rate}/min · QRS ${e.qrs} ms · ` : ''}${e.qtReadable ? `QTc ${e.qtc} ms · ` : ''}${e.findings.length ? e.findings.map(f => t('e12_' + f) || f).join(', ') : t('e12_normal')}` }));
   const wrap = el('div', { class: 'ecg12-wrap', tabindex: 0, role: 'group', 'aria-label': t('od_ecg12') }, cv), swipe = el('p', { class: 'small ecg12-swipe', hidden: true, text: t('e12_swipe') });
   ov.append(el('div', { class: 'box ecg12-box' }, el('div', { class: 'phead' }, el('h2', { text: t('od_ecg12') }), el('button', { class: 'x', 'aria-label': t('close'), onclick: () => ov.remove(), text: '×' })),
     el('p', { class: 'muted small', text: t('e12_help') }), swipe, wrap, read));

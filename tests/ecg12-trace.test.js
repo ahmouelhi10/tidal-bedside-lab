@@ -159,3 +159,16 @@ test('the bedside monitor: in a 2:1 block the blocked P waves stand half way bet
   const c = (pAmp) => ({ rhythm: 'AV_BLOCK2', hr: 40, morph: { pAmp } }), a = strip(c(1)), P = atrial(a.v, strip(c(0)).v).map(i => i * a.dt), g = gaps(P);
   assert.ok(P.length >= 14 && a.beats.length >= 7, `${P.length} P waves, ${a.beats.length} beats`); for (const x of g) assert.ok(Math.abs(x - 0.75) < 0.01, `P waves ${g.map(y => y.toFixed(2))} s apart`);
 });
+
+test('the bedside monitor: a demand pacer with the ECG leads off is still silent while the patient beats faster than it', () => {
+  const p = mk(); p.dispatch({ type: 'defib.pads' }); p.dispatch({ type: 'pacing.set', on: true, rate: 50, mA: 120 }); p.run(20);   // sinus rhythm at ~72/min, pacer set to 50
+  assert.equal(p.monitor.hr, null, 'the leads are not attached'); assert.equal(p.crises.pacing(p.monitor.hr ?? p.circ.hr), null, 'nothing is sent');
+  const src = fs.readFileSync(new URL('../src/web/monitor.js', import.meta.url), 'utf8');
+  assert.match(src, /pace: p\.crises\?\.pacing\(m\.hr \?\? p\.circ\.hr\)/, 'the monitor asks with the heart the patient really has');
+});
+
+test('a hyperkalaemic sine wave: the reading keeps the wide QRS but claims no QT, which cannot be measured', () => {
+  const p = mk(); p.lytes.kBase = 8.9; p.run(1); const e = ecg12(p);   // K 8.9 mmol/L: the complexes are merging into a sine wave (higher still and the heart stops within the second)
+  assert.ok(e.findings.includes('sine_wave'), 'the sine wave is named'); assert.ok(e.qrs > 140, `wide QRS, got ${e.qrs}`);
+  assert.equal(e.qtReadable, false, 'no QTc is printed'); assert.equal(ecg12(mk()).qtReadable, true, 'a normal heart still prints one');
+});

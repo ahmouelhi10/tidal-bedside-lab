@@ -205,7 +205,7 @@ export class Monitor {
       { color: COL.co2, on: f.capnography, probe: f.capnography, label: tr('mon_co2'), scale: `0-${ctop}` },
     ];
     // the heart beats whether or not the electrodes are on: the pulse waves follow the real rhythm, the first row shows it only through the leads
-    const ctxE = { rhythm: p.arrest.key, hr: m.hr || p.circ.hr, vfAmp: p.arrest.vfAmp, cprHz, cprAmp: 0.55, shock: 0, morph: p.lytes?.ecg?.(), bbb: p.bbb && !p.crises?.captured ? p.bbb : null, seizure: p.crises?.seizure && !p.drugs.effects({ inArrest: arrested }).paralyzed, bigeminy: (p.ecgx || []).includes('bigeminy'), pace: p.crises?.pacing(m.hr) ?? null };
+    const ctxE = { rhythm: p.arrest.key, hr: m.hr || p.circ.hr, vfAmp: p.arrest.vfAmp, cprHz, cprAmp: 0.55, shock: 0, morph: p.lytes?.ecg?.(), bbb: p.bbb && !p.crises?.captured ? p.bbb : null, seizure: p.crises?.seizure && !p.drugs.effects({ inArrest: arrested }).paralyzed, bigeminy: (p.ecgx || []).includes('bigeminy'), pace: p.crises?.pacing(m.hr ?? p.circ.hr) ?? null };
     const cprK = clamp(p.cpr.flow * 2.2, 0.15, 1), amp = perf ? clamp((sbp - dbp) / 40, 0.25, 1.3) : 0, [E, P, A, C] = this.buf;
     const put = (i, v) => B.rows[i].top + B.rows[i].h * clamp(v, 0.02, 0.98);      // 0 = top of the band, 1 = its foot
     for (let k = 0; k < n; k++) {
