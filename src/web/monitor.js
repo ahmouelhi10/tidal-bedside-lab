@@ -15,12 +15,12 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** Small deterministic-per-instance PRNG for display noise only (never feeds the engine). */
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-class EcgGen {
+export class EcgGen {
   constructor() { this.rnd = mulberry(7); this.strength = 1; this.t = 0; this.lastR = -1; this.nextR = 0.3; this.nextP = 0.2; this.vf = [0, 0, 0, 0]; this.vfF = [4.1, 5.3, 6.4, 7.7]; this.rBeat = false; this.pAt = -9; }
   /** returns mV-like value; sets this.rBeat true for the sample at which an R wave occurs */
   step(dt, c) {
     this.t += dt; this.rBeat = false; this.strength = 1; const rnd = this.rnd; let v = 0;
-    const key = c.rhythm, hr = clamp(c.hr || 60, 20, 300), rr = 60 / hr;
+    const key = c.rhythm, hr = clamp(c.hr || 60, 20, 300), rr = 60 / hr, caught = !!c.pace?.captured;   // caught: every spike of the pacer starts a beat
     const wide = key === 'VT_PULSE' || key === 'VT_PULSELESS' || key === 'PEA' || key === 'AV_BLOCK3';
     if (key === 'VF') {
       const a = clamp(c.vfAmp ?? 0.8, 0.05, 1.4);
@@ -30,7 +30,7 @@ class EcgGen {
       const f = 4.2; this.vf[0] += TAU * f * dt;
       v = 1.1 * Math.sin(this.vf[0]) * Math.sin(TAU * this.t / 2.2) + 0.15 * Math.sin(2 * this.vf[0] + 0.6);
       if (!this._vtLast || this.t - this._vtLast > 1 / f) { this._vtLast = this.t; this.rBeat = true; }
-    } else if (key === 'AV_BLOCK2W') {
+    } else if (key === 'AV_BLOCK2W' && !caught) {
       // 4:3 Wenckebach: P every pp, PR 160 -> 260 -> 340 ms, the fourth P is not conducted
       const pp = 0.75 * rr, cyc = 4 * pp, PR = [0.16, 0.26, 0.34], c0 = Math.floor(this.t / cyc) * cyc, qw = c.bbb ? 1.7 : 1;
       for (const base of [c0 - cyc, c0]) for (let i = 0; i < 4; i++) {
@@ -55,6 +55,8 @@ class EcgGen {
       const tau = this.t - this.lastR - QRS_AT, tn = this.t - this.nextR - QRS_AT;   // the R wave peaks a moment after the beat starts, so its Q and its upstroke are drawn too
       if (c.bigeminy && this.nBeat % 2 === 1) {                     // ventricular bigeminy: every other beat a wide extrasystole without P wave
         v = -1.0 * g(tau, 0.05, 0.04) + 0.45 * g(tau, 0.32, 0.07);
+      } else if (caught) {                                          // capture: a spike, then a wide QRS and a T wave the other way (lead II of ecg12-trace.js)
+        v = -0.6 * g(tau, -0.014, 0.025) - 0.32 * g(tau, 0.027, 0.02) + 0.24 * g(tau, Math.min(0.3, 0.42 * rr), Math.min(0.055, 0.1 * rr)) + (tn >= -0.1 && tn < -0.1 + 2 * dt ? SPIKE : 0);
       } else if (wide) {
         const amp = key === 'PEA' ? 0.55 : 0.9;
         v = amp * g(tau, 0.03, 0.045) - 0.18 * g(tau, 0.12, 0.05) - 0.35 * amp * g(tau, 0.30, 0.07);
@@ -66,13 +68,14 @@ class EcgGen {
         if (M.u) v += 0.07 * M.u * g(tau, tPos + 0.12, 0.04);
         const prX = key === 'AV_BLOCK1' ? 0.14 : 0;
         if (key !== 'AF' && key !== 'SVT' && key !== 'FLUTTER') v += 0.12 * (M.pAmp ?? 1) * g(tn, -0.16 - (M.prS || 0) - prX, 0.025);
-        if (key === 'AV_BLOCK2') v += 0.12 * g(tau, rr / 2 - 0.08, 0.025);              // the blocked P wave between two conducted beats
+        if (key === 'AV_BLOCK2') v += 0.12 * (M.pAmp ?? 1) * g(tau, rr / 2 - 0.16 - (M.prS || 0), 0.025);   // the blocked P wave, half way between two conducted ones: the P waves are regular
         if (key === 'FLUTTER') { const ph = (this.t * 5) % 1; v += -0.16 * (ph < 0.75 ? ph / 0.75 : (1 - ph) / 0.25) + 0.08; }   // sawtooth, 300/min
         if (key === 'AF') v += 0.035 * Math.sin(TAU * 7.3 * this.t) + 0.03 * (rnd() - 0.5);
         if (M.sine) v = (1 - M.sine) * v + M.sine * 0.7 * Math.sin(TAU * (this.t - this.lastR) / rr);   // pre-terminal sine wave
       }
-      if (key === 'AV_BLOCK3') { const pr = this.t % 0.8; v += 0.14 * g(pr, 0.2, 0.025); }
+      if (key === 'AV_BLOCK3' || (caught && key.startsWith('AV_BLOCK'))) { const pr = this.t % 0.8; v += 0.14 * g(pr, 0.2, 0.025); }
     }
+    if (c.pace && !caught) { const k = dt * c.pace.rate / 60; this.sp = ((this.sp || 0) + k) % 1; if (this.sp < 2 * k) v += SPIKE; }   // the current is too low: the spikes go by and no beat follows them
     v += 0.012 * (rnd() - 0.5) + 0.02 * Math.sin(TAU * 0.25 * this.t);
     if (c.seizure) v += 0.35 * (rnd() - 0.5) + 0.18 * Math.sin(TAU * 5.5 * this.t);   // muscle artefact while convulsing
     if (c.cprHz > 0) v += c.cprAmp * (Math.sin(TAU * c.cprHz * this.t) + 0.35 * Math.sin(TAU * 2 * c.cprHz * this.t + 1.1));
@@ -112,7 +115,7 @@ export function rowBands(H, d, on = [true, true, true, true]) {
 /** Full scale of a pressure or CO2 row: the ordinary one while the value fits, the wide one above. */
 export const abpScale = (sbp) => (sbp > 155 ? 240 : 160), co2Scale = (etco2) => (etco2 > 58 ? 120 : 60);
 
-const QRS_AT = 0.035, SAMPLE = 1 / 240, SWEEP_S = 5, SWEEP_CO2_S = 15;           // s across the screen: about 25 mm/s for the heart, a third of it for the breath, as on real monitors
+const SPIKE = 1.2, QRS_AT = 0.035, SAMPLE = 1 / 240, SWEEP_S = 5, SWEEP_CO2_S = 15;           // s across the screen: about 25 mm/s for the heart, a third of it for the breath, as on real monitors
 const STRIP_PX_S = 54;                                                          // the phone's strip: CSS px per second
 
 export class Monitor {
@@ -202,7 +205,7 @@ export class Monitor {
       { color: COL.co2, on: f.capnography, probe: f.capnography, label: tr('mon_co2'), scale: `0-${ctop}` },
     ];
     // the heart beats whether or not the electrodes are on: the pulse waves follow the real rhythm, the first row shows it only through the leads
-    const ctxE = { rhythm: p.arrest.key, hr: m.hr || p.circ.hr, vfAmp: p.arrest.vfAmp, cprHz, cprAmp: 0.55, shock: 0, morph: p.lytes?.ecg?.(), bbb: p.bbb && !p.crises?.captured ? p.bbb : null, seizure: p.crises?.seizure && !p.drugs.effects({ inArrest: arrested }).paralyzed, bigeminy: (p.ecgx || []).includes('bigeminy') };
+    const ctxE = { rhythm: p.arrest.key, hr: m.hr || p.circ.hr, vfAmp: p.arrest.vfAmp, cprHz, cprAmp: 0.55, shock: 0, morph: p.lytes?.ecg?.(), bbb: p.bbb && !p.crises?.captured ? p.bbb : null, seizure: p.crises?.seizure && !p.drugs.effects({ inArrest: arrested }).paralyzed, bigeminy: (p.ecgx || []).includes('bigeminy'), pace: p.crises?.pacing(m.hr) ?? null };
     const cprK = clamp(p.cpr.flow * 2.2, 0.15, 1), amp = perf ? clamp((sbp - dbp) / 40, 0.25, 1.3) : 0, [E, P, A, C] = this.buf;
     const put = (i, v) => B.rows[i].top + B.rows[i].h * clamp(v, 0.02, 0.98);      // 0 = top of the band, 1 = its foot
     for (let k = 0; k < n; k++) {
@@ -220,13 +223,13 @@ export class Monitor {
     if (n) for (let i = 0; i < 4; i++) if (B.rows[i].h > 0) this._sweep(ctx, this.trace, i, this.buf[i], n, trW / (i === 3 ? SWEEP_CO2_S : SWEEP_S) * SAMPLE, trW, B.rows[i], d,
       { color: rows[i].on ? rows[i].color : COL.off, width: (rows[i].on ? 2 : 1.4) * d, glow: rows[i].on && this.glow ? 5 * d : 0, grid: 20 * d });
     if (S && n) { const T = S.T ||= { x: [0], y: [null] }; if (S.y === null) { T.x[0] = 0; T.y[0] = null; S.y = 0; } this._sweep(S.ctx, T, 0, this._stripBuf, n, STRIP_PX_S * S.d * SAMPLE, S.cv.width, { top: 0, h: S.cv.height }, S.d, { color: f.ecgLeads ? COL.hr : COL.off, width: 1.6 * S.d }); }
-    this._labels(ctx, trW, d, B, rows, m, key, capRR);
+    this._labels(ctx, trW, d, B, rows, m, key, capRR, !!ctxE.pace?.captured);
     this._numbers(ctx, trW, numW, H, d, m, p);
   }
 
   /** The line of text above each trace: name, scale, then the rhythm, "not attached" or "apnoea". Drawn again only when one of them changes. */
-  _labels(ctx, trW, d, B, rows, m, key, capRR) {
-    const rhythm = m.rhythm || key, says = rows.map((r, i) => (!r.probe ? [tr('mon_off'), COL.text2] : i === 0 && key ? [rhythmName(rhythm), rhythm === 'NSR' ? '#c9d6e2' : '#ff8b95'] : i === 3 && capRR === 0 ? [tr('mon_apnea'), '#ffb35c'] : null));   // sinus rhythm named by its rate (rhythmLabelKey)
+  _labels(ctx, trW, d, B, rows, m, key, capRR, caught = false) {
+    const rhythm = caught ? 'PACED' : m.rhythm || key, says = rows.map((r, i) => (!r.probe ? [tr('mon_off'), COL.text2] : i === 0 && key ? [rhythmName(rhythm), rhythm === 'NSR' || caught ? '#c9d6e2' : '#ff8b95'] : i === 3 && capRR === 0 ? [tr('mon_apnea'), '#ffb35c'] : null));   // sinus rhythm named by its rate (rhythmLabelKey)
     const k = [trW, B.key, B.lab, d, ...rows.map((r, i) => `${r.label}|${r.scale}|${r.on}|${r.probe}|${says[i]?.join()}`)].join('~'); if (k === this._textKey) return; this._textKey = k;
     const S = B.short, fs = S ? 9 : 11;
     rows.forEach((row, i) => {

@@ -575,7 +575,7 @@ Object.assign(EN, {
   lv_flutter: 'Atrial flutter', lv_avb1: 'AV block 1', lv_avb2: 'AV block 2 (Mobitz II)', lv_w_flutter: 'atrial flutter', lv_w_avblock1: 'first-degree AV block', lv_w_avblock2: 'Mobitz II AV block',
   e12_rhythm_flutter: 'atrial flutter (sawtooth waves, 2:1)', e12_rhythm_av_block1: 'first-degree AV block (PR > 200 ms)', e12_rhythm_av_block2: 'second-degree AV block, Mobitz II 2:1', lab_ag: 'Anion gap', sc_tof: 'TOF', sc_tof_ready: 'ratio >= 0.9: extubation possible', sc_curb: 'CRB-65 / CURB-65', sc_curb_t: '0-1 home · 2 admit · ≥ 3 severe',
   e12_help: '25 mm/s, 10 mm/mV. Read it yourself first, then open the reading.', e12_reading: 'Reading', e12_rate: 'Rate', e12_normal: 'no abnormality',
-  e12_stemi_anterior: 'anterior ST elevation (V1-V4) with inferior reciprocal depression', e12_stemi_inferior: 'inferior ST elevation (II, III, aVF)', e12_stemi_lateral: 'lateral ST elevation', e12_peaked_t: 'peaked T waves', e12_wide_qrs: 'wide QRS', e12_sine_wave: 'sine-wave pattern', e12_u_waves: 'U waves', e12_long_qt: 'long QTc', e12_paced: 'paced rhythm',
+  e12_stemi_anterior: 'anterior ST elevation (V1-V4) with inferior reciprocal depression', e12_stemi_inferior: 'inferior ST elevation (II, III, aVF)', e12_stemi_lateral: 'lateral ST elevation', e12_peaked_t: 'peaked T waves', e12_wide_qrs: 'wide QRS', e12_sine_wave: 'sine-wave pattern', e12_u_waves: 'U waves', e12_long_qt: 'long QTc', e12_paced: 'paced rhythm: a spike before every wide QRS (capture)', e12_pace_no_capture: 'pacing spikes that no QRS follows: no capture, increase the current', e12_swipe: 'The sheet is wider than the screen: swipe it sideways to see every lead.',
   fl_mtp: 'Massive transfusion pack (RBC + plasma + platelets)', fl_mtp_t: 'One unit each, 1:1:1 (European trauma guideline)',
   lab_cardiac: 'Cardiac (hs-troponin T, NT-proBNP, D-dimer)', lab_dd: 'D-dimer', lab_creat: 'Creatinine', lab_urea: 'Urea', lab_renal: 'Renal (creatinine, urea)',
   lv_brady: 'Sinus bradycardia', lv_avb3: 'Complete heart block', lv_ana: 'Anaphylaxis', lv_bronch: 'Bronchospasm', lv_mh: 'Malignant hyperthermia', lv_hypo: 'Hypoglycaemia',
@@ -625,7 +625,7 @@ Object.assign(FR, {
   lv_flutter: 'Flutter atrial', lv_avb1: 'BAV 1', lv_avb2: 'BAV 2 (Mobitz II)', lv_w_flutter: 'flutter atrial', lv_w_avblock1: 'BAV du premier degré', lv_w_avblock2: 'BAV Mobitz II',
   e12_rhythm_flutter: 'flutter atrial (ondes en dents de scie, 2:1)', e12_rhythm_av_block1: 'BAV du premier degré (PR > 200 ms)', e12_rhythm_av_block2: 'BAV du deuxième degré Mobitz II 2:1', lab_ag: 'Trou anionique', sc_tof: 'TOF', sc_tof_ready: 'rapport >= 0,9 : extubation possible', sc_curb: 'CRB-65 / CURB-65', sc_curb_t: '0-1 domicile · 2 hôpital · ≥ 3 grave',
   e12_help: "25 mm/s, 10 mm/mV. Lisez-le d'abord vous-même, puis ouvrez l'interprétation.", e12_reading: 'Interprétation', e12_rate: 'Fréquence', e12_normal: 'aucune anomalie',
-  e12_stemi_anterior: 'sus-décalage ST antérieur (V1-V4) avec miroir inférieur', e12_stemi_inferior: 'sus-décalage ST inférieur (DII, DIII, aVF)', e12_stemi_lateral: 'sus-décalage ST latéral', e12_peaked_t: 'ondes T pointues', e12_wide_qrs: 'QRS larges', e12_sine_wave: 'aspect sinusoïdal', e12_u_waves: 'ondes U', e12_long_qt: 'QTc long', e12_paced: 'rythme électro-entraîné',
+  e12_stemi_anterior: 'sus-décalage ST antérieur (V1-V4) avec miroir inférieur', e12_stemi_inferior: 'sus-décalage ST inférieur (DII, DIII, aVF)', e12_stemi_lateral: 'sus-décalage ST latéral', e12_peaked_t: 'ondes T pointues', e12_wide_qrs: 'QRS larges', e12_sine_wave: 'aspect sinusoïdal', e12_u_waves: 'ondes U', e12_long_qt: 'QTc long', e12_paced: 'rythme électro-entraîné : un spike avant chaque QRS large (capture)', e12_pace_no_capture: 'spikes sans QRS derrière : pas de capture, augmenter l\'intensité', e12_swipe: 'La feuille est plus large que l\'écran : faites-la glisser pour voir toutes les dérivations.',
   fl_mtp: 'Pack de transfusion massive (CGR + plasma + plaquettes)', fl_mtp_t: 'Une unité de chaque, 1:1:1 (recommandation européenne trauma)',
   lab_cardiac: 'Cardiaque (troponine hs T, NT-proBNP, D-dimères)', lab_dd: 'D-dimères', lab_creat: 'Créatinine', lab_urea: 'Urée', lab_renal: 'Rénal (créatinine, urée)',
   lv_brady: 'Bradycardie sinusale', lv_avb3: 'BAV complet', lv_ana: 'Anaphylaxie', lv_bronch: 'Bronchospasme', lv_mh: 'Hyperthermie maligne', lv_hypo: 'Hypoglycémie',
@@ -913,12 +913,12 @@ CRITERION_FR.txa = 'Acide tranexamique 1 g IV dans les 3 h (tôt de préférence
 Object.assign(EN, {
   rh_NSR: 'Sinus rhythm', rh_SINUS_BRADY: 'Sinus bradycardia', rh_SINUS_TACH: 'Sinus tachycardia', rh_AF: 'Atrial fibrillation', rh_SVT: 'SVT', rh_FLUTTER: 'Atrial flutter', rh_AV_BLOCK1: '1st degree AV block', rh_AV_BLOCK2W: 'AV block, Wenckebach',
   ev_termination_futility: 'Asystole for more than 25 min: discuss stopping the resuscitation',
-  rh_AV_BLOCK2: 'AV block 2:1', rh_AV_BLOCK3: 'Complete AV block', rh_VT_PULSE: 'VT with a pulse', rh_VT_PULSELESS: 'Pulseless VT', rh_TORSADES: 'Torsades de pointes', rh_VF: 'VF', rh_PEA: 'PEA', rh_ASYSTOLE: 'Asystole',
+  rh_AV_BLOCK2: 'AV block 2:1', rh_AV_BLOCK3: 'Complete AV block', rh_PACED: 'Paced rhythm', rh_VT_PULSE: 'VT with a pulse', rh_VT_PULSELESS: 'Pulseless VT', rh_TORSADES: 'Torsades de pointes', rh_VF: 'VF', rh_PEA: 'PEA', rh_ASYSTOLE: 'Asystole',
 });
 Object.assign(FR, {
   rh_NSR: 'Rythme sinusal', rh_SINUS_BRADY: 'Bradycardie sinusale', rh_SINUS_TACH: 'Tachycardie sinusale', rh_AF: 'Fibrillation atriale', rh_SVT: 'TSV', rh_FLUTTER: 'Flutter atrial', rh_AV_BLOCK1: 'BAV du 1er degré', rh_AV_BLOCK2W: 'BAV 2, Wenckebach',
   ev_termination_futility: "Asystolie depuis plus de 25 min : discutez l'arrêt de la réanimation",
-  rh_AV_BLOCK2: 'BAV 2:1', rh_AV_BLOCK3: 'BAV complet', rh_VT_PULSE: 'TV avec pouls', rh_VT_PULSELESS: 'TV sans pouls', rh_TORSADES: 'Torsades de pointes', rh_VF: 'FV', rh_PEA: 'AESP', rh_ASYSTOLE: 'Asystolie',
+  rh_AV_BLOCK2: 'BAV 2:1', rh_AV_BLOCK3: 'BAV complet', rh_PACED: 'Rythme électro-entraîné', rh_VT_PULSE: 'TV avec pouls', rh_VT_PULSELESS: 'TV sans pouls', rh_TORSADES: 'Torsades de pointes', rh_VF: 'FV', rh_PEA: 'AESP', rh_ASYSTOLE: 'Asystolie',
 });
 // the phone screen (phone.js): short names under the dock's icons, the strip, the menu and the cards
 Object.assign(EN, {

@@ -17,22 +17,23 @@ export const TERRITORY = Object.freeze({
 export function ecg12(p) {
   const key = p.arrest.key, m = { ...p.lytes.ecg() }, terr = TERRITORY[p.stTerritory || 'anterior'];
   const st = Object.fromEntries(LEADS.map(l => [l, 0]));
-  if (p.stElevation && !p.arrest.arrested) { for (const l of terr.up) st[l] = l === 'V2' || l === 'V3' ? 3.5 : 2.5; for (const l of terr.down) st[l] = -1.0; }
+  // a beat that comes down from the atria shows the potassium, the QT and the patterns below; one that starts in the ventricles (tachycardia, escape, pacer) is wide and hides them (REF surawicz2009)
+  const rate = Math.round(p.monitor.hr ?? p.circ.hr), pace = p.crises?.pacing(rate) ?? null, paced = !!pace?.captured;
+  const supra = !['VT_PULSE', 'VT_PULSELESS', 'VF', 'TORSADES', 'PEA', 'ASYSTOLE'].includes(key), conducted = supra && !paced && key !== 'AV_BLOCK3', stemi = p.stElevation && supra;
+  if (stemi) { for (const l of terr.up) st[l] = l === 'V2' || l === 'V3' ? 3.5 : 2.5; for (const l of terr.down) st[l] = -1.0; }
   if (key === 'AV_BLOCK1') m.prS = (m.prS || 0) + 0.14;   // PR ~300 ms (> 200 ms)
   const qtc = Math.round(400 * (m.qt - 1) + (p.crises ? p.crises.riskQtc(p.lytes) : 400));   // calcium (ST length) + drugs / congenital + hypokalaemia (QT-U)
   const findings = [];
-  if (p.stElevation && !p.arrest.arrested) findings.push('stemi_' + (p.stTerritory || 'anterior'));
-  if (m.tAmp > 1.4) findings.push('peaked_t'); if (m.qrsWide > 0.3) findings.push('wide_qrs'); if (m.sine > 0.3) findings.push('sine_wave');
-  if (m.u > 0.3) findings.push('u_waves'); if (qtc > 470) findings.push('long_qt');
+  if (stemi) findings.push('stemi_' + (p.stTerritory || 'anterior'));
+  if (conducted) { if (m.tAmp > 1.4) findings.push('peaked_t'); if (m.qrsWide > 0.3) findings.push('wide_qrs'); if (m.sine > 0.3) findings.push('sine_wave'); if (m.u > 0.3) findings.push('u_waves'); if (qtc > 470) findings.push('long_qt'); }
   if (key !== 'NSR') findings.push('rhythm_' + key.toLowerCase());
-  if (p.crises?.captured) findings.push('paced');
-  // QRS duration: ~90 ms, widened by hyperkalaemia; a bundle branch block gives >= 120 ms (REF surawicz2009)
-  const supra = !['VT_PULSE', 'VT_PULSELESS', 'VF', 'TORSADES', 'PEA', 'ASYSTOLE'].includes(key);
-  const bbb = supra && !p.crises?.captured ? p.bbb : null;
-  let qrs = Math.round(90 * (1 + 0.45 * (m.qrsWide || 0)));
+  if (pace) findings.push(paced ? 'paced' : 'pace_no_capture');
+  // QRS duration: ~90 ms, widened by hyperkalaemia; a bundle branch block or a beat from the ventricles gives >= 120 ms (REF surawicz2009, erc2025; the 160 ms of the latter REF design)
+  const bbb = conducted ? p.bbb : null;
+  let qrs = conducted ? Math.round(90 * (1 + 0.45 * (m.qrsWide || 0))) : 160;
   if (bbb) { qrs = Math.max(qrs, 140); findings.push(bbb === 'L' ? 'lbbb' : 'rbbb'); if (bbb === 'L') for (const l of ['V1', 'V2', 'V3']) st[l] += 1.0; }   // LBBB: discordant ST elevation in V1-V3 (REF sgarbossa1996)
   // ECG features on top of the rhythm (REF surawicz2009, thygesen2018; drawing amplitudes REF design)
-  const X = supra && !p.arrest.arrested ? new Set(p.ecgx || []) : new Set(), tinv = new Set();
+  const X = conducted && !p.arrest.arrested ? new Set(p.ecgx || []) : new Set(), tinv = new Set();
   if (X.has('nstemi')) { for (const l of ['I', 'aVL', 'V4', 'V5', 'V6']) { st[l] -= 1.5; tinv.add(l); } findings.push('nstemi'); }   // ST depression >= 0.5-1 mm with T inversion (REF thygesen2018)
   if (X.has('pericarditis')) { for (const l of ['I', 'II', 'aVL', 'aVF', 'V2', 'V3', 'V4', 'V5', 'V6']) st[l] += 1.5; st.aVR -= 1.0; st.V1 -= 0.5; findings.push('pericarditis'); }   // diffuse concave ST elevation, PR depression, ST depression in aVR
   if (X.has('wpw')) { qrs = Math.max(qrs, 125); m.prS = (m.prS || 0) - 0.07; findings.push('wpw'); }   // PR < 120 ms, delta wave, QRS >= 110-120 ms
@@ -40,7 +41,7 @@ export function ecg12(p) {
   if (X.has('lahb')) findings.push('lahb');                                    // axis about -60 degrees, qR in I and aVL, rS in II, III, aVF
   if (X.has('wellens')) { for (const l of ['V2', 'V3']) tinv.add(l); findings.push('wellens'); }   // deep symmetric T inversion in V2-V3: critical LAD stenosis
   if (X.has('bigeminy')) findings.push('bigeminy');
-  return { rhythm: key, rate: Math.round(p.monitor.hr ?? p.circ.hr), qtc, qrs, bbb, morph: m, st, findings, x: [...X], tinv: [...tinv] };
+  return { rhythm: key, rate, qtc, qrs, bbb, morph: m, st, findings, x: [...X], tinv: [...tinv], conducted, pace, vfAmp: p.arrest.vfAmp };
 }
 
 /** Cardiac and renal laboratory values (REF design dynamics; reference limits cited in labs.js; NT-proBNP rises with age (roughly doubling

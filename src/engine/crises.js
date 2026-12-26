@@ -37,6 +37,8 @@ export class Crises {
   /** QTc (ms) that drives the torsades risk: drugs or congenital, plus hypokalaemia (QT-U). Hypocalcaemia lengthens the ST
    *  segment (see electrolytes.ecg) but rarely causes torsades, so it is left out here (REF drew2010, textbook). */
   riskQtc(lytes) { return 400 + this.qtDrug + 70 * smooth(3.5, 2.5, lytes.k) + 40 * smooth(0.7, 0.4, lytes.mg ?? 0.85); }   // hypomagnesaemia also promotes torsades (REF drew2010; size REF design)
+  /** What the pacer sends, in demand mode (REF erc2025): nothing while the heart beats faster than its rate, else a spike each time, followed by a beat when the current captures. */
+  pacing(hr) { return this.pace.on && (hr || 0) <= this.pace.rate + 3 ? { rate: this.pace.rate, captured: this.captured } : null; }
   /** magnesium effect 0..1 on torsades (2 g IV, REF erc2025, drew2010) */
   mgEffect(drugs) { return hill(drugs.ce('magnesium'), TDP.mgC50, 2); }
 

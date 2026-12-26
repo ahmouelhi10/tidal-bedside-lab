@@ -182,6 +182,16 @@ Two references were brought up to date and the engine changed with them. What wa
 | Do the five variceal-bleeding criteria match the published Baveno VIII statements (only passages of them were read here)? | |
 | Baveno VIII adds erythromycin 250 mg IV before endoscopy (weak recommendation) and its algorithm shows intubation for haematemesis or altered consciousness. Neither is scored. Should the case score the airway? | |
 
+## 5f. The 12-lead ECG drawn again (2026-12-26)
+
+The printed sheet did not show some of the rhythms it named: complete heart block had a P wave before every QRS, atrial fibrillation was regular, ventricular tachycardia narrow, pulseless electrical activity flat; potassium below 3 mmol/L had no U wave and a long QT looked normal. Every rhythm and pattern is now drawn from its published criteria, and the tests measure the drawing (`docs/VALIDATION.md`). The bedside monitor now shows the spikes of the pacer, which the app told the learner to watch. A clinician should look at the sheets once: Orders, 12-lead ECG, after choosing a rhythm in instructor mode.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Do the sheets look right to an expert eye, above all ventricular tachycardia, complete heart block, left and right bundle branch block, pre-excitation and Wellens? | |
+| Transcutaneous pacing is drawn like right ventricular pacing (wide QRS down in II, III and aVF, spike 20 ms before it, 8 mm tall in every lead). Is that the picture you teach? | |
+| With the pacer on and too little current, the spikes run at the set rate and take no account of the patient's own beats. Should a demand pacer be shown sensing them? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

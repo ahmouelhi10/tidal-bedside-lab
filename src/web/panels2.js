@@ -1,9 +1,9 @@
 // Extra panel sections: vascular access and invasive monitoring, pacing, 12-lead ECG, clinical scores, massive transfusion.
 // They only dispatch engine events through ui.act and read engine state.
 import { t } from './i18n.js';
+import { tracing, SHEET } from './ecg12-trace.js';
 import { ecg12, scores, riskScores, trainOfFour, curb65 } from '/engine/clinical.js';
 import { paceThreshold } from '/engine/crises.js';
-import { isPerfusing } from '/engine/rhythm.js';
 import { el } from './dom.js';
 
 const chk = (label) => { const i = el('input', { type: 'checkbox' }); return { i, node: el('label', { class: 'chk' }, i, ' ' + label) }; };
@@ -137,64 +137,25 @@ export function fluidsExtra(ui, P) {
   P.append(el('div', { class: 'stack' }, ui.btn(t('fl_mtp'), () => { for (const k of ['prbc', 'ffp', 'platelets']) ui.act({ type: 'blood.transfuse', kind: k }); ui.toast(t('fl_mtp')); }, 'act', { title: t('fl_mtp_t') })));
 }
 
-/** 12-lead ECG sheet (25 mm/s, 10 mm/mV): 3 x 4 layout plus a lead II rhythm strip. */
+/** 12-lead ECG sheet (25 mm/s, 10 mm/mV): 3 x 4 layout plus a lead II rhythm strip. The tracing itself is in ecg12-trace.js. */
 export function showEcg12(ui) {
   document.querySelectorAll('.ecg12-modal').forEach(m => m.remove());   // a new tracing replaces the last one
   const p = ui.sim.patient; if (!p) return;
-  const e = ecg12(p), W = 1100, H = 560, cv = el('canvas', { width: W, height: H, class: 'ecg12' }), g = cv.getContext('2d');
+  const e = ecg12(p), T = tracing(e), { mm, left, lead: secs, width: W, height: H } = SHEET, K = 2, cv = el('canvas', { width: W * K, height: H * K, class: 'ecg12' }), g = cv.getContext('2d'); g.scale(K, K);   // twice as fine as the page: sharp on a phone
   g.fillStyle = '#fff6f6'; g.fillRect(0, 0, W, H);
-  for (let x = 0; x < W; x += 5) { g.fillStyle = x % 25 ? 'rgba(240,120,120,.18)' : 'rgba(220,80,80,.45)'; g.fillRect(x, 0, 1, H); }
-  for (let y = 0; y < H; y += 5) { g.fillStyle = y % 25 ? 'rgba(240,120,120,.18)' : 'rgba(220,80,80,.45)'; g.fillRect(0, y, W, 1); }
-  const mm = 5, gauss = (x, c, w) => Math.exp(-((x - c) ** 2) / (2 * w * w));
-  const X = new Set(e.x || []), TINV = new Set(e.tinv || []);
-  const AXIS = X.has('lahb') ? { I: 0.85, II: -0.35, III: -0.9, aVR: -0.3, aVL: 1.05, aVF: -0.65, V1: -0.6, V2: -0.4, V3: 0.2, V4: 0.8, V5: 0.8, V6: 0.6 }   // left anterior hemiblock: axis about -60 degrees
-    : { I: 0.8, II: 1.0, III: 0.5, aVR: -0.9, aVL: 0.3, aVF: 0.75, V1: -0.6, V2: -0.3, V3: 0.4, V4: 1.1, V5: 1.0, V6: 0.8 };
-  const rr = 60 / Math.max(25, e.rate || 60), M = e.morph, qw = 1 + (M.qrsWide || 0), arrest = !isPerfusing(e.rhythm);
-  const beat = (lead, tau, abs = tau, noP = false) => {                                       // mV at time tau (s) after the R wave
-    const a = AXIS[lead], st = e.st[lead] / 10;
-    if (arrest) return e.rhythm === 'VF' ? 0.3 * Math.sin(tau * 31) * Math.sin(tau * 7.3) : e.rhythm === 'TORSADES' ? 1.1 * Math.sin(abs * 26.4) * Math.sin(abs * 2.86) * Math.sign(a || 1) : 0;
-    let qrs = a / Math.sqrt(qw) * gauss(tau, 0, 0.011 * qw) - 0.15 * Math.abs(a) * gauss(tau, 0.03 * qw, 0.01 * qw);
-    if (X.has('lvh')) qrs *= ['I', 'aVL', 'V5', 'V6'].includes(lead) ? 2.3 : ['V1', 'V2'].includes(lead) ? 2.4 : 1.3;   // tall R laterally, deep S in V1-V2
-    if (X.has('wpw')) qrs += 0.32 * a * gauss(tau, -0.035, 0.018);      // delta wave: a slurred upstroke straight after a short PR
-    let tDir = Math.sign(a || 1);                                       // T direction: normally with the QRS
-    if (TINV.has(lead)) tDir = -Math.abs(tDir) * (X.has('wellens') && ['V2', 'V3'].includes(lead) ? 1.8 : 1.2);
-    if (e.bbb === 'L') {                                                // broad notched R in I, aVL, V5-V6; QS in V1-V3; ST-T discordant (REF surawicz2009)
-      const left = ['I', 'aVL', 'V5', 'V6'].includes(lead), right = ['V1', 'V2', 'V3'].includes(lead);
-      qrs = left ? 0.75 * (gauss(tau, 0.015, 0.022) + gauss(tau, 0.075, 0.025)) : right ? -1.1 * gauss(tau, 0.05, 0.035) : 0.5 * a * (gauss(tau, 0.02, 0.025) + gauss(tau, 0.07, 0.025));
-      if (left) tDir = -1; else if (right) tDir = 1;
-    } else if (e.bbb === 'R') {                                         // rsR' in V1-V2, wide slurred S in I, aVL, V5-V6; T inverted in V1-V3
-      if (['V1', 'V2'].includes(lead)) { qrs = 0.3 * gauss(tau, 0, 0.012) - 0.35 * gauss(tau, 0.04, 0.012) + 0.85 * gauss(tau, 0.095, 0.02); tDir = -1; }
-      else if (['I', 'aVL', 'V5', 'V6'].includes(lead)) qrs = Math.abs(a) * gauss(tau, 0, 0.011) - 0.4 * gauss(tau, 0.075, 0.03);
-      else if (lead === 'V3') tDir = -1;
-    }
-    const stSeg = st * (tau > 0.05 * qw && tau < 0.32 * M.qt ? 1 : tau > 0.32 * M.qt && tau < 0.4 * M.qt ? (0.4 * M.qt - tau) / (0.08 * M.qt) : 0);
-    const tw = 0.28 * (M.tAmp ?? 1) * tDir * Math.min(1, Math.abs(a) + 0.3) * gauss(tau, Math.min(0.26, rr * 0.38) * M.qt, 0.045 * (1 - 0.45 * (M.tNarrow || 0)));
-    if (e.rhythm === 'FLUTTER') { const ph = (abs * 5) % 1, saw = ph < 0.75 ? ph / 0.75 : (1 - ph) / 0.25, fl = ['II', 'III', 'aVF'].includes(lead) ? -0.18 : lead === 'V1' ? 0.1 : -0.05; return qrs + stSeg + tw + fl * (saw - 0.5); }
-    if (noP) return qrs + stSeg + tw;
-    const prDep = X.has('pericarditis') ? (lead === 'aVR' ? 0.05 : -0.05) * gauss(tau, -0.07, 0.03) : 0;   // PR depression (elevation in aVR)
-    const blockedP = prDep + (e.rhythm === 'AV_BLOCK2' ? 0.12 * Math.sign(a || 1) * gauss(tau, rr / 2 - 0.08, 0.025) : 0);
-    const pw = blockedP + (e.rhythm === 'AF' ? 0.03 * Math.sin(tau * 45) : e.rhythm === 'SVT' ? 0 : 0.12 * (M.pAmp ?? 1) * Math.sign(a || 1) * gauss(tau, -0.16 - (M.prS || 0), 0.025));
-    const sine = M.sine ? M.sine * 0.6 * Math.sin(2 * Math.PI * tau / rr) : 0;
-    return (1 - (M.sine || 0)) * (qrs + stSeg + tw + pw) + sine;
+  for (let x = 0; x < W; x += mm) { g.fillStyle = x % (5 * mm) ? 'rgba(240,120,120,.18)' : 'rgba(220,80,80,.45)'; g.fillRect(x, 0, 1, H); }
+  for (let y = 0; y < H; y += mm) { g.fillStyle = y % (5 * mm) ? 'rgba(240,120,120,.18)' : 'rgba(220,80,80,.45)'; g.fillRect(0, y, W, 1); }
+  const S = 25 * mm, trace = (lead, x0, y0, from, n) => {                                      // n seconds of one lead, from the moment `from` of the sheet
+    g.strokeStyle = '#111'; g.lineWidth = 1.3; g.beginPath(); for (let i = 0; i <= n * S * K; i++) { const s = i / (S * K); g.lineTo(x0 + s * S, y0 - T.mv(lead, from + s) * 10 * mm); } g.stroke();
+    g.lineWidth = 1; g.beginPath(); for (const t of T.spikes) if (t > from && t < from + n) { g.moveTo(x0 + (t - from) * S, y0 + mm); g.lineTo(x0 + (t - from) * S, y0 - 8 * mm); } g.stroke();   // the pacer's spikes
+    g.fillStyle = '#111'; g.font = '600 13px system-ui'; g.fillText(lead, x0 + 4, y0 - 40);
   };
-  // Wenckebach 4:3: sum the beats around time s (PR 160 -> 260 -> 340 ms, fourth P blocked)
-  const wenck = (lead, s) => { const pp = 0.75 * rr, cyc = 4 * pp, PR = [0.16, 0.26, 0.34], c0 = Math.floor(s / cyc) * cyc, a = AXIS[lead]; let v = 0;
-    for (const base of [c0 - cyc, c0]) for (let i = 0; i < 4; i++) { const tp = base + i * pp; v += 0.12 * Math.sign(a || 1) * gauss(s - tp, 0, 0.025); if (i < 3) { const tau = s - tp - PR[i]; if (tau > -0.1 && tau < 0.6) v += beat(lead, tau, s, true); } }
-    return v; };
-  // ventricular extrasystole: wide bizarre complex without a P wave, T opposite to the QRS, a little early
-  const pvc = (lead, tau) => { const a = AXIS[lead], s = Math.sign(a || 1), t2 = tau + 0.08; return -s * 1.1 * gauss(t2, 0.05, 0.04) + 0.5 * s * gauss(t2, 0.34, 0.07); };
-  const trace = (lead, x0, y0, secs) => {
-    g.strokeStyle = '#111'; g.lineWidth = 1.3; g.beginPath();
-    for (let i = 0; i <= secs * 25 * mm; i++) { const s = i / (25 * mm), ph = ((s + 0.35) % rr) - (rr > 0.6 ? 0.25 : rr * 0.4), y = y0 - (e.rhythm === 'AV_BLOCK2W' ? wenck(lead, s) : X.has('bigeminy') && Math.floor((s + 0.35) / rr) % 2 === 1 ? pvc(lead, ph) : beat(lead, ph, s)) * 10 * mm; i ? g.lineTo(x0 + i, y) : g.moveTo(x0 + i, y); }
-    g.stroke(); g.fillStyle = '#111'; g.font = '600 13px system-ui'; g.fillText(lead, x0 + 4, y0 - 40);
-  };
-  const order = [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']];
-  order.forEach((row, r) => row.forEach((lead, c) => trace(lead, 20 + c * 265, 90 + r * 125, 2.5)));
-  g.font = '12px system-ui'; g.fillStyle = '#111'; g.fillText('II', 24, 430); trace('II', 20, 480, 10.4);
+  SHEET.leads.forEach((row, r) => row.forEach((lead, c) => trace(lead, left + c * secs * S, SHEET.rows[r], c * secs, secs))); trace('II', left, SHEET.strip, 0, SHEET.secs);
   const ov = el('div', { class: 'modal ecg12-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('od_ecg12') });
-  const read = el('details', { class: 'small' }, el('summary', { text: t('e12_reading') }), el('p', { text: `${t('e12_rate')} ${e.rate}/min · QRS ${e.qrs} ms · QTc ${e.qtc} ms · ${e.findings.length ? e.findings.map(f => t('e12_' + f) || f).join(', ') : t('e12_normal')}` }));
+  const read = el('details', { class: 'small' }, el('summary', { text: t('e12_reading') }), el('p', { text: `${T.beats.length ? `${t('e12_rate')} ${e.rate}/min · QRS ${e.qrs} ms · ` : ''}${e.conducted ? `QTc ${e.qtc} ms · ` : ''}${e.findings.length ? e.findings.map(f => t('e12_' + f) || f).join(', ') : t('e12_normal')}` }));
+  const wrap = el('div', { class: 'ecg12-wrap', tabindex: 0, role: 'group', 'aria-label': t('od_ecg12') }, cv), swipe = el('p', { class: 'small ecg12-swipe', hidden: true, text: t('e12_swipe') });
   ov.append(el('div', { class: 'box ecg12-box' }, el('div', { class: 'phead' }, el('h2', { text: t('od_ecg12') }), el('button', { class: 'x', 'aria-label': t('close'), onclick: () => ov.remove(), text: '×' })),
-    el('p', { class: 'muted small', text: t('e12_help') }), el('div', { class: 'ecg12-wrap' }, cv), read));
+    el('p', { class: 'muted small', text: t('e12_help') }), swipe, wrap, read));
   ov.addEventListener('click', ev => { if (ev.target === ov) ov.remove(); });
-  document.body.append(ov);
+  document.body.append(ov); swipe.hidden = wrap.scrollWidth <= wrap.clientWidth + 1;            // a narrow screen shows the limb leads first: say that V1-V6 are to the right
 }

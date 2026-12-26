@@ -816,9 +816,9 @@ body:has(.tm-card) .dock-tip { visibility: hidden; }   /* a read-back waits for 
 .score-grid > div { display: grid; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--well); }
 .score-grid small { font-size: 10.5px; line-height: 1.25; }
 .score-grid i { font-style: normal; font-size: 11px; color: var(--muted); } .score-grid b { font: 700 16px var(--font); font-variant-numeric: tabular-nums; }
-.ecg12-box { max-width: 1160px; }
+.modal .ecg12-box { width: min(1350px, 96vw); }
 .ecg12-wrap { overflow-x: auto; border-radius: var(--r-sm); }
-.ecg12 { display: block; width: 100%; min-width: 760px; height: auto; }
+.ecg12 { display: block; width: 100%; min-width: 892px; height: auto; }
 .pc-status.good { color: var(--good); } .pc-status.warn { color: var(--warn); }
 
 /* clinical sign over the scene (seizure) */
