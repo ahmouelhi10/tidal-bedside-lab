@@ -117,6 +117,7 @@ test("a phone on its side: the patient's words sit beside the monitor, with Safa
     if (!/\.say\s*\{[^}]*\bright:/.test(m[2])) continue;
     const h = /max-height:\s*(\d+)px/.exec(m[1]), w = /min-width:\s*(\d+)px/.exec(m[1]);
     if (h && w) covers.push({ maxH: +h[1], minW: +w[1] });
+    assert.match(m[2], /\.say\s*\{[^}]*\btop:\s*auto/, 'the place under the top bar (styles.css) is given up: with it still in force they lay on the patient\'s face, whatever `bottom` said');
   }
   assert.ok(covers.length, 'some rule moves the patient\'s words aside on a phone on its side');
   // centred, the bubble lies across the panel and the monitor and is sliced by both. Safari leaves 260-360 px of height;

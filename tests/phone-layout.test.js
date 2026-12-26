@@ -139,6 +139,71 @@ test('the view keeps at least a fifth of the screen for the patient, and is meas
   at(d.panelWrap, 110, 605); const i = u.phone.insets(); assert.ok(659 - i.t - i.b >= 0.2 * 659 - 1, 'a tall sheet: a fifth is kept');
 });
 
+test("above an open sheet the patient's words stand at the foot of what is left of the view, not on the patient's face", () => {
+  const u = mkUi(), d = u.dom, set = {}; globalThis.innerWidth = 393; globalThis.innerHeight = 659; document.documentElement.style = { setProperty: (k, v) => { set[k] = v; } };
+  const at = (e, top, bottom) => { e.rect = { top, bottom, left: 0, right: 393, width: 393, height: bottom - top }; }; at(d.strip, 48, 94); at(d.dock, 605, 659); u.phone.bigMonitor(false); d.monWrap.hidden = true;
+  u.openPanel(); at(d.panelWrap, 330, 605); u.phone.setFoot(u.phone.insets().b); assert.equal(set['--foot'], '336px', 'the page is 659 px high and the sheet begins at 330: 7 px above it');
+  at(d.panelWrap, 414, 605); u.phone.setFoot(u.phone.insets().b); assert.equal(set['--foot'], '252px', 'and it follows a shorter sheet');
+  u.phone.bigMonitor(true); d.panelWrap.hidden = true; at(d.monWrap, 52, 252); at(d.low, 507, 596); u.phone.setFoot(u.phone.insets().b); assert.equal(set['--foot'], '159px', 'under the full monitor: above what the dock says');
+  at(d.low, 596, 596); u.phone.setFoot(u.phone.insets().b); assert.equal(set['--foot'], '61px', 'the dock says nothing: down to the dock');
+  assert.match(read('ui.js'), /this\.scene\.inset = this\.phone\.insets\(\); this\.phone\.setFoot\(/, 'measured whenever the free part of the screen is');
+  const upright = [...read('phone.css').matchAll(/@media \(max-width: 600px\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join('\n'), open = 'body:is\\(\\[data-sheet\\]:not\\(\\[data-sheet=""\\]\\), :has\\(\\.mon-full\\)\\) \\.band';
+  assert.match(upright, new RegExp(`${open} \\{ bottom: var\\(--foot, auto\\); \\}`)); assert.match(upright, new RegExp(`${open} > \\.say \\{ margin-top: auto; \\}`));
+  assert.match(upright, /body:has\(\.mon-full\) \.band > \.toast \{ margin-top: auto; \}/, 'under the monitor a message goes down with them'); assert.match(upright, /\.band:has\(> \.toast:not\(\[hidden\]\)\) > \.say \{ margin-top: 0; \}/, 'and stands right above them');
+  const above = /\.sheet-tall \.band > \.say \{ z-index: (\d+);/.exec(upright), sheet = /^\.hud-left \{[^}]*z-index: (\d+);/m.exec(read('styles.css')); assert.ok(+above[1] > +sheet[1], 'a sheet of the whole height, as the ward opens, does not hide them');
+});
+
+test("over a sheet the patient's words take the end of the view that is farther from the face, once the camera is at rest", () => {
+  const u = mkUi(), S = u.scene = { tw: null, shiftY: 0, inset: { l: 0, r: 0, t: 98, b: 304 }, world: { airway: [0, 0, 0] }, y: 186, project() { return { x: 261, y: this.y, visible: this.seen !== false }; } };
+  globalThis.innerWidth = 375; globalThis.innerHeight = 553; const slid = () => { S.shiftY = (S.inset.b - S.inset.t) / 553; }, up = () => { u.phone.tick(u.sim.patient); return page.body.classList.contains('words-up'); };
+  slid(); assert.equal(up(), false, 'no sheet: nothing changes');
+  u.openPanel(); assert.equal(up(), true, 'CPR on the smallest iPhone: the view is 98 to 249 px, the mouth at 186: the words go to the top');
+  S.y = 128; assert.equal(up(), false, 'the drugs: the face is at the top, the words at the foot');
+  S.tw = {}; S.y = 186; assert.equal(up(), false, 'the camera is on its way: nothing moves yet'); S.tw = null; assert.equal(up(), true);
+  S.y = 172; assert.equal(up(), true, 'just above the middle: they stay where they are'); S.y = 166; assert.equal(up(), false); S.y = 176; assert.equal(up(), false, 'and do not come back for a few pixels'); S.y = 186; assert.equal(up(), true);
+  S.shiftY = 0; assert.equal(up(), false, 'the view has yet to slide up by 103 px: the face will be at 83, at the top'); slid(); assert.equal(up(), true);
+  S.seen = false; assert.equal(up(), false, 'a view without the face'); S.seen = true; assert.equal(up(), true); u.closePanel(); assert.equal(up(), false, 'the sheet is closed');
+  const v = mkUi(mk(), 'side'); v.scene = S; v.openPanel(); v.phone.tick(v.sim.patient); assert.ok(!page.body.classList.contains('words-up'), 'on its side they have a place of their own');
+  const w = mkUi(); w.openPanel(); w.phone.tick(w.sim.patient);                                     // no 3D (scene.js did not start): nothing to look at, and no error
+  const css = read('phone.css'), on = 'body.words-up[data-sheet]:not([data-sheet=""], .sheet-tall, :has(.mon-full)) .band';
+  assert.ok(css.includes(`${on} > .say { order: 3; margin-top: 0; }`)); assert.ok(css.includes(`${on}:has(> .say:not([hidden])) > .toast { order: 5; margin-top: auto; }`), 'a message said meanwhile goes to the foot');
+  assert.ok(css.indexOf(on) > css.indexOf('.band > .say { margin-top: auto; }'), 'after the rule that sends them to the foot');
+});
+
+test("on its side, what stands beside the ward's wide panel has the room that is left: the words, the messages and the monitor", () => {
+  const css = read('phone.css'), side = [...css.matchAll(/@media \(max-height: 520px\) and \(min-width: 601px\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join('\n');
+  assert.match(side, /body:has\(\.ward-mode > \.hud-panel:not\(\[hidden\]\)\):not\(:has\(\.mon-full\)\) \{ --panelw: min\(560px, 60vw\); --rightw: [^;]*var\(--dockw\)[^;]*var\(--panelw\)[^;]*; \}/, 'as wide as it is, and the rest worked out again from it');
+  assert.match(side, /\.hud-left\.ward-mode \{ width: var\(--panelw\); \}/, 'as wide as the other sheets while the monitor is open'); assert.match(side, /\.band \{[^}]*width: min\(330px, var\(--rightw\)\);/); assert.match(side, /\.say \{[^}]*max-width: min\(34vw, 260px, 100%\);/);
+});
+
+test('on its side, the words go down to the foot of the screen while a sheet is open: the buttons they stood above are gone then', () => {
+  const css = read('phone.css'), side = [...css.matchAll(/@media \(max-height: 520px\) and \(min-width: 601px\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join('\n');
+  const free = /\n  \.say \{[^}]*bottom: (\d+)px;/.exec(side), sheet = /body\[data-sheet\]:not\(\[data-sheet=""\]\) \.say \{ bottom: 0; \}/.exec(side);
+  assert.ok(+free[1] >= 34, 'above the buttons of the cards while they are shown'); assert.ok(sheet, 'at 40 px they lay on the face with the CPR or the procedures panel open, on the lowest screen');
+  assert.match(css, /body\[data-sheet\]:not\(\[data-sheet=""\]\) \.hud-low \{ display: none; \}/, 'which is true only while those buttons go');
+});
+
+test('on its side, the patient is read beside the full monitor, or in front of its foot where a sheet stands too, never behind it', () => {
+  const css = read('phone.css'), side = [...css.matchAll(/@media \(max-height: 520px\) and \(min-width: 601px\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join('\n');
+  assert.match(side, /body:has\(\.mon-full\) \.say \{ right: calc\(var\(--rightw\) \+ 8px\); bottom: 0; width: max-content; \}/, 'beside it, as wide as the sentence: measured from there it would be a column one word wide');
+  const front = /body\[data-sheet\]:not\(\[data-sheet=""\]\):has\(\.mon-full\) \.say \{ right: 0; z-index: (\d+); \}/.exec(side), bar = /^\.hud-top \{[^}]*z-index: (\d+);/m.exec(read('styles.css'));
+  assert.ok(+front[1] > +bar[1], 'the monitor hangs from the bar: the words stand in front of it'); assert.ok(side.indexOf('right: calc(var(--rightw) + 8px)') < side.indexOf(front[0]), 'and the rule for a sheet comes last');
+});
+
+test('on its side, the hint beside a dock button moves up while the patient speaks under it, and only then', () => {
+  const place = new Function('getComputedStyle', 'innerHeight', /\n  _dockTipPlace\(\) \{([\s\S]*?)\n  \}\n/.exec(read('ui.js'))[1]);   // the function itself: ui.js as a whole only loads in a browser
+  const top = (words, h, btn = 180) => {
+    const tip = { hidden: false, offsetWidth: 260, offsetHeight: h, style: {} }, box = { left: 13, right: 53, top: btn, bottom: btn + 40, width: 40, height: 40 };
+    place.call({ dom: { dockTip: tip, dock: { hidden: false }, say: { getClientRects: () => (words ? [words] : []) } }, root: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 760, height: 269 }) }, phone: { on: true, side: true }, panelOpen: false,
+      _tipAnchor: { isConnected: true, getClientRects: () => [box], getBoundingClientRect: () => box, classList: { contains: (c) => c === 'dockbtn' } } }, () => ({ flexDirection: 'column' }), 269);
+    const [, x, y] = /translate\((\d+)px, (\d+)px\)/.exec(tip.style.transform); assert.equal(+x, 63); return +y;
+  };
+  const words = { left: 180, top: 214 };                        // the lowest iPhone on its side, the full monitor open
+  assert.equal(top(null, 45), 178, 'nobody speaks: level with its button'); assert.equal(top({ left: 490, top: 184 }, 45), 178, 'the words stand further right: level with its button');
+  for (const h of [30, 45, 61, 76]) assert.ok(top(words, h) + h <= words.top - 6, `${h} px high: clear of the words`);
+  assert.equal(top(words, 45, 60), 58, 'beside a button higher up it has no reason to move');
+});
+
 test('ui.js goes through the one-at-a-time rule wherever it opens something', () => {
   const src = read('ui.js');
   for (const [fn, what] of [['openTab\\(k\\)', 'panel'], ['toggleBrief\\(open', 'brief'], ['toggleLog\\(open', 'log'], ['startGuide\\(pr\\)', 'panel']]) assert.match(src, new RegExp(`  ${fn}[^\\n]*\\{(?:[^\\n]*\\n){0,4}?[^\\n]*this\\.phone\\?\\.alone\\('${what}'\\)`), fn);

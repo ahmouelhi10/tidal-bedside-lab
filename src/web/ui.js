@@ -484,8 +484,9 @@ export class UI {
       tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(box.bottom - R.top + 8)}px)`; return;
     }
     if (a.classList.contains('dockbtn') && getComputedStyle(this.dom.dock).flexDirection === 'column') {   // a side dock (phone on its side): beside the button
-      const y = Math.max(8, Math.min(r.top + r.height / 2 - R.top - h / 2, R.height - h - 8));
-      tip.style.transform = `translate(${Math.round(r.right - R.left + 10)}px, ${Math.round(y)}px)`; return;
+      const x = r.right - R.left + 10, say = this.dom.say?.getClientRects()[0], foot = say && say.left - R.left < x + w ? say.top - R.top - 6 : R.height - 8;   // the patient may be speaking under it: the words stay readable
+      const y = Math.max(8, Math.min(r.top + r.height / 2 - R.top - h / 2, foot - h));
+      tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; return;
     }
     const y = Math.max(8, r.top - R.top - h - 10), x = Math.max(16, Math.min(r.left + r.width / 2 - R.left - w / 2, (col && y < col.bottom - R.top ? edge : R.width - 16) - w));
     tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
@@ -1848,7 +1849,7 @@ export class UI {
   /** Tell the scene how much of the window the panels cover, so the 3D view centres the patient in the free space. */
   updateInsets() {
     if (!this.dom || !this.scene) return;
-    if (this.phone?.on && !this.menuOpen) { this.scene.inset = this.phone.insets(); return; }
+    if (this.phone?.on && !this.menuOpen) { const i = this.scene.inset = this.phone.insets(); this.phone.setFoot(i.b); return; }
     const Wd = window.innerWidth, Hd = window.innerHeight, vis = (e) => e && !e.hidden && e.getClientRects().length > 0;
     let l = 0, r = 0;
     for (const e of [this.dom.panelWrap, this.dom.card, this.menuOpen ? this.dom.menu?.querySelector('.menuL') : null]) if (vis(e)) { const b = e.getBoundingClientRect(); if (b.left < Wd * 0.3 && b.height > Hd * 0.15) l = Math.max(l, b.right); }

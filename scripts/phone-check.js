@@ -9,7 +9,8 @@
 //    button text, the number in a field or the disclaimer is cut;
 //    a field under 16 px (Safari zooms the whole page into it); a raw translation key or "null" on screen; any console error;
 //    during a case, two of the sheets open at once, the strip of vital signs out of sight, or (upright) less than a fifth of
-//    the screen left to the patient at half height; on a tablet or a laptop, a top bar on two rows, a dock icon without its name, or
+//    the screen left to the patient at half height, the patient's words over the patient's face, words or a message across a
+//    sheet, behind the monitor or off the page, or a heart trace that stops once the full monitor is folded; on a tablet or a laptop, a top bar on two rows, a dock icon without its name, or
 //    anything said for a moment (the arrest, CPR quality, the patient's words, a hint) lying across a panel or a card;
 //  - warns: a control under 32 px (touch screens); text under 10.5 px.
 // Sizes: se 375x553, i15 393x659, i16 393x688, max 430x739 (portrait), i15L 852x342, i16L 760x269, seL 667x325 (landscape);
@@ -88,19 +89,32 @@ const AUDIT = `(() => {
 const RULE = `(() => {
   const u = window.__tbl.ui, d = u.dom, out = [], W = innerWidth, H = innerHeight, box = (e) => (e && !e.hidden && e.getClientRects().length ? e.getBoundingClientRect() : null);
   if (!window.__tbl.sim.patient || u.menuOpen || document.querySelector('.modal') || !d.strip) return out;
+  const seen = (e) => { for (let a = e; a; a = a.parentElement) if (+getComputedStyle(a).opacity < 0.1) return null; return box(e); }, across = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
   if (!u.phone.on) {
     const mid = [...d.top.children].map(box).filter(b => b && b.height).map(b => (b.top + b.bottom) / 2); if (Math.max(...mid) - Math.min(...mid) > 12) out.push('the top bar takes two rows');
     for (const b of d.dockBtns) if (box(b) && ![...b.querySelectorAll('span, small')].some(box)) out.push('no name under the dock icon ' + b.title);
-    const seen = (e) => { for (let a = e; a; a = a.parentElement) if (+getComputedStyle(a).opacity < 0.1) return null; return box(e); }, solid = [['the panel', d.panelWrap], ['the briefing', d.card], ['the monitor', d.monWrap], ...[...d.right.querySelectorAll('.card')].map(c => ['the card ' + (c.querySelector('h3')?.textContent || ''), c])];
+    const solid = [['the panel', d.panelWrap], ['the briefing', d.card], ['the monitor', d.monWrap], ...[...d.right.querySelectorAll('.card')].map(c => ['the card ' + (c.querySelector('h3')?.textContent || ''), c])];
     for (const [n, e] of [['the arrest banner', d.alarmText], ['the CPR card', d.cprBar], ["the patient's words", d.say], ['the injection label', d.inj], ['the signs', document.getElementById('signsBanner')], ['the hint', document.querySelector('.ho-chip')]]) { const a = seen(e); if (!a || !a.width) continue;
-      for (const [m, f] of solid) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
+      for (const [m, f] of solid) { const b = seen(f); if (b && across(a, b)) out.push(n + ' lies across ' + m); } }
     for (const [n, e] of [['the pointer', d.dockTip], ["the nurse's question", document.querySelector('.tm-card')]]) { const a = e && getComputedStyle(e).visibility !== 'hidden' && seen(e); if (!a || !a.width) continue;   // they may stand on the section they speak of
-      for (const [m, f] of [...solid.filter(([m]) => m === 'the monitor' || m.startsWith('the card')), ['the CPR card', d.cprBar], ...(n === 'the pointer' ? [["the nurse's question", document.querySelector('.tm-card')]] : [])]) { const b = seen(f); if (b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(n + ' lies across ' + m); } }
+      for (const [m, f] of [...solid.filter(([m]) => m === 'the monitor' || m.startsWith('the card')), ['the CPR card', d.cprBar], ...(n === 'the pointer' ? [["the nurse's question", document.querySelector('.tm-card')]] : [])]) { const b = seen(f); if (b && across(a, b)) out.push(n + ' lies across ' + m); } }
     return out;
   }
-  const open = [['panel', d.panelWrap], ['briefing', d.card], ['card', u.phone.card ? d.right : null], ['log', d.logBox]].filter(([, e]) => box(e)).map(([k]) => k); if (open.length > 1) out.push('two sheets open: ' + open.join(' + '));
+  const i0 = u.phone.insets(), open = [['panel', d.panelWrap], ['briefing', d.card], ['card', u.phone.card ? d.right : null], ['log', d.logBox]].filter(([, e]) => box(e)).map(([k]) => k); if (open.length > 1) out.push('two sheets open: ' + open.join(' + '));
+  // what stands over the view keeps off an open sheet and stays on the page (upright, a sheet of the whole height covers it all)
+  const tall = u.phone.tall && W < H; if (!tall) for (const [n, e] of [["the patient's words", d.say], ['a message', d.toast], ['the monitor', d.monWrap]]) { const a = seen(e); if (!a || !a.width) continue; if (a.bottom > H + 1) out.push(n + ': off the page');
+    for (const [m, f] of [['the panel', d.panelWrap], ['the briefing', d.card], ['a card', u.phone.card ? d.right : null]]) { const b = seen(f); if (b && across(a, b)) out.push(n + ': across ' + m); } }
+  // beside the full monitor or over no more than its foot, never behind it; and not one over the other, unless the monitor and a sheet leave them a single place
+  const mon = seen(d.monWrap), z = (e) => +getComputedStyle(e).zIndex || 0, w0 = seen(d.say), m0 = seen(d.toast);
+  if (mon) for (const [n, e, a] of [["the patient's words", d.say, w0], ['a message', d.toast, m0]]) if (a?.width && across(a, mon)) { if (z(e) <= z(d.top)) out.push(n + ': behind the monitor'); else if (Math.min(a.bottom, mon.bottom) - Math.max(a.top, mon.top) > 30) out.push(n + ': over more than the foot of the monitor'); }
+  if (w0?.width && m0?.width && across(w0, m0) && !(mon && open.length)) out.push("a message: across the patient's words");
+  const tip = d.dockTip && getComputedStyle(d.dockTip).visibility !== 'hidden' && seen(d.dockTip); if (w0?.width && tip?.width && across(w0, tip)) out.push("the pointer: across the patient's words");
+  if (tall && seen(d.say) && !(+getComputedStyle(d.say).zIndex > +getComputedStyle(d.left).zIndex)) out.push("the patient's words: behind the panel");
+  // the patient's words are not said over the patient's face, where that stands once the view has slid to the free part of the screen (Scene.draw)
+  const words = box(d.say), S = window.__tbl.scene, face = words && !tall && !S.tw && S.world?.airway && S.project(S.world.airway);
+  if (face?.visible) { const x = face.x + (Math.max(-0.5, Math.min(0.5, (i0.l - i0.r) / W)) - S.shift) * W / 2, y = face.y - (Math.max(-0.7, Math.min(0.7, (i0.b - i0.t) / H)) - S.shiftY) * H / 2; if (x > words.left - 12 && x < words.right + 12 && y > words.top - 12 && y < words.bottom + 12) out.push("the patient's words: across the patient's face"); }
   const st = box(d.strip) || (d.top.classList.contains('mon-full') && box(d.monWrap)), hit = st && document.elementFromPoint((st.left + st.right) / 2, (st.top + st.bottom) / 2); if (!st || (box(d.strip) && st.bottom > H * 0.35)) out.push('no strip of vital signs'); else if (!d.strip.contains(hit) && !hit?.closest('.monWrap, .hud-top, .opts')) out.push('the strip of vital signs is covered by ' + (hit?.className || hit?.tagName));
-  const i = u.phone.insets(), free = H - i.t - i.b; if (W < H && !u.phone.tall && !document.body.classList.contains('ho-on') && !box(d.monWrap) && !box(document.querySelector('.bronch')) && !box(document.querySelector('.echo')) && !box(d.logBox) && free < H * 0.2 - 1) out.push('only ' + Math.round(free / H * 100) + ' % of the height left to the patient');
+  const free = H - i0.t - i0.b; if (W < H && !u.phone.tall && !document.body.classList.contains('ho-on') && !box(d.monWrap) && !box(document.querySelector('.bronch')) && !box(document.querySelector('.echo')) && !box(d.logBox) && free < H * 0.2 - 1) out.push('only ' + Math.round(free / H * 100) + ' % of the height left to the patient');
   return out;
 })()`;
 
@@ -166,15 +180,20 @@ try {
     if (!process.env.PHONE_SHARP) await ev(`(() => { const sc = window.__tbl.ui.scene, r = sc.r; if (!r?.setTier) return; const draw = sc.draw.bind(sc); let acc = 1; sc.draw = (dt, p) => { acc += dt; if (acc < 0.6) return; const d = Math.min(acc, 0.8); acc = 0; draw(d, p); }; const set = r.setTier.bind(r); r.setTier = (i) => { set(i); r.q = { ...r.q, dpr: 0.3, post: false, shadowEvery: 12 }; }; r.setTier(r.tier); })()`);
     await sleep(500);
     const key = `${vp.id}-${lang}`; report[key] = {};
+    const settled = async () => { for (let i = 0; i < 24 && await ev(`!!window.__tbl.scene?.tw`); i++) await sleep(150); };   // while the camera travels, the face is not where it will be
     const snap = async (name) => {
       for (let i = 0; i < 16 && await ev(`[...document.querySelectorAll('.toast')].some(e => !e.hidden)`); i++) await sleep(250);   // a notice is meant to cover things for a moment, then go
-      await sleep(450);
+      await sleep(450); await settled();
       for (let i = 0; i < 12 && await ev(`document.getAnimations().some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))`); i++) await sleep(150);   // a sheet still sliding or fading is not where it will be
       const a = await ev(AUDIT); a.problems.push(...await ev(RULE)); if (mouse) a.small = a.zoom = []; report[key][name] = a;   // finger sizes and Safari's zoom do not concern a mouse
       let data; for (let i = 0; i < 4 && !data; i++) { try { ({ data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 70 })); } catch { await sleep(800); } } if (!data) { return; } fs.writeFileSync(path.join(out, `${key}-${name}.jpg`), Buffer.from(data, 'base64'));
     };
+    /** What is said for a moment is looked at while it is there: snap() waits for a message to go. */
+    const during = async (name, js) => { await ev(js); await sleep(700); await settled(); const p = await ev(RULE); await snap(name); const r = report[key][name].problems; r.push(...p.filter(x => !r.includes(x))); };
     const closeModals = () => ev(`document.querySelectorAll('.modal').forEach(m => (m._close ? m._close() : m.remove()))`);
     const U = 'window.__tbl.ui', S = 'window.__tbl.sim';
+    /** The longest sentence a patient has, said for as long as it is looked at. */
+    const speak = `${U}.dom.sayText.textContent = Object.values((await import('/voice.js')).LINES).flat().map(l => l['${lang}'] || l.en).sort((a, b) => b.length - a.length)[0]; ${U}._sayUntil = Infinity; ${U}.dom.say.hidden = false;`, hush = `${U}.dom.say.hidden = true; ${U}._sayUntil = 0;`;
     await snap('menu-home');
     await ev(`${U}.dom.menu.scrollTop = 1e5; document.querySelectorAll('.menu, .menuL, .menuR, .menuBody').forEach(e => e.scrollTop = 1e5)`); await snap('menu-home-bottom');
     for (const v of ['lab', 'skills', 'resus', 'chal', 'infect', 'echo', 'progress', 'instructor']) {
@@ -193,8 +212,17 @@ try {
     // the phone's own layer (phone.js): the full monitor, the speeds, each card and the briefing as a sheet, a tall sheet, Finish asking
     const upright = vp.w < vp.h, quiet = `${U}.dom.toast.hidden = true;`;
     if (!vp.big) {
-      await ev(`${U}.phone.bigMonitor(true)`); await snap('monitor'); await ev(`${U}.phone.bigMonitor(false)`);
+      await sleep(900);                                          // the small trace runs first, as in play: folded away and back at its old size it once stopped the case
+      await ev(`${U}.phone.bigMonitor(true)`); await snap('monitor'); await ev(`${U}.phone.bigMonitor(false)`); await sleep(900);
+      if (!await ev(`(async () => { const c = window.__tbl.monitor.strip.cv, x = c.getContext('2d'), look = () => x.getImageData(0, 0, c.width, c.height).data.join(), a = look(); for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 200)); if (a !== look()) return ${S}.speed > 0; } return false; })()`)) report[key].monitor.problems.push('the small heart trace stands still once the full monitor was folded');
       if (!upright) { await ev(`${U}.openTab('tab_drugs'); ${U}.phone.bigMonitor(true)`); await snap('monitor-and-panel'); await ev(`${U}.closePanel(); ${U}.phone.bigMonitor(false)`); }
+      // the longest sentence a patient has, then with a message, wherever they can stand: with and without the full monitor, with and without a sheet
+      for (const [mon, sheet] of [[false, false], [true, false], [false, true], ...(upright ? [] : [[true, true]])]) {
+        const name = 'said' + (mon ? '-monitor' : '') + (sheet ? '-panel' : '');
+        await ev(`(async () => { ${sheet ? `${U}.openTab('tab_drugs')` : `${U}.closePanel()`}; ${U}.phone.bigMonitor(${mon}); ${speak} })()`);
+        await during(name, `${quiet} 0`); await during(name + '-and-message', `${U}.toast('Ceftriaxone 2 g IV: ' + ${U}.dom.btnFinish.title); 0`);
+      }
+      await ev(`${hush} ${U}.closePanel(); ${U}.phone.bigMonitor(false); 0`);
       await ev(`${U}.phone.tapSpeed(1)`); await snap('speeds'); await ev(`${U}.dom.speed.classList.remove('open')`);
       await ev(`${U}.phone.openCard('coach')`); await snap('coach'); await ev(`${U}.phone.openCard(null)`);
       await ev(`${U}.effectReport({ at: 60, label: 'Epinephrine 1000 mcg', changes: [{ k: 'hr', from: 71, to: 112, dir: 1 }, { k: 'map', from: 90, to: 111, dir: 1 }] }); ${U}.phone.openCard('effects')`); await snap('effects'); await ev(`${U}.phone.openCard(null)`);
@@ -206,6 +234,9 @@ try {
     }
     for (const k of ['tab_guide', 'tab_drugs', 'tab_fluids', 'tab_airway', 'tab_circ', 'tab_proc', 'tab_orders']) {
       await ev(`${U}.panelOpen && ${U}.tab === '${k}' || ${U}.toggleTab('${k}')`); await snap(k);
+      if (!vp.big) {   // each panel has its own view of the patient, some closer with the face lower: the words are looked at on every one, not only when the patient happens to speak
+        await ev(`(async () => { ${speak} })()`); await sleep(300); const r = report[key][k].problems, p = (await ev(RULE)).filter(x => x.startsWith("the patient's words")); await ev(`${hush} 0`); r.push(...p.filter(x => !r.includes(x)));
+      }
       await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } return false; })()`) && await snap(k + '-bottom');
       if (k === 'tab_drugs') { await ev(`(() => { const b = document.querySelector('.panel .dtog'); b.click(); b.scrollIntoView({ block: 'start' }); })()`); await snap('drug-open'); }
       await ev(`${U}.closePanel ? ${U}.closePanel() : ${U}.toggleTab('${k}')`);
@@ -252,6 +283,11 @@ try {
       await ev(`document.getElementById('btnStart')?.click()`); await sleep(1800); await closeModals();
       if (name === 'ward') await ev(`(async () => { for (let i = 0; i < 100 && document.querySelector('.say')?.hidden; i++) { ${wait(100)} } })()`);   // with the patient's first words
       await snap(name);
+      if (name === 'ward' && !vp.big) {                          // the ward's panel is the widest: a message beside it, then the monitor opened beside it
+        await during('ward-message', `${U}.dom.say.hidden = true; ${U}.toast('Ceftriaxone 2 g IV: ' + ${U}.dom.btnFinish.title); 0`);
+        await during('ward-monitor', `(async () => { ${S}.act({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true } }); ${wait(300)} ${U}.phone.bigMonitor(true); ${U}.toast('Ceftriaxone 2 g IV: ' + ${U}.dom.btnFinish.title); })()`);
+        await ev(`(async () => { ${U}.phone.bigMonitor(false); ${U}.dom.panelWrap.hidden && ${U}.openTab('tab_ward'); ${quiet} })()`);
+      }
       await ev(`(() => { const sc = [...document.querySelectorAll('.hud-left *, .echo *, .echo')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } })()`) && await snap(name + '-bottom');
       await ev(`${U}.openMenu()`);
     }

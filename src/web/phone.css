@@ -324,6 +324,14 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .hud-left > .hud-panel, .hud-left > .scen, .hud-right, .logpop { border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
   .sheet-tall .hud-left, .sheet-tall .hud-right { height: var(--free); max-height: var(--free); }
   .hud-left.pulled, .hud-right.pulled { max-height: var(--free); }
+  /* above an open sheet, or under the full monitor, the patient's words stand at the foot of what is left of the view, over the legs: at its top they lay on the patient's face (phone.js setFoot) */
+  body:is([data-sheet]:not([data-sheet=""]), :has(.mon-full)) .band { bottom: var(--foot, auto); } body:is([data-sheet]:not([data-sheet=""]), :has(.mon-full)) .band > .say { margin-top: auto; }
+  body:has(.mon-full) .band > .toast { margin-top: auto; } body:has(.mon-full) .band:has(> .toast:not([hidden])) > .say { margin-top: 0; }   /* under the monitor a message would lie on the face too: it goes down with the words, above them */
+  /* a closer view shows the head low on a short screen (CPR, procedures, orders): there the words take the top, and a message said meanwhile the foot (phone.js placeWords) */
+  body.words-up[data-sheet]:not([data-sheet=""], .sheet-tall, :has(.mon-full)) .band > .say { order: 3; margin-top: 0; }
+  body.words-up[data-sheet]:not([data-sheet=""], .sheet-tall, :has(.mon-full)) .band:has(> .say:not([hidden])) > .toast { order: 5; margin-top: auto; }
+  /* a sheet of the whole height (the ward's opens so) leaves no view: they stand over its foot. Behind it, the ward patient's first words were never seen */
+  body.sheet-tall[data-sheet]:not([data-sheet=""]) .band { bottom: calc(var(--dockh) + 8px); } .sheet-tall .band > .say { z-index: 6; background: #f4f8fb; }
   .hud-left:has(.gd-prm + * .pw-table.ready, .gd-prm ~ .pw-table.ready) { max-height: max(var(--sheet), var(--free) * .68); }   /* the side and size to choose stand above the step */
   .hud-left:has(.pw-miss) { max-height: max(var(--sheet), var(--free) * .63); }   /* what went wrong, the step and the instruments without scrolling */
   :is(.sheet-tall, .pulled) > .hud-panel, :is(.sheet-tall, .pulled) > .scen, .sheet-tall .hud-left > * { flex: 1 1 auto; }
@@ -366,6 +374,9 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .hud-top .monWrap { position: absolute; top: calc(var(--toph, 52px) - 2px); right: var(--edge-r); width: var(--rightw); aspect-ratio: 16 / 9; }
   .hud-dock { left: var(--edge-l); top: var(--toph, 52px); margin: 0; max-height: calc(100% - var(--toph, 52px) - 6px); }
   .hud-left, .hud-right { left: calc(var(--edge-l) + var(--dockw)); right: auto; top: var(--toph, 52px); bottom: 6px; width: var(--panelw); max-height: none; }
+  /* the ward's panel is wider than the other sheets, and what stands beside it has the rest; while the monitor is open there it is as wide as they are */
+  body:has(.ward-mode > .hud-panel:not([hidden])):not(:has(.mon-full)) { --panelw: min(560px, 60vw); --rightw: min(380px, 100vw - var(--edge-l) - var(--dockw) - var(--panelw) - var(--edge-r) - 8px); }
+  .hud-left.ward-mode { width: var(--panelw); }
   .hud-left > .hud-panel, .hud-left > .scen, .hud-right { border-radius: 12px; }
   .hud-left .phead, .hud-right .phead { min-height: 38px; padding: 3px 4px 3px 12px; }
   .hud-right { bottom: auto; max-height: calc(100% - var(--toph, 52px) - 6px); }
@@ -373,9 +384,12 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .panel { padding: 4px 10px 6px; } .panel .pw-head { display: none; }   /* the count in the head of the sheet is enough */
   .band { left: auto; width: min(330px, var(--rightw)); bottom: 6px; }
   .cprbar { grid-template-columns: repeat(5, auto); justify-content: space-between; }
-  .band:has(> .say) > .say { position: absolute; }
-  .say { left: auto; right: 0; bottom: 40px; max-width: min(34vw, 260px); }   /* the patient's words: low on the right, clear of the panel and the monitor */
-  body:has(.mon-full) .band { top: calc(var(--toph, 52px) + var(--rightw) * .5625 - 10px); }
+  .band:has(> .say) > .say { position: absolute; top: auto; }
+  .say { left: auto; right: 0; bottom: 40px; max-width: min(34vw, 260px, 100%); }   /* the patient's words: low on the right, clear of the panel, the monitor and the patient's own face */
+  body[data-sheet]:not([data-sheet=""]) .say { bottom: 0; }   /* the cards' buttons are gone while a sheet is open: the whole height is theirs, and the closer view of the patient needs it */
+  body:has(.mon-full) .say { right: calc(var(--rightw) + 8px); bottom: 0; width: max-content; }   /* the full monitor takes the right: they stand beside it, over the foot of the bed */
+  body[data-sheet]:not([data-sheet=""]):has(.mon-full) .say { right: 0; z-index: 7; }           /* a sheet stands there: under the monitor, and in front of its foot on the shortest screens, never behind it */
+  body:has(.mon-full) .band { top: min(var(--toph, 52px) + var(--rightw) * .5625 - 10px, 100dvh - 114px); }   /* under the monitor and its tab; on the shortest screens over its foot rather than off the page */
   .br-head { flex-wrap: nowrap; padding-top: 3px; padding-bottom: 3px; } .br-vit { order: 0; width: auto; flex: 1; flex-wrap: nowrap; overflow: hidden; }
   /* the scope: the cross, the image, where it is beside the image, the actions; only the actions scroll */
   .bronch { --brv: calc(100dvh - var(--toph, 52px) - 74px); }

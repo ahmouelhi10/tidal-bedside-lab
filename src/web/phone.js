@@ -162,7 +162,7 @@ export class PhoneUI {
     if (!this.on) { this.sync(); return; }                        // the log's count or a live code may have widened the bar
     const u = this.ui, d = u.dom, sp = u.sim.speed; if (sp > 0) this.last = sp;
     for (const b of d.speedBtns) { const s = Number(b.dataset.speed); b.classList.toggle('cur', s === this.last); if (s === 0) put(b, sp === 0 ? '▶︎' : '❚❚'); }
-    this._strip(p); this._tabs(p); this.sync();
+    this._strip(p); this._tabs(p); this.sync(); this.placeWords();
   }
   _strip(p) {
     const d = this.ui.dom, on = monitorConnected(p.flags); d.strip.classList.toggle('unplugged', !on);
@@ -210,5 +210,16 @@ export class PhoneUI {
     let b = H - Math.min(H, dock ? dock.top : H, ...sheets.map(x => x.top));
     if (H - top - b < H * 0.2) b = Math.max(0, H * 0.8 - top);                     // never squeeze the view below a fifth of the screen
     return { l: 0, r: 0, t: top, b };
+  }
+  /** How far up the free part begins, for the stylesheet: with a sheet or the full monitor open the patient's words stand at its foot,
+   *  over the legs, above the sheet or above what the dock says (.hud-low, gone while a sheet is open). */
+  setFoot(b) { const low = this.ui.dom.low, r = low?.getClientRects().length ? low.getBoundingClientRect() : null, said = r?.height ? innerHeight - r.top : 0, v = `${Math.round(Math.max(b, said) + 7)}px`; if (v !== this._foot) { this._foot = v; document.documentElement.style.setProperty('--foot', v); } }
+  /** Upright with a sheet open, the patient's words take the end of the free part that is farther from the face: its foot, or its top where a closer view
+   *  shows the head low (CPR, procedures and orders on the smallest iPhone). Judged where the face comes to rest once the view has slid to the free part (Scene.draw). */
+  placeWords() {
+    const S = this.ui.scene, sheet = document.body.dataset.sheet; if (sheet && (S?.tw || !S?.world?.airway)) return;   // the camera is on its way: wait and see
+    let up = false; const f = sheet && !this.side && S.project(S.world.airway);
+    if (f?.visible) { const H = innerHeight, { t: top, b } = S.inset, y = f.y - (Math.max(-0.7, Math.min(0.7, (b - top) / H)) - S.shiftY) * H / 2; up = (y - top) / (H - top - b) > (this._up ? 0.47 : 0.53); }
+    if (up !== !!this._up) { this._up = up; document.body.classList.toggle('words-up', up); }
   }
 }
