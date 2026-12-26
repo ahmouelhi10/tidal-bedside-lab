@@ -2,6 +2,7 @@
 // compressions with a pulse and points for doing nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { BODY_LIMITS, bodyProblem } from '../src/engine/anthropometrics.js';
 import { LIMITS } from '../src/server/server.js';
 import { rhythmLabelKey } from '../src/engine/rhythm.js';
@@ -89,4 +90,33 @@ test('audit run 3 hardening: preparation alone is not treatment; inherited names
   const q = new Patient({}, { seed: 1 });
   assert.equal(q.dispatch({ type: 'echo.report', constructor: 'x' }).ok, false);           // refused, no TypeError
   assert.equal(q.dispatch({ type: 'vent.set', settings: { toString: 1 } }).ok, false);
+});
+
+test('a part that is missing is not handed to the DOM as null: append() and the like would write the word "null"', () => {
+  const quote = (c) => c === "'" || c === '"' || c === '`';
+  /** The index after the string or template that starts at s[i]. */
+  const past = (s, i) => {
+    const q = s[i++];
+    while (s[i] !== q) {
+      if (s[i] === '\\') i += 2;
+      else if (q === '`' && s.startsWith('${', i)) for (let d = 1, k = (i += 2); d; i = k) { if (quote(s[k])) k = past(s, k); else { d += s[k] === '{' ? 1 : s[k] === '}' ? -1 : 0; k++; } }
+      else i++;
+    }
+    return i + 1;
+  };
+  const dir = new URL('../src/web/', import.meta.url), bad = []; let calls = 0;
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.js'))) {
+    const s = fs.readFileSync(new URL(f, dir), 'utf8');
+    for (const m of s.matchAll(/\.(append|prepend|replaceChildren|replaceWith|before|after)\(/g)) {
+      let own = ''; calls++;                                            // the arguments, without what stands in strings or in further brackets
+      for (let i = m.index + m[0].length, d = 0; i < s.length;) {
+        if (quote(s[i])) { i = past(s, i); continue; }
+        if (')]}'.includes(s[i]) && d-- === 0) break;
+        if ('([{'.includes(s[i])) d++; else if (d === 0) own += s[i];
+        i++;
+      }
+      if (/[?:]\s*(null|undefined)\b/.test(own)) bad.push(`${f}:${s.slice(0, m.index).split('\n').length}`);
+    }
+  }
+  assert.ok(calls > 100, `only ${calls} calls were read`); assert.deepEqual(bad, []);
 });

@@ -1,5 +1,5 @@
 // DOM user interface: scenario/patient setup, intervention panels, event log, trends, teaching overlay, debrief. No framework.
-import { t, getLang, setLang, drugName, rhythmName, scenarioText, CRITERION_FR, errText, detailText } from './i18n.js';
+import { t, getLang, setLang, drugName, rhythmName, scenarioText, CRITERION_FR, errText, detailText, resultText } from './i18n.js';
 import { SPEEDS } from './sim.js';
 import { DRUGS, CALCIUM } from '/engine/drugs.js';
 import { FORCED_AIR_W } from '/engine/thermal.js';
@@ -601,7 +601,7 @@ export class UI {
     if (only) { for (const s of this.scenarios.filter(only)) { const x = scenarioText(s); cards.append(el('button', { class: 'scard', dataset: { id: s.id, kind: s.kind }, 'aria-pressed': 'false', onclick: (e) => { this.inputs.scenario.value = s.id; this.inputs.scenario.dispatchEvent(new Event('change')); this._showStart(e); } }, el('b', { text: x.title }), el('span', { class: 'sum', text: x.summary }), this._badges(s))); } this.markCards(); return; }
     const lvl = { beginner: 1, intermediate: 2, advanced: 3 };
     const badges = (s) => !s ? el('div', { class: 'badges' }, el('span', { class: 'badge kind', text: t('free_badge') })) : el('div', { class: 'badges' },
-      el('span', { class: 'badge kind', text: s.kind }),
+      el('span', { class: 'badge kind', text: t('kind_' + s.kind) }),
       el('span', { class: 'badge', title: t('lvl_' + s.difficulty) }, el('span', { class: 'lvl' }, [1, 2, 3].map(i => el('i', { class: i <= (lvl[s.difficulty] || 1) ? 'on' : '' }))), ' ', t('lvl_' + s.difficulty)),
       el('span', { class: 'badge', text: `${Math.round(s.durationS / 60)} min` }));
     const mk = (id, title, summary, s) => el('button', { class: 'scard', dataset: { id, kind: s ? s.kind : 'free' }, 'aria-pressed': 'false', onclick: (e) => { this.inputs.scenario.value = id; this.inputs.scenario.dispatchEvent(new Event('change')); this._showStart(e); } },
@@ -615,7 +615,7 @@ export class UI {
   }
   _badges(s) {
     const lvl = { beginner: 1, intermediate: 2, advanced: 3 };
-    return el('div', { class: 'badges' }, el('span', { class: 'badge kind', text: s.kind }),
+    return el('div', { class: 'badges' }, el('span', { class: 'badge kind', text: t('kind_' + s.kind) }),
       el('span', { class: 'badge', title: t('lvl_' + s.difficulty) }, el('span', { class: 'lvl' }, [1, 2, 3].map(i => el('i', { class: i <= (lvl[s.difficulty] || 1) ? 'on' : '' }))), ' ', t('lvl_' + s.difficulty)),
       el('span', { class: 'badge', text: `${Math.round(s.durationS / 60)} min` }));
   }
@@ -782,7 +782,7 @@ export class UI {
   showScenarioInfo() {
     const id = this.inputs.scenario.value, sc = this.scenarios.find(s => s.id === id); this.dom.info.replaceChildren();
     if (!sc) return; const x = scenarioText(sc);
-    this.dom.info.append(el('p', { class: 'summary', text: x.summary }), el('div', { class: 'muted small', text: `${sc.kind} · ${t('lvl_' + sc.difficulty)} · ${Math.round(sc.durationS / 60)} min` }));
+    this.dom.info.append(el('p', { class: 'summary', text: x.summary }), el('div', { class: 'muted small', text: `${t('kind_' + sc.kind)} · ${t('lvl_' + sc.difficulty)} · ${Math.round(sc.durationS / 60)} min` }));
   }
   readSetup() {
     const id = this.inputs.scenario.value || null;
@@ -1222,7 +1222,7 @@ export class UI {
     if (!kids.length) kids.push(el('p', { class: 'muted small', text: t('lab_none') }));
     box.replaceChildren(...kids);
   }
-  showResult(res) { if (res.findings) this.toast(res.findings); else if (res.note) this.toast(res.note); }
+  showResult(res) { const r = res.findings || res.note; if (r) this.toast(resultText(r)); }
 
   // ---------------------------------------------------------------- guided procedures (step-by-step démarche)
   /** A crisis checklist opened during the case. The note in the log is all it leaves: the patient is not changed. */
@@ -1679,7 +1679,7 @@ export class UI {
     const momBox = el('div', { class: 'db-moments' }, el('h4', { text: t('db_moments') }), el('p', { class: 'muted small', text: t('tl_building') }));
     analysis.append(momBox);
     const missed = missedOf(sc), slots = new Map();                    // slots: where each missed point's practice button goes once the replay has found its moment
-    if (sc) analysis.append(el('h4', { text: t('db_criteria') }), missed.length ? el('p', { class: 'muted small', text: t('why_note') }) : null, el('div', {}, sc.items.map(i => { const f = i.weight ? i.points / i.weight : 0; return el('div', { class: 'crit' },
+    if (sc) analysis.append(el('h4', { text: t('db_criteria') }), missed.length ? el('p', { class: 'muted small', text: t('why_note') }) : '', el('div', {}, sc.items.map(i => { const f = i.weight ? i.points / i.weight : 0; return el('div', { class: 'crit' },
       el('span', { class: 'cl', text: this.critName(i) }), el('span', { class: 'cp', text: `${i.points.toFixed(1)} / ${i.weight}` }),
       el('span', { class: 'bar' }, el('i', { class: f >= 0.8 ? '' : f >= 0.4 ? 'mid' : 'low', style: `width:${(f * 100).toFixed(0)}%` })), el('span', { class: 'cd', text: detailText(i.detail) }), missed.includes(i) ? this._whyBox(i, slots) : null); })));
     // replay timeline: rebuilt from the event log by the engine itself, so the curves are exactly what happened
@@ -1768,7 +1768,7 @@ export class UI {
     return { app: 'Tidal Bedside Lab', learner: this._learner || '', case: rec.scen?.title || t('free_play'), scenarioId: S.scenarioId, date: new Date().toISOString(),
       patient: ss?.spec, durationS: p ? Math.round(S.playedT ?? p.t) : null, score: sc ? { pct: Math.round(sc.pct), grade: sc.grade, points: sc.total, max: sc.max } : null,
       verified: !!rec.out.server?.verified, sessionRef: ss?.id ? ss.id.slice(0, 8) : null,   // a reference only: the full id is the session's write key, never printed or exported
-      criteria: sc ? sc.items.map(i => ({ label: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label, points: +i.points.toFixed(1), weight: i.weight, detail: i.detail })) : [],
+      criteria: sc ? sc.items.map(i => ({ label: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label, points: +i.points.toFixed(1), weight: i.weight, detail: detailText(i.detail) })) : [],
       keyActionsS: k, selfAssessment: rec.self || null, reflection: rec.notes || {} };
   }
   /** The verifiable record of this case, as the server issues it (the body, the seed, every event and the server's

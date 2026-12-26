@@ -403,7 +403,7 @@ export class EchoLab {
     d.vit = el('div', { class: 'br-vit' });
     d.canvas = el('canvas', { class: 'ec-canvas', 'aria-label': t('ec_image') });
     d.ecg = el('canvas', { class: 'ec-ecg', 'aria-hidden': 'true' });
-    d.mcanvas = el('canvas', { class: 'ec-mmode', hidden: true, 'aria-label': 'M-mode' });
+    d.mcanvas = el('canvas', { class: 'ec-mmode', hidden: true, 'aria-label': t('ec_mmode') });
     d.qual = el('div', { class: 'ec-qual' }, el('i')); d.viewName = el('span', { class: 'ec-vname' });
     d.canvas.addEventListener('click', (e) => this._click(e, false));
     d.mcanvas.addEventListener('click', (e) => this._click(e, true));
@@ -509,7 +509,7 @@ export class EchoLab {
     const box = this.dom.pt, mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
     const kids = [];
     const cs = this.ui.caseText?.(); if (cs) kids.push(el('div', { class: 'ec-case' }, el('b', { text: cs.title }), el('p', { class: 'small', text: cs.summary })));
-    const sp = p.spec; kids.push(el('p', { class: 'small muted', text: `${t(sp.sex === 'F' ? 'ec_pt_f' : 'ec_pt_m')} · ${sp.age} ${t('ec_pt_y')} · ${sp.heightCm} cm · ${sp.weightKg} kg · BMI ${p.body.bmi.toFixed(1)}` }));
+    const sp = p.spec; kids.push(el('p', { class: 'small muted', text: `${t(sp.sex === 'F' ? 'ec_pt_f' : 'ec_pt_m')} · ${sp.age} ${t('ec_pt_y')} · ${sp.heightCm} cm · ${sp.weightKg} kg · ${t('bmi')} ${p.body.bmi.toFixed(1)}` }));
     const b = this.vitBase, row = ([key, label, , thr]) => {
       const a = b ? this._vitText(key, b) : '--', n = this._vitText(key, now), d = b && b[key] != null && now[key] != null ? now[key] - b[key] : 0, up = Math.abs(d) >= thr ? Math.sign(d) : 0;   // only changes beyond the trend threshold are marked
       return el('tr', {}, el('td', { text: label.startsWith('ec_') ? t(label) : label }), el('td', { class: 'muted', text: a }), el('td', { class: up ? 'chg' : '', text: n + (up > 0 ? ' ↑' : up < 0 ? ' ↓' : '') }));

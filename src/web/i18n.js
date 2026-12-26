@@ -1,4 +1,5 @@
 // Minimal i18n: English first, French complete. Missing keys fall back to English, then to the key itself.
+import { detailLine } from './detail-text.js';
 const EN = {
   app: 'Tidal Bedside Lab', tagline: 'Emergency & anaesthesia patient simulator',
   disclaimer: 'Education tool - not a validated medical device. Parameters marked design/unverified await clinical review.',
@@ -42,7 +43,7 @@ const EN = {
   cp_defib: 'Defibrillator', cp_pads: 'Apply pads', cp_energy: 'Energy (J)', cp_charge: 'Charge', cp_shock: 'SHOCK', cp_mode: 'Mode', cp_async: 'Defibrillate', cp_sync: 'Synchronised', cp_charged: 'Charged - clear and shock', cp_charging: 'Charging...', cp_notcharged: 'Not charged',
   pr_needle: 'Needle decompression (tension pneumothorax)', pr_pericardio: 'Pericardiocentesis (tamponade)', pr_pci: 'Primary PCI / reperfusion', pr_lysis: 'Thrombolysis (PE / MI)', pr_hyperk: 'Treat hyperkalaemia (calcium, insulin-glucose)',
   od_monitor: 'Monitoring', od_ecg: 'ECG leads', od_spo2: 'SpO2 probe', od_nibp: 'NIBP cuff (cycle now)', od_aline: 'Arterial line', od_capno: 'Capnography', od_temp: 'Temperature probe', od_iv: 'IV access',
-  od_orders: 'Orders', od_ecg12: '12-lead ECG', od_trop: 'Troponin', od_aspirin: 'Aspirin 324 mg', od_cath: 'Activate cath lab', od_ttm: 'Temperature management', od_env: 'Environment', od_ambient: 'Room temperature (°C)', od_cover: 'Warm blanket', od_warmer: 'Forced-air warmer 38 °C', od_cool: 'Passive cooling', od_set: 'Set',
+  od_orders: 'Orders', or_stemi: 'ST elevation V1-V4 with inferior reciprocal depression: anterior STEMI', or_trop: 'High-sensitivity troponin: sent, result pending', od_ecg12: '12-lead ECG', od_trop: 'Troponin', od_aspirin: 'Aspirin 324 mg', od_cath: 'Activate cath lab', od_ttm: 'Temperature management', od_env: 'Environment', od_ambient: 'Room temperature (°C)', od_cover: 'Warm blanket', od_warmer: 'Forced-air warmer 38 °C', od_cool: 'Passive cooling', od_set: 'Set',
   mon_hr: 'HR', mon_spo2: 'SpO2', mon_nibp: 'NIBP', mon_abp: 'ABP', mon_etco2: 'EtCO2', mon_rr: 'RR', mon_temp: 'Temp', mon_off: 'Not attached', mon_rhythm: 'Rhythm', mon_ii: 'II', mon_pleth: 'PLETH', mon_co2: 'CO2',
   tr_title: 'Trends (last 10 min)', log: 'Event log', teach_title: 'True physiology (hidden at the bedside)', shortcuts: 'Click the patient or the equipment: chest = CPR, head = airway, arm = IV, cart = defibrillator. The camera follows the action on its own. Guided = step-by-step procedures with your own hands. Keys: C compress, Space pause, 1-5 speed.',
   score_title: 'Debrief', score_total: 'Score', score_server: 'Server verification', verified: 'verified by replay', unverified: 'NOT verified (log, hash or instructor changes do not match)', lv_needtoken: 'This server only accepts changes from the instructor: enter the instructor token (API_TOKEN) in the field at the top of this console, then send again.', db_played_out: 'You ended at {at}: the remaining {rest} ran without you and are part of the score.', offline: 'offline - scored locally', learning: 'Learning objectives',
@@ -98,7 +99,7 @@ const FR = {
   cp_defib: 'Défibrillateur', cp_pads: 'Poser les électrodes', cp_energy: 'Énergie (J)', cp_charge: 'Charger', cp_shock: 'CHOC', cp_mode: 'Mode', cp_async: 'Défibrillation', cp_sync: 'Synchronisé', cp_charged: 'Chargé - écartez-vous et choquez', cp_charging: 'Charge en cours...', cp_notcharged: 'Non chargé',
   pr_needle: 'Exsufflation à l\'aiguille (pneumothorax sous tension)', pr_pericardio: 'Péricardiocentèse (tamponnade)', pr_pci: 'Angioplastie primaire / reperfusion', pr_lysis: 'Thrombolyse (EP / infarctus)', pr_hyperk: "Traiter l'hyperkaliémie (calcium, insuline-glucose)",
   od_monitor: 'Surveillance', od_ecg: 'Électrodes ECG', od_spo2: 'Capteur SpO2', od_nibp: 'Brassard PNI (mesure maintenant)', od_aline: 'Cathéter artériel', od_capno: 'Capnographie', od_temp: 'Sonde de température', od_iv: 'Voie veineuse',
-  od_orders: 'Prescriptions', od_ecg12: 'ECG 12 dérivations', od_trop: 'Troponine', od_aspirin: 'Aspirine 324 mg', od_cath: 'Activer la salle de cathétérisme', od_ttm: 'Contrôle de la température', od_env: 'Environnement', od_ambient: 'Température de la salle (°C)', od_cover: 'Couverture chauffante', od_warmer: 'Air pulsé chaud 38 °C', od_cool: 'Refroidissement passif', od_set: 'Régler',
+  od_orders: 'Prescriptions', or_stemi: 'Sus-décalage ST de V1 à V4 avec miroir inférieur : infarctus antérieur (SCA ST+)', or_trop: 'Troponine hypersensible : prélevée, résultat en attente', od_ecg12: 'ECG 12 dérivations', od_trop: 'Troponine', od_aspirin: 'Aspirine 324 mg', od_cath: 'Activer la salle de cathétérisme', od_ttm: 'Contrôle de la température', od_env: 'Environnement', od_ambient: 'Température de la salle (°C)', od_cover: 'Couverture chauffante', od_warmer: 'Air pulsé chaud 38 °C', od_cool: 'Refroidissement passif', od_set: 'Régler',
   mon_hr: 'FC', mon_spo2: 'SpO2', mon_nibp: 'PNI', mon_abp: 'PAi', mon_etco2: 'EtCO2', mon_rr: 'FR', mon_temp: 'Temp', mon_off: 'Non branché', mon_rhythm: 'Rythme', mon_ii: 'II', mon_pleth: 'PLETH', mon_co2: 'CO2',
   tr_title: 'Tendances (10 dernières min)', log: 'Journal des actions', teach_title: 'Physiologie réelle (invisible au lit du patient)', shortcuts: "Cliquez sur le patient ou le matériel : thorax = RCP, tête = voies aériennes, bras = voie veineuse, chariot = défibrillateur. La caméra suit l'action d'elle-même. Guidé = gestes étape par étape, de vos propres mains. Touches : C compression, Espace pause, 1-5 vitesse.",
   score_title: 'Débriefing', score_total: 'Score', score_server: 'Vérification serveur', verified: 'vérifié par rejeu', unverified: 'NON vérifié (journal, empreinte ou changements du formateur différents)', lv_needtoken: "Ce serveur n'accepte les changements que du formateur : saisissez le jeton formateur (API_TOKEN) dans le champ en haut de cette console, puis renvoyez.", db_played_out: 'Vous avez terminé à {at} : les {rest} restantes se sont déroulées sans vous et comptent dans le score.', offline: 'hors ligne - noté localement', learning: "Objectifs d'apprentissage",
@@ -160,7 +161,7 @@ const SCEN_FR_SURG = {
 Object.assign(SCEN_FR, SCEN_FR_SURG);
 let lang = 'en';
 export const getLang = () => lang;
-export function setLang(l) { lang = l === 'fr' ? 'fr' : 'en'; try { localStorage.setItem('tbl.lang', lang); } catch { /* storage may be unavailable */ } document.documentElement.lang = lang; }
+export function setLang(l) { lang = l === 'fr' ? 'fr' : 'en'; try { localStorage.setItem('tbl.lang', lang); } catch { /* storage may be unavailable */ } document.documentElement.lang = lang; document.title = `${t('app')} - ${t('tagline')}`; }
 export function initLang() { let l = 'en'; try { l = localStorage.getItem('tbl.lang') || ((navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en'); } catch { /* ignore */ } setLang(l); }
 // Start screen with eight sections, patient chooser, progress and instructor mode
 Object.assign(EN, {
@@ -334,7 +335,7 @@ const ABX_FR = { amoxicillin: 'Amoxicilline', amoxiclav: 'Amoxicilline-acide cla
 const INF_EN = {
   ...Object.fromEntries(Object.entries(ABX_EN).map(([k, v]) => ['abx_' + k, v])),
   bp_amoxiclav_iv: 'Amoxicillin-clavulanate iv', bp_amoxiclav_po: 'Amoxicillin-clavulanate oral', bp_amoxicillin_po: 'Amoxicillin oral', bp_cefuroxime_iv: 'Cefuroxime iv', bp_cefoxitin: 'Cefoxitin (methicillin screen)',
-  tab_ward: 'Ward', area_inf: 'Infectiology', inf_text: 'Ward patients followed over several simulated days. Take cultures, start treatment, read the Gram stain and the antibiogram against the EUCAST breakpoints, then narrow, switch to oral and stop on time. Each case is scored on stewardship. The patient chooser sets the body: weight-based doses and fluid volumes follow it.',
+  tab_ward: 'Ward', area_inf: 'Infectiology', kind_ACLS: 'ACLS', kind_Anaesthesia: 'Anaesthesia', kind_Emergency: 'Emergency', kind_Trauma: 'Trauma', kind_Echo: 'Echo', kind_Infectiology: 'Infectiology', inf_text: 'Ward patients followed over several simulated days. Take cultures, start treatment, read the Gram stain and the antibiogram against the EUCAST breakpoints, then narrow, switch to oral and stop on time. Each case is scored on stewardship. The patient chooser sets the body: weight-based doses and fluid volumes follow it.',
   wd_none: 'This case has no ward course.', wd_clock: 'Day {d}, {hh}:00', wd_hours: 'hour {h} since admission', wd_advance: 'Advance time', wd_morning: 'Next morning 08:00',
   wd_patient: '{sex}, {age} y, {h} cm, {w} kg (BMI {bmi}, ideal body weight {ibw} kg)',
   wd_obs: 'Observations', wd_temp: 'Temperature', wd_hr: 'Heart rate', wd_rr: 'Resp. rate', wd_bp: 'Blood pressure', wd_spo2: 'SpO2 (air)', wd_mental: 'Mental status', wd_alert: 'alert', wd_confused: 'confused', wd_eating: 'Eating', wd_yes: 'yes', wd_no: 'no', wd_when: 'When',
@@ -358,7 +359,7 @@ const INF_EN = {
 const INF_FR = {
   ...Object.fromEntries(Object.entries(ABX_FR).map(([k, v]) => ['abx_' + k, v])),
   bp_amoxiclav_iv: 'Amoxicilline-acide clavulanique IV', bp_amoxiclav_po: 'Amoxicilline-acide clavulanique orale', bp_amoxicillin_po: 'Amoxicilline orale', bp_cefuroxime_iv: 'Céfuroxime IV', bp_cefoxitin: 'Céfoxitine (dépistage méticilline)',
-  tab_ward: 'Service', area_inf: 'Infectiologie', inf_text: "Patients de service suivis sur plusieurs jours simulés. Prélevez, traitez, lisez le Gram et l'antibiogramme avec les concentrations critiques EUCAST, puis désescaladez, passez à la voie orale et arrêtez à temps. Chaque cas est noté sur le bon usage. Le choix du patient fixe le corps : les doses au poids et les volumes de remplissage en dépendent.",
+  tab_ward: 'Service', area_inf: 'Infectiologie', kind_ACLS: 'Arrêt cardiaque', kind_Anaesthesia: 'Anesthésie', kind_Emergency: 'Urgences', kind_Trauma: 'Trauma', kind_Echo: 'Écho', kind_Infectiology: 'Infectiologie', inf_text: "Patients de service suivis sur plusieurs jours simulés. Prélevez, traitez, lisez le Gram et l'antibiogramme avec les concentrations critiques EUCAST, puis désescaladez, passez à la voie orale et arrêtez à temps. Chaque cas est noté sur le bon usage. Le choix du patient fixe le corps : les doses au poids et les volumes de remplissage en dépendent.",
   wd_none: "Ce cas n'a pas de suivi en service.", wd_clock: 'Jour {d}, {hh} h', wd_hours: "heure {h} depuis l'admission", wd_advance: 'Avancer le temps', wd_morning: 'Lendemain 8 h',
   wd_patient: '{sex}, {age} ans, {h} cm, {w} kg (IMC {bmi}, poids idéal {ibw} kg)',
   wd_obs: 'Surveillance', wd_temp: 'Température', wd_hr: 'Fréquence cardiaque', wd_rr: 'Fréq. respiratoire', wd_bp: 'Pression artérielle', wd_spo2: 'SpO2 (air)', wd_mental: 'Conscience', wd_alert: 'normale', wd_confused: 'confus', wd_eating: "S'alimente", wd_yes: 'oui', wd_no: 'non', wd_when: 'Heure',
@@ -661,10 +662,10 @@ Object.assign(SCEN_FR, {
   high_spinal: { title: 'Bloc trop étendu après une réinjection péridurale', summary: "Homme de 52 ans (178 cm, 85 kg) avec un cathéter péridural pour une prothèse de genou. Un collègue vient de réinjecter 15 mL de bupivacaïne 0,5 % sans dose test et a quitté la salle. Une minute plus tard il dit que ses mains fourmillent et qu'il respire mal. Prenez-le en charge.", learning: ["Mains qui fourmillent ou faibles, difficulté à respirer ou à parler et pression qui baisse peu après une dose péridurale : le bloc est trop haut. Un cathéter peut être ou migrer dans l'espace sous-arachnoïdien : aspirez toujours, faites une dose test et restez auprès du patient.", "Bloc étendu : appelez à l'aide, arrêtez la péridurale, oxygène, assistez la ventilation (ballon-masque puis intubation si le bloc atteint le diaphragme), vasopresseur et atropine ou adrénaline pour la bradycardie ; surélevez les jambes.", "Le patient peut être parfaitement conscient tout en étant incapable de respirer ou de bouger : parlez-lui, et sédatez une fois les voies aériennes sécurisées.", "Le bloc se lève en 1-2 heures : assistez-le jusque-là."] },
   pacu_ponv: { title: 'Salle de réveil : nausées, vomissements et frissons', summary: "Femme de 34 ans (165 cm, 62 kg), non fumeuse, a vomi après sa dernière opération ; elle arrive en salle de réveil après une cholécystectomie cœlioscopique. Elle a reçu 10 mg de morphine et aucun antiémétique. Elle est réveillée, froide et grelotte. Prenez-la en charge en salle de réveil.", learning: ["Score d'Apfel : femme, non-fumeuse, antécédent de NVPO ou mal des transports, morphiniques postopératoires. Quatre facteurs : environ 80 % de risque. Le cinquième consensus (2026) donne deux antiémétiques en prophylaxie à tout adulte quel que soit le risque, et trois ou quatre à partir de trois facteurs : elle aurait dû en recevoir trois.", "Traitement de secours avec une classe non encore donnée (ondansétron 4 mg ou dropéridol 0,625-1,25 mg). La dexaméthasone met 1-2 heures à agir : c'est une prophylaxie, pas un secours.", "Frissons postopératoires : réchauffement actif (air pulsé), oxygène (ils augmentent la consommation d'oxygène), et péthidine 25 mg IV s'ils persistent.", "Sortie de salle de réveil seulement quand la température centrale est d'au moins 36,0 °C."] },
 });
-// The engine's refusals (patient.js, ett.js, infection.js) are English; in French they are shown translated.
+// The refusals (engine: patient.js, ett.js, infection.js; client: sim.js, live.js) are English; in French they are shown translated.
 const ERR_FR = {
   'patient in cardiac arrest': 'Patient en arrêt cardiaque', 'surgical airway in place': 'Abord trachéal chirurgical en place',
-  'no pending order': 'Aucun ordre en attente', 'attempt in progress': 'Tentative en cours', 'unknown order': 'Ordre inconnu',
+  'no active session': 'Aucun cas en cours', 'no pending order': 'Aucun ordre en attente', 'attempt in progress': 'Tentative en cours', 'unknown order': 'Ordre inconnu',
   'unknown drug': 'Médicament inconnu', 'unknown antibiotic': 'Antibiotique inconnu',
   'patient not relaxed: laryngospasm / bucking': 'Patient non curarisé : laryngospasme / toux sur la sonde',
   'pads first': "Posez d'abord les électrodes", 'not charged': 'Défibrillateur non chargé', 'no pads': 'Pas d\'électrodes posées',
@@ -685,51 +686,15 @@ const ERR_FR_RE = [
   [/^rate must be in \[0, (\S+)\] (\S+)$/, 'Le débit doit être compris entre 0 et $1 $2'],
   [/^(\w+) must be in \[(\S+), (\S+)\]$/, 'La valeur $1 doit être comprise entre $2 et $3'],
 ];
-/** An engine refusal in the current language (unknown messages are shown as they are). */
-// score details (engine criteria write them in English): exact phrases, then the common templated fragments
-const DETAIL_FR = {
-  'FiO2 not increased': 'FiO2 non augmentée', 'MAP kept within 20 %': 'PAM maintenue à moins de 20 %', 'airway never secured': 'voies aériennes jamais sécurisées',
-  'airway not secured': 'voies aériennes non sécurisées', 'antibiotics still running at the end of the case': 'antibiotiques encore en cours à la fin du cas',
-  'clearance of the bacteraemia not documented (no negative follow-up culture)': 'négativation de la bactériémie non documentée (pas d\'hémoculture de contrôle négative)',
-  'cured': 'guéri', 'deteriorated: transferred to intensive care': 'aggravation : transfert en réanimation', 'done': 'fait', 'fewer than two views': 'moins de deux coupes',
-  'given': 'donné', 'improving, still on treatment': 'en amélioration, toujours traité', 'induction not performed': 'induction non réalisée', 'infection not controlled': 'infection non contrôlée',
-  'insufficient compressions': 'compressions insuffisantes', 'line left in place': 'cathéter laissé en place', 'measured': 'mesuré', 'never controlled': 'jamais contrôlé', 'never declared': 'jamais annoncé',
-  'never on active therapy': 'jamais sous traitement actif', 'never ventilated': 'jamais ventilé', 'no IV': 'pas de voie veineuse', 'no access': 'pas d\'abord trachéal', 'no adenosine': 'pas d\'adénosine',
-  'no adequate benzodiazepine dose': 'pas de dose suffisante de benzodiazépine', 'no antibiotic given': 'aucun antibiotique donné', 'no bronchoscopy': 'pas de fibroscopie', 'no calcium': 'pas de calcium',
-  'no chest examination': 'pas d\'examen du thorax', 'no decompression': 'pas d\'exsufflation', 'no drain': 'pas de drain', 'no front-of-neck access': 'pas d\'abord trachéal',
-  'no hypertonic saline': 'pas de sérum salé hypertonique', 'no insulin infusion': 'pas d\'insuline en continu', 'no insulin': 'pas d\'insuline', 'no nausea': 'pas de nausées',
-  'no needle attempt': 'pas de tentative à l\'aiguille', 'no oxygen given': 'pas d\'oxygène', 'no report': 'pas de compte rendu', 'no sample taken': 'aucun prélèvement',
-  'no second-line drug': 'pas de traitement de deuxième ligne', 'no shock delivered': 'aucun choc délivré', 'no tracheal tube': 'pas de sonde d\'intubation', 'no vagal manoeuvre': 'pas de manœuvre vagale',
-  'no vasopressor': 'pas de vasopresseur', 'no volume resuscitation given': 'pas de remplissage', 'none given': 'aucun donné', 'none performed': 'aucun réalisé', 'none taken': 'aucun prélevé',
-  'not activated': 'non activé', 'not completed': 'non terminé', 'not done': 'non fait', 'not earned: no treatment given': 'non acquis : aucun traitement donné', 'not given': 'non donné',
-  'not intubated': 'non intubé', 'not measured': 'non mesuré', 'not narrowed to a targeted active agent': 'pas de désescalade vers un agent actif ciblé', 'not obtained': 'non obtenu',
-  'not started': 'non débuté', 'not treated': 'non traité', 'oxygen given with SpO2 >= 90%': 'oxygène donné avec une SpO2 >= 90 %', 'relapse after stopping therapy': 'rechute après l\'arrêt du traitement',
-  'side, site and needle length not chosen': 'côté, site et longueur d\'aiguille non choisis', 'still intravenous 3 days after stability': 'toujours en IV 3 jours après la stabilisation',
-  'still seizing': 'convulse encore', 'tension never developed (drained early)': 'compression jamais constituée (drainage précoce)',
-  'no compressions': 'aucune compression', 'started before arrest': 'débuté avant l\'arrêt', 'none with a pulse': 'aucune avec un pouls',
-};
-const DETAIL_FR_RE = [
-  [/\bno ketones\b/g, 'pas de cétones'], [/\bno gas\b/g, 'pas de gaz du sang'], [/\bno transfusion\b/g, 'pas de transfusion'],
-  [/\bcomplete at\b/g, 'terminé à'], [/\bfirst at \+?/g, 'première à +'], [/\bfirst:/g, 'première :'], [/ s after onset\b/g, ' s après le début'], [/ s after the fall\b/g, ' s après la chute'], [/ s after\b/g, ' s après'],
-  [/ min after it was needed\b/g, ' min après le moment requis'], [/\bat (\+?[\d.]+) (s|min|h)\b/g, 'à $1 $2'], [/\bdose\(s\)/g, 'dose(s)'], [/\battempt\(s\)/g, 'tentative(s)'], [/\bepisode\(s\) in all\b/g, 'épisode(s) en tout'],
-  [/\bepisode\(s\)/g, 'épisode(s)'], [/\bin the last 10 min\b/g, 'dans les 10 dernières min'], [/\bin total\b/g, 'au total'], [/\bshocks\b/g, 'chocs'], [/\bcompressions with a pulse\b/g, 'compressions avec un pouls'],
-  [/\brate-in-range\b/g, 'fréquence dans la cible'], [/\bdepth-in-range\b/g, 'profondeur dans la cible'], [/\blowest after 5 min\b/g, 'minimum après 5 min'], [/\blowest\b/g, 'minimum'], [/\bnadir\b/g, 'nadir'],
-  [/\bpeak\b/g, 'pic'], [/\bcore\b/g, 'centrale'], [/\bnot set\b/g, 'non réglée'], [/\bventilation\b/g, 'ventilation'], [/\bcapnography on\b/g, 'capnographie branchée'], [/\bcapnography off\b/g, 'capnographie non branchée'],
-  [/\bno advanced airway\b/g, 'pas de contrôle avancé des voies aériennes'], [/\bon FiO2\b/g, 'avec une FiO2 de'], [/\b% below baseline\b/g, '% sous la valeur initiale'], [/\bbelow baseline\b/g, 'sous la valeur initiale'],
-  [/\bmin above 96 %/g, 'min au-dessus de 96 %'], [/\bof the time in\b/g, 'du temps dans'], [/\blaryngoscopy attempt\(s\)/g, 'tentative(s) de laryngoscopie'], [/\bunit\(s\) blood\b/g, 'unité(s) de sang'],
-  [/\bL crystalloid\b/g, 'L de cristalloïdes'], [/\bmL crystalloid\b/g, 'mL de cristalloïdes'], [/\bblood culture set\(s\) before antibiotics\b/g, 'paire(s) d\'hémocultures avant les antibiotiques'],
-  [/\bsamples\b/g, 'prélèvements'], [/\bdoses\b/g, 'doses'], [/\bglucose\b/g, 'glycémie'], [/\bhighest Hb after transfusion\b/g, 'Hb la plus haute après transfusion'], [/\bfinal\b/g, 'finale'],
-  [/\binsulin-glucose\b/g, 'insuline-glucose'], [/\binsulin\b/g, 'insuline'], [/\bwithout glucose\b/g, 'sans glucose'], [/\binfusion started\b/g, 'perfusion débutée'], [/\bwarming\b/g, 'réchauffement'],
-  [/\bhead-up yes\b/g, 'proclive oui'], [/\bhead-up no\b/g, 'proclive non'], [/\bketones\b/g, 'cétones'], [/\bgas\b/g, 'gaz du sang'],
-  [/\bclosed-loop\b/g, 'en boucle fermée'], [/\bread-back error\(s\) caught\b/g, 'erreur(s) de relecture corrigée(s)'], [/\bwrong read-back\(s\) confirmed\b/g, 'relecture(s) erronée(s) confirmée(s)'], [/\bnever closed\b/g, 'jamais bouclé(s)'], [/\borders\b/g, 'ordres'],
-  [/\bpass\(es\) in the right bronchi\b/g, 'passage(s) dans les bonnes bronches'], [/\breached\b/g, 'atteint'], [/\bafter the first run\b/g, 'après la première perfusion'], [/\bafter the antibiogram\b/g, 'après l\'antibiogramme'],
-];
+/** The line of detail under a scored criterion (the engine writes it in short English), in the current language. */
 export function detailText(msg) {
-  if (lang !== 'fr' || typeof msg !== 'string') return msg;
-  if (DETAIL_FR[msg]) return DETAIL_FR[msg];
-  let out = msg; for (const [re, fr] of DETAIL_FR_RE) out = out.replace(re, fr);
-  return out;
+  const fr = lang === 'fr', words = (k) => k.replace(/[A-Z]/g, c => ' ' + c.toLowerCase());
+  return detailLine(msg, { fr, t, drug: (k) => (DRUG_FR[k] ? (fr ? DRUG_FR[k] : words(k)) : ABX_EN[k] ? t('abx_' + k) : null) });
 }
+/** What an order gives back at once (scenarios.js, orderResult, written in English there), in the current language. */
+const RESULT = { 'ST elevation V1-V5, reciprocal inferior depression: anterior STEMI': 'or_stemi', 'high-sensitivity troponin pending (design)': 'or_trop' };
+export const resultText = (msg) => (RESULT[msg] ? t(RESULT[msg]) : msg);
+/** An engine refusal in the current language (unknown messages are shown as they are). */
 export function errText(msg) {
   if (lang !== 'fr' || typeof msg !== 'string') return msg;
   if (ERR_FR[msg]) return ERR_FR[msg];

@@ -8,7 +8,7 @@
 // what is assessed. Help never changes the physiology: it only reads the patient. The level and each senior hint are written
 // to the event log as notes, so the debrief, the replay and the research export show how much help was used.
 import { SCENARIOS } from '/engine/scenarios.js';
-import { t, getLang } from './i18n.js';
+import { t, detailText, scenarioText } from './i18n.js';
 import { checklist as checklistOf, nextItem, helpUsed, keepAtStart } from './coach-eval.js';
 import { el } from './dom.js';
 export { helpUsed };
@@ -85,16 +85,16 @@ export class Coach {
   render(force) {
     const p = this.ui.sim.patient, id = this.ui.sim.scenarioId; if (!p || !id) return;
     if (this.level === 'beginner') {
-      const items = this.checklist(p, id), nx = nextItem(items), en = getLang() !== 'fr';   // criterion details are written in English
+      const items = this.checklist(p, id), nx = nextItem(items);
       const sig = items.map(i => i.state + i.detail).join('|') + (nx?.id ?? '');
       if (!force && sig === this.lastSig) return; this.lastSig = sig;
       const ICON = { done: '✓', part: '◐', todo: '○', later: '·', keep: '◇' };
-      const learn = SCENARIOS[id]?.learning || [];
-      const li = (i) => el('li', { class: 'co-' + i.state, title: i.text + (en && i.detail ? ' - ' + i.detail : '') }, el('span', { class: 'co-i', text: ICON[i.state] }), el('span', { text: i.text }));
+      const learn = (SCENARIOS[id] && scenarioText(SCENARIOS[id]).learning) || [];
+      const li = (i) => el('li', { class: 'co-' + i.state, title: i.text + (i.detail ? ' - ' + detailText(i.detail) : '') }, el('span', { class: 'co-i', text: ICON[i.state] }), el('span', { text: i.text }));
       const wasOpen = !!this.box.querySelector('.co-all[open]');
       this.box.replaceChildren(...[                                    // DOM replaceChildren writes a null as the text "null": absent parts are dropped
         el('h3', { text: t('co_title') }),
-        nx ? el('div', { class: 'co-next' }, el('span', { class: 'co-k', text: t('co_next') }), el('b', { text: nx.text }), nx.detail && en ? el('span', { class: 'muted small', text: nx.detail }) : null)
+        nx ? el('div', { class: 'co-next' }, el('span', { class: 'co-k', text: t('co_next') }), el('b', { text: nx.text }), nx.detail ? el('span', { class: 'muted small', text: detailText(nx.detail) }) : null)
           : el('div', { class: 'co-next ok' }, el('b', { text: t('co_alldone') })),
         // what matters now stays in view; what is done or not yet relevant folds away, so the card fits beside the monitor
         el('ol', { class: 'co-list', title: t('co_legend') }, items.filter(i => i.state !== 'done' && i.state !== 'later' && i !== nx).map(li)),   // the next one is already in the box above
