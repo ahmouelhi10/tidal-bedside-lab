@@ -2,6 +2,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Monitor, pulseWave, co2Wave, rowBands, abpScale, co2Scale } from '../src/web/monitor.js';
 import { RHYTHMS, rhythmNews } from '../src/engine/rhythm.js';
+import { ecg12 } from '../src/engine/clinical.js';
 import { rhythmName, setLang, t } from '../src/web/i18n.js';
 import { mk } from './helpers/bots.js';
 
@@ -73,7 +74,7 @@ const ALL = { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true };
 const play = (items = ALL, prep = null, touch = false) => {
   const p = mk(); if (items) p.dispatch({ type: 'monitor.attach', items }); prep?.(p); p.run(5);
   globalThis.window = { devicePixelRatio: 1 }; globalThis.matchMedia = () => ({ matches: touch });
-  const S = screen(), m = new Monitor(S.cv); return { p, m, S, frames: (n) => { S.calls.length = 0; for (let i = 0; i < n; i++) m.update(1 / 60, p); return S.calls.slice(); } };
+  const S = screen(), m = new Monitor(S.cv); return { p, m, S, frames: (n) => { S.calls.length = 0; for (let i = 0; i < n; i++) m.update(1 / 60, p, ecg12(p)); return S.calls.slice(); } };   // the render loop hands it the same reading as the printed sheet
 };
 
 test('the small trace of a phone runs on after the full monitor was opened over it and folded again', () => {
@@ -130,4 +131,18 @@ test('a return of circulation is announced after an arrest, whatever the rhythm,
   const p = mk(); p.arrest.arrest('VF', p.t); p.arrest.rosc(p.t); const e = p.arrest.events.at(-1); assert.equal(rhythmNews(e.from, e.to), 'rosc', 'what the engine really does at a return of circulation');
   const main = fs.readFileSync(new URL('../src/web/main.js', import.meta.url), 'utf8'); assert.match(main, /rhythmNews\(x\.from, x\.to\)/);
   for (const l of ['en', 'fr']) { setLang(l); assert.notEqual(t('ev_termination_futility'), 'ev_termination_futility'); } setLang('en');
+});
+
+test('when the pulse comes back the monitor beeps once a beat, not once for every beat the arrest has lasted', () => {
+  const { p, m, frames } = play(); let beeps = 0; m.onBeat = () => { beeps++; };
+  frames(300); assert.ok(beeps >= 5 && beeps <= 8, `${beeps} beeps in five seconds of sinus rhythm`);
+  p.arrest.arrest('VF', p.t); p.run(1); beeps = 0; for (let i = 0; i < 120; i++) frames(60); assert.equal(beeps, 0, 'two minutes of fibrillation: no pulse, no beep');
+  p.arrest.setRhythm('NSR', p.t); p.run(2); frames(300); const rate = p.monitor.hr;
+  assert.ok(beeps >= 3 && beeps <= Math.ceil(5 * rate / 60) + 1, `${beeps} beeps in the first five seconds, at ${rate}/min`);
+  assert.ok(m.pulses.length <= 8, `${m.pulses.length} pulses on their way to the finger`);
+});
+
+test('the trace follows the reading it is given: the ST shift and the QT of the 12-lead sheet reach the generator', () => {
+  const { p, m, frames } = play(ALL, (q) => { q.stElevation = true; q.stTerritory = 'inferior'; }); let seen = null; const step = m.ecg.step.bind(m.ecg); m.ecg.step = (dt, c) => { seen = c; return step(dt, c); };
+  frames(3); const e = ecg12(p); assert.ok(e.st.II >= 1, 'an inferior infarct'); assert.deepEqual(seen.st, e.st); assert.equal(seen.qtc, e.qtc); assert.equal(seen.rate, e.rate);
 });

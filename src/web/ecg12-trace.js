@@ -36,31 +36,15 @@ const SPIKE_LEAD = 0.02;                         // a pacing spike comes just be
 /** The same irregular intervals on every print (atrial fibrillation): multiples of the mean interval, 0.65 to 1.35, that average 1. */
 function irregular(n) { const f = []; let a = 41; for (let i = 0; i < n; i++) { a = (a * 1103515245 + 12345) % 2147483648; f.push(0.65 + 0.7 * a / 2147483648); } const m = f.reduce((s, x) => s + x, 0) / n; return f.map(x => x / m); }
 
-/** e: what clinical.js ecg12() says of the patient. Returns the beats ({ t: middle of the QRS, form }), the P waves and the pacing spikes (s from the
- *  start of the sheet), and mv(lead, s). */
-export function tracing(e) {
-  const M = e.morph || {}, X = new Set(e.x || []), TINV = new Set(e.tinv || []), AXIS = X.has('lahb') ? LAHB : NORMAL, ST = shifts(e.st), key = e.rhythm, END = SHEET.secs + 1;
-  const rr = 60 / Math.max(15, e.rate || 60), pr = 0.16 + (M.prS || 0), T0 = 0.42, beats = [], p = [], spikes = [];
+/** The waves of one patient, lead by lead: the shape of each kind of beat as a function of the time since its R wave, and of the
+ *  rhythms that have no beat as a function of time. The printed sheet (tracing, below) and the bedside monitor (monitor.js) both
+ *  draw from this, so the same patient cannot look like two different people on the paper and on the screen.
+ *  e: what clinical.js ecg12() says of the patient. */
+export function forms(e) {
+  const M = e.morph || {}, X = new Set(e.x || []), TINV = new Set(e.tinv || []), AXIS = X.has('lahb') ? LAHB : NORMAL, ST = shifts(e.st), key = e.rhythm;
+  const rr = 60 / Math.max(15, e.rate || 60), pr = 0.16 + (M.prS || 0);
   const paced = !!e.pace?.captured, form = paced ? 'paced' : key === 'VT_PULSE' || key === 'VT_PULSELESS' ? 'vt' : key === 'AV_BLOCK3' || key === 'PEA' ? 'escape' : 'narrow';
   const none = key === 'VF' || key === 'TORSADES' || key === 'ASYSTOLE' || !key;
-  let flutter = 0;
-  // ---- when the beats and the P waves come
-  if (none) { /* no beat */ } else if (key === 'AV_BLOCK2W' && !paced) {                                     // Wenckebach 4:3: the PR grows from beat to beat until a P wave is not conducted
-    const pp = 0.75 * rr, PR = [0.16, 0.26, 0.34];
-    for (let c = -1; c * 4 * pp < END; c++) for (let i = 0; i < 4; i++) { const t = 0.2 + (c * 4 + i) * pp; p.push(t); if (i < 3) beats.push({ t: t + PR[i], form }); }
-  } else if (key === 'AF' && !paced) {                                                                      // irregularly irregular, no P wave
-    const f = irregular(Math.ceil((END + 2) / rr) + 2); let t = T0 - 2 * rr; for (let i = 0; t < END; i++) { beats.push({ t, form }); t += f[i % f.length] * rr; }
-  } else {
-    for (let k = -2; T0 + k * rr < END; k++) {
-      const t = T0 + k * rr, early = X.has('bigeminy') && k & 1; beats.push(early ? { t: t - 0.22 * rr, form: 'pvc' } : { t, form });   // bigeminy: every other beat comes early, wide, without a P wave
-      if (form === 'narrow' && !early && key !== 'SVT' && key !== 'FLUTTER') { p.push(t - pr); if (key === 'AV_BLOCK2') p.push(t - pr + rr / 2); }   // 2:1 block: the P waves are regular, every other one is conducted
-      if (paced) spikes.push(t - e.qrs / 2000 - SPIKE_LEAD);
-    }
-    if (key === 'AV_BLOCK3' || (paced && key?.startsWith('AV_BLOCK'))) for (let t = 0.1 - P_FREE; t < END; t += P_FREE) p.push(t);   // the atria go on by themselves
-    if (key === 'FLUTTER') flutter = rr / Math.max(1, Math.round(rr / 0.2));                                   // the atria at about 300/min, a whole number of waves to each beat
-  }
-  if (e.pace && !paced) for (let t = 0.15; t < END; t += 60 / e.pace.rate) spikes.push(t);                   // the current is too low: the spikes go by, the heart does not follow
-  // ---- what each of them looks like
   const qt = Math.min(0.92 * rr, (e.qtc || 400) / 1000 * Math.sqrt(rr));
   const st = (lead, x, on, tc, end) => (ST[lead] || 0) / 10 * step(x, on - 0.012, on + 0.012) * (1 - step(x, tc, end));
   /** a beat that comes down from the atria: x = time since the R wave */
@@ -88,18 +72,58 @@ export function tracing(e) {
     const a = VENTRICLE[f][lead] * (key === 'PEA' ? 0.55 : 0.95), w = (f === 'pvc' ? 150 : e.qrs) / 1000, s = Math.min(0.055, 0.1 * rr), tc = f === 'vt' ? w / 2 + 0.42 * (rr - w) : Math.min(0.3, 0.42 * rr) * (0.6 + 0.4 * Math.min(1.4, (e.qtc || 400) / 400));
     return a * (0.95 * g(x, -0.09 * w, 0.155 * w) + 0.5 * g(x, 0.17 * w, 0.125 * w)) - 0.38 * a * g(x, tc, s) + (f === 'vt' || key === 'PEA' ? 0 : st(lead, x, 0.5 * w, tc, tc + 2 * s));
   };
-  // ---- the rhythms without a beat
   const at = (lead) => Object.keys(NORMAL).indexOf(lead), height = (lead) => 0.45 + 0.55 * Math.min(1, Math.abs(NORMAL[lead][1]));
-  const fibrillation = (lead, s) => { let v = 0; [4.1, 5.3, 6.4, 7.7].forEach((f, i) => { const w = 0.7 + 0.31 * i; v += (0.5 - 0.08 * i) * Math.sin(2 * Math.PI * (f * s + 0.9 / w * (1 - Math.cos(w * s + at(lead) * 0.4)) / 6.3) + i + at(lead)); }); return v * (0.6 + 0.4 * Math.sin(1.7 * s + 1 + at(lead) * 0.3)) * Math.max(0.05, Math.min(1.2, e.vfAmp ?? 0.8)) * 0.55 * height(lead); };
+  return {
+    rr, pr, qt, form, paced, none, sine: M.sine || 0, pFree: P_FREE,
+    /** Wenckebach 4:3: four P waves, one every pp; the PR of the three that are conducted, longer each time */
+    wen: { pp: 0.75 * rr, pr: [0.16, 0.26, 0.34] },
+    beat: (lead, x, f = form) => (f === 'narrow' ? narrow(lead, x) : wide(lead, x, f)),
+    /** a P wave, x seconds from its top */
+    p: (lead, x) => (M.pAmp ?? 1) * AXIS[lead][4] * g(x, 0, P_WIDTH) + (X.has('pericarditis') ? -0.05 * g(x, 0.09, 0.03) : 0),   // pericarditis: the PR is depressed, raised in aVR
+    /** fibrillation: four waves that beat against one another, swelling and shrinking */
+    fib: (lead, s) => { let v = 0; [4.1, 5.3, 6.4, 7.7].forEach((f, i) => { const w = 0.7 + 0.31 * i; v += (0.5 - 0.08 * i) * Math.sin(2 * Math.PI * (f * s + 0.9 / w * (1 - Math.cos(w * s + at(lead) * 0.4)) / 6.3) + i + at(lead)); }); return v * (0.6 + 0.4 * Math.sin(1.7 * s + 1 + at(lead) * 0.3)) * Math.max(0.05, Math.min(1.2, e.vfAmp ?? 0.8)) * 0.55 * height(lead); },
+    torsades: (lead, s) => 1.1 * Math.sin(26.4 * s) * Math.sin(2.86 * s + 0.4) * Math.sign(NORMAL[lead][1]) * height(lead),   // the axis turns about the line: tall, low, tall the other way
+    af: (lead, s) => (lead === 'V1' ? 0.055 : 0.03) * (Math.sin(2 * Math.PI * 6.1 * s + at(lead)) + 0.7 * Math.sin(2 * Math.PI * 7.7 * s + 1.3 * Math.sin(1.9 * s))),   // no P wave: a fine, uneven tremor, clearest in V1
+    /** atrial flutter: saw teeth at about 300/min, a whole number of them to each beat, so they stand still against the QRS */
+    flutterS: rr / Math.max(1, Math.round(rr / 0.2)),
+    saw: (lead, ph) => (lead === 'II' ? -0.28 : lead === 'V1' ? 0.14 : -0.05) * ((ph < 0.75 ? ph / 0.75 : (1 - ph) / 0.25) - 0.5),   // clearest in II, III and aVF
+    melt: (lead, v, cycles) => (1 - M.sine) * v + (lead === 'I' ? 0.3 : lead === 'II' ? 0.9 : 0.6 * Math.sign(AXIS[lead][1] + AXIS[lead][2])) * M.sine * Math.sin(2 * Math.PI * cycles),   // very high potassium: QRS and T melt into one wave
+    quiet: (lead, s) => 0.015 * Math.sin(0.9 * s + at(lead)),
+  };
+}
+
+/** e: what clinical.js ecg12() says of the patient. Returns the beats ({ t: middle of the QRS, form }), the P waves and the pacing spikes (s from the
+ *  start of the sheet), and mv(lead, s). */
+export function tracing(e) {
+  const F = forms(e), M = e.morph || {}, X = new Set(e.x || []), key = e.rhythm, END = SHEET.secs + 1;
+  const { rr, pr, qt, form, paced, none } = F, T0 = 0.42, beats = [], p = [], spikes = [];
+  let flutter = 0;
+  // ---- when the beats and the P waves come
+  if (none) { /* no beat */ } else if (key === 'AV_BLOCK2W' && !paced) {                                     // Wenckebach 4:3: the PR grows from beat to beat until a P wave is not conducted
+    const { pp, pr: PR } = F.wen;
+    for (let c = -1; c * 4 * pp < END; c++) for (let i = 0; i < 4; i++) { const t = 0.2 + (c * 4 + i) * pp; p.push(t); if (i < 3) beats.push({ t: t + PR[i], form }); }
+  } else if (key === 'AF' && !paced) {                                                                      // irregularly irregular, no P wave
+    const f = irregular(Math.ceil((END + 2) / rr) + 2); let t = T0 - 2 * rr; for (let i = 0; t < END; i++) { beats.push({ t, form }); t += f[i % f.length] * rr; }
+  } else {
+    for (let k = -2; T0 + k * rr < END; k++) {
+      const t = T0 + k * rr, early = X.has('bigeminy') && k & 1; beats.push(early ? { t: t - 0.22 * rr, form: 'pvc' } : { t, form });   // bigeminy: every other beat comes early, wide, without a P wave
+      if (form === 'narrow' && !early && key !== 'SVT' && key !== 'FLUTTER') { p.push(t - pr); if (key === 'AV_BLOCK2') p.push(t - pr + rr / 2); }   // 2:1 block: the P waves are regular, every other one is conducted
+      if (paced) spikes.push(t - e.qrs / 2000 - SPIKE_LEAD);
+    }
+    if (key === 'AV_BLOCK3' || (paced && key?.startsWith('AV_BLOCK'))) for (let t = 0.1 - P_FREE; t < END; t += P_FREE) p.push(t);   // the atria go on by themselves
+    if (key === 'FLUTTER') flutter = F.flutterS;                                                               // the atria at about 300/min, a whole number of waves to each beat
+  }
+  if (e.pace && !paced) for (let t = 0.15; t < END; t += 60 / e.pace.rate) spikes.push(t);                   // the current is too low: the spikes go by, the heart does not follow
+  // ---- what each of them looks like (forms, above: the same waves the bedside monitor draws)
   const own = (lead, s) => {
-    if (key === 'VF') return fibrillation(lead, s);
-    if (key === 'TORSADES') return 1.1 * Math.sin(26.4 * s) * Math.sin(2.86 * s + 0.4) * Math.sign(NORMAL[lead][1]) * height(lead);   // the axis turns about the line: tall, low, tall the other way
-    let v = 0.015 * Math.sin(0.9 * s + at(lead)); if (none) return v;
-    for (const b of beats) { const x = s - b.t; if (x > -0.25 && x < 1) v += b.form === 'narrow' ? narrow(lead, x) : wide(lead, x, b.form); }
-    for (const t of p) if (Math.abs(s - t) < 0.15) v += (M.pAmp ?? 1) * AXIS[lead][4] * g(s, t, P_WIDTH) + (X.has('pericarditis') ? -0.05 * g(s, t + 0.09, 0.03) : 0);   // pericarditis: the PR is depressed, raised in aVR
-    if (key === 'AF') v += (lead === 'V1' ? 0.055 : 0.03) * (Math.sin(2 * Math.PI * 6.1 * s + at(lead)) + 0.7 * Math.sin(2 * Math.PI * 7.7 * s + 1.3 * Math.sin(1.9 * s)));   // no P wave: a fine, uneven tremor, clearest in V1
-    if (flutter) { const ph = (((s - T0) / flutter + 0.35) % 1 + 1) % 1, saw = ph < 0.75 ? ph / 0.75 : (1 - ph) / 0.25; v += (lead === 'II' ? -0.28 : lead === 'V1' ? 0.14 : -0.05) * (saw - 0.5); }   // saw teeth, clearest in II, III and aVF
-    if (M.sine) v = (1 - M.sine) * v + (lead === 'I' ? 0.3 : lead === 'II' ? 0.9 : 0.6 * Math.sign(AXIS[lead][1] + AXIS[lead][2])) * M.sine * Math.sin(2 * Math.PI * (s - T0) / rr);   // very high potassium: QRS and T melt into one wave
+    if (key === 'VF') return F.fib(lead, s);
+    if (key === 'TORSADES') return F.torsades(lead, s);
+    let v = F.quiet(lead, s); if (none) return v;
+    for (const b of beats) { const x = s - b.t; if (x > -0.25 && x < 1) v += F.beat(lead, x, b.form); }
+    for (const t of p) if (Math.abs(s - t) < 0.15) v += F.p(lead, s - t);
+    if (key === 'AF') v += F.af(lead, s);
+    if (flutter) v += F.saw(lead, (((s - T0) / flutter + 0.35) % 1 + 1) % 1);
+    if (M.sine) v = F.melt(lead, v, (s - T0) / rr);
     return v;
   };
   const mv = (lead, s) => { const k = LIMB[lead]; return !k || k[0] === 1 && !k[1] || k[1] === 1 && !k[0] ? own(lead, s) : k[0] * own('I', s) + k[1] * own('II', s); };

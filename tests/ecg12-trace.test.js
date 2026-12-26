@@ -1,6 +1,7 @@
 // The printed 12-lead ECG (src/web/ecg12-trace.js), read as a clinician reads it: find the QRS complexes and the P waves on the millivolts of the leads,
 // count and measure them, then compare with the published criteria of each rhythm (REF surawicz2009, thygesen2018, erc2025) and with what the reading
 // under the sheet says (clinical.js ecg12). Nothing here looks at the numbers the drawing is made from, but for the moments of the pacer's spikes.
+// The same waves on the bedside monitor's screen are read in monitor-trace.test.js, which also checks that the two drawings agree.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,6 @@ import { mk } from './helpers/bots.js';
 import { ecg12 } from '../src/engine/clinical.js';
 import { RHYTHMS } from '../src/engine/rhythm.js';
 import { tracing, SHEET } from '../src/web/ecg12-trace.js';
-import { EcgGen } from '../src/web/monitor.js';
 
 const LEADS = SHEET.leads.flat(), DT = 0.002, N = SHEET.secs / DT, at = (s) => Math.round(s / DT);
 const sample = (T) => Object.fromEntries(LEADS.map(l => [l, Float64Array.from({ length: N + 1 }, (_, i) => T.mv(l, i * DT))]));
@@ -143,28 +143,6 @@ test('the other patterns show their own criteria', () => {
 test('the paper: four columns of 2.5 s side by side that never run into one another, and the strip shows the same beats at the same place', () => {
   const S = 25 * SHEET.mm; assert.ok(SHEET.left + 4 * SHEET.lead * S <= SHEET.width && SHEET.strip + 50 <= SHEET.height); assert.equal(new Set(LEADS).size, 12); assert.equal(4 * SHEET.lead, SHEET.secs);
   const src = fs.readFileSync(new URL('../src/web/panels2.js', import.meta.url), 'utf8'); assert.match(src, /trace\(lead, left \+ c \* secs \* S, SHEET\.rows\[r\], c \* secs, secs\)/, 'each column starts where the one before it ends, on the paper and in time'); assert.match(src, /trace\('II', left, SHEET\.strip, 0, SHEET\.secs\)/);
-});
-
-/** n seconds of the bedside monitor's lead II */
-const strip = (c, secs = 12) => { const g = new EcgGen(), dt = 1 / 240, v = [], beats = []; for (let i = 0; i < secs / dt; i++) { v.push(g.step(dt, c)); if (g.rBeat) beats.push(i * dt); } return { v, dt, beats }; };
-const spikesOf = ({ v, dt }) => { const t = []; for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 0.8) t.push(i * dt); return t; };
-test('the bedside monitor: a spike before every beat when the pacer captures, spikes without a beat when it does not, none without a pacer', () => {
-  const morph = {}, on = strip({ rhythm: 'AV_BLOCK3', hr: 70, morph, pace: { rate: 70, captured: true } }), sp = spikesOf(on), after = (t, s) => { let m = 0; for (let i = Math.round((t + 0.02) / s.dt); i < (t + 0.13) / s.dt; i++) m = Math.max(m, Math.abs(s.v[i] ?? 0)); return m; };
-  assert.ok(Math.abs(60 / mean(gaps(sp)) - 70) < 1 && spread(gaps(sp)) < 0.02, `spikes at ${(60 / mean(gaps(sp))).toFixed(0)}/min`); for (const t of sp.slice(1, -1)) assert.ok(after(t, on) > 0.45, `a wide QRS after the spike at ${t.toFixed(2)} s`);
-  const off = strip({ rhythm: 'AV_BLOCK3', hr: 36, morph, pace: { rate: 70, captured: false } }), so = spikesOf(off); assert.ok(Math.abs(60 / mean(gaps(so)) - 70) < 1, 'no capture: the pacer keeps its rate'); assert.ok(so.filter(t => after(t, off) < 0.3).length >= so.length * 0.5, 'no capture: most spikes are followed by nothing'); assert.ok(Math.abs(60 / mean(gaps(off.beats.slice(1))) - 36) < 2);
-  assert.equal(spikesOf(strip({ rhythm: 'AV_BLOCK3', hr: 36, morph })).length, 0); assert.equal(spikesOf(strip({ rhythm: 'NSR', hr: 72, morph, pace: null })).length, 0);
-});
-
-test('the bedside monitor: in a 2:1 block the blocked P waves stand half way between the conducted ones', () => {
-  const c = (pAmp) => ({ rhythm: 'AV_BLOCK2', hr: 40, morph: { pAmp } }), a = strip(c(1)), P = atrial(a.v, strip(c(0)).v).map(i => i * a.dt), g = gaps(P);
-  assert.ok(P.length >= 14 && a.beats.length >= 7, `${P.length} P waves, ${a.beats.length} beats`); for (const x of g) assert.ok(Math.abs(x - 0.75) < 0.01, `P waves ${g.map(y => y.toFixed(2))} s apart`);
-});
-
-test('the bedside monitor: a demand pacer with the ECG leads off is still silent while the patient beats faster than it', () => {
-  const p = mk(); p.dispatch({ type: 'defib.pads' }); p.dispatch({ type: 'pacing.set', on: true, rate: 50, mA: 120 }); p.run(20);   // sinus rhythm at ~72/min, pacer set to 50
-  assert.equal(p.monitor.hr, null, 'the leads are not attached'); assert.equal(p.crises.pacing(p.monitor.hr ?? p.circ.hr), null, 'nothing is sent');
-  const src = fs.readFileSync(new URL('../src/web/monitor.js', import.meta.url), 'utf8');
-  assert.match(src, /pace: p\.crises\?\.pacing\(m\.hr \?\? p\.circ\.hr\)/, 'the monitor asks with the heart the patient really has');
 });
 
 test('a hyperkalaemic sine wave: the reading keeps the wide QRS but claims no QT, which cannot be measured', () => {

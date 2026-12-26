@@ -192,6 +192,16 @@ The printed sheet did not show some of the rhythms it named: complete heart bloc
 | Transcutaneous pacing is drawn like right ventricular pacing (wide QRS down in II, III and aVF, spike 20 ms before it, 8 mm tall in every lead). Is that the picture you teach? | |
 | With the pacer on and too little current, the spikes run at the set rate and take no account of the patient's own beats. Should a demand pacer be shown sensing them? | |
 
+## 5g. The bedside monitor's trace (2026-12-26)
+
+The monitor at the bedside was drawing its own waves, so the same patient could look like two different hearts on the screen and on the paper: complete heart block and pulseless electrical activity had smooth humps instead of wide complexes, ventricular tachycardia was a sine wave, pulseless ventricular tachycardia ran at 60/min, bundle branch block was a stretched normal beat, and no ST shift or drug QT reached the screen at all. The screen now draws from the same reading as the printed sheet (`ecg12`), lead by lead, and the tests measure the trace on the screen the way they measure the paper (`docs/VALIDATION.md`). A clinician should watch the monitor once in a case with a rhythm change, next to the printed sheet of the same patient.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Does the bedside lead II read like a real monitor, above all in complete heart block, ventricular bigeminy, atrial flutter and an inferior infarct? | |
+| Without a pulse the electrodes are given a rate of their own: fibrillation 300, torsades 240, pulseless ventricular tachycardia 180, pulseless electrical activity 55, asystole none. Are those the numbers a monitor would show? | |
+| The screen carries the ST shift and the drug QT of the 12-lead sheet. Real monitors filter the ST segment in their diagnostic mode only. Should the trace keep the shift, or should the app say which filter it is drawing? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

@@ -4,6 +4,7 @@
 // trace. The text and the numbers are drawn again only when they change; each frame wipes and draws the few pixels of the sweep.
 import { t as tr, rhythmName } from './i18n.js';
 import { vitalAlarms } from './vitals-strip.js';
+import { forms } from './ecg12-trace.js';
 
 const TAU = Math.PI * 2;
 // Same vital-sign colours as the --v-* tokens in styles.css. Numerics use the system UI font with tabular figures, like current monitors.
@@ -16,66 +17,53 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export class EcgGen {
-  constructor() { this.rnd = mulberry(7); this.strength = 1; this.t = 0; this.lastR = -1; this.nextR = 0.3; this.nextP = 0.2; this.vf = [0, 0, 0, 0]; this.vfF = [4.1, 5.3, 6.4, 7.7]; this.rBeat = false; this.pAt = -9; }
-  /** returns mV-like value; sets this.rBeat true for the sample at which an R wave occurs */
+  constructor() { this.rnd = mulberry(7); this.strength = 1; this.t = 0; this.lastR = -1; this.nextR = 0.3; this.rBeat = false; this.nBeat = 0; this.form = this.nextForm = this.pr = this.nextPr = null; this.v = this.gap = 0; }
+  /** returns mV-like value; sets this.rBeat true for the sample at which an R wave occurs.
+   *  c: what clinical.js ecg12() says of the patient, plus what only the bedside sees (CPR, a shock, a convulsion). */
   step(dt, c) {
-    this.t += dt; this.rBeat = false; this.strength = 1; const rnd = this.rnd; let v = 0;
-    const key = c.rhythm, hr = clamp(c.hr || 60, 20, 300), rr = 60 / hr, caught = !!c.pace?.captured;   // caught: every spike of the pacer starts a beat
-    const wide = key === 'VT_PULSE' || key === 'VT_PULSELESS' || key === 'PEA' || key === 'AV_BLOCK3';
+    this.t += dt; this.rBeat = false; this.strength = 1; const rnd = this.rnd; let v = 0, spike = 0;
+    if (c !== this._cx) { this._cx = c; this.F = forms(c); this.bigem = (c.x || []).includes('bigeminy'); }   // the waves of the printed sheet, read in lead II (ecg12-trace.js)
+    const F = this.F, key = c.rhythm, rr = F.rr, caught = F.paced;   // caught: every spike of the pacer starts a beat
+    const atria = key === 'AV_BLOCK3' || (caught && !!key?.startsWith('AV_BLOCK'));   // the atria beat on, at their own rate, with nothing coming down
+    const hasP = key !== 'AF' && key !== 'SVT' && key !== 'FLUTTER', wen = key === 'AV_BLOCK2W' && !caught ? F.wen : null;
+    /** one beat, x seconds after its R wave: its QRS, its T wave and, before it, its own P wave. f, pr: its form and its PR, where they are not the rhythm's own */
+    const beat = (x, f, pr) => (x < -0.5 || x > 1 ? 0 : F.beat('II', x, f ?? F.form) + (hasP && (f ?? F.form) === 'narrow' ? F.p('II', x + (pr ?? F.pr)) : 0));
     if (key === 'VF') {
-      const a = clamp(c.vfAmp ?? 0.8, 0.05, 1.4);
-      for (let i = 0; i < 4; i++) { this.vf[i] += TAU * (this.vfF[i] + 0.9 * Math.sin(this.t * (0.7 + i * 0.31))) * dt; v += Math.sin(this.vf[i] + i) * (0.5 - i * 0.08); }
-      v *= a * (0.6 + 0.4 * Math.sin(this.t * 1.7 + 1));
+      v = F.fib('II', this.t);
     } else if (key === 'TORSADES') {
-      const f = 4.2; this.vf[0] += TAU * f * dt;
-      v = 1.1 * Math.sin(this.vf[0]) * Math.sin(TAU * this.t / 2.2) + 0.15 * Math.sin(2 * this.vf[0] + 0.6);
-      if (!this._vtLast || this.t - this._vtLast > 1 / f) { this._vtLast = this.t; this.rBeat = true; }
-    } else if (key === 'AV_BLOCK2W' && !caught) {
-      // 4:3 Wenckebach: P every pp, PR 160 -> 260 -> 340 ms, the fourth P is not conducted
-      const pp = 0.75 * rr, cyc = 4 * pp, PR = [0.16, 0.26, 0.34], c0 = Math.floor(this.t / cyc) * cyc, qw = c.bbb ? 1.7 : 1;
-      for (const base of [c0 - cyc, c0]) for (let i = 0; i < 4; i++) {
-        const tp = base + i * pp; v += 0.12 * g(this.t - tp, 0, 0.025);
-        if (i < 3) { const tau = this.t - (tp + PR[i]); v += 1.0 / Math.sqrt(qw) * g(tau, 0, 0.011 * qw) - 0.26 * g(tau, 0.026 * qw, 0.010 * qw) + 0.28 * g(tau, 0.24, 0.045); if (tau >= 0 && tau < dt) this.rBeat = true; }
-      }
+      v = F.torsades('II', this.t);
+      if (!this._vtLast || this.t - this._vtLast > 1 / 4.2) { this._vtLast = this.t; this.rBeat = true; }
     } else if (key === 'ASYSTOLE' || !key) {
       v = 0.02 * Math.sin(this.t * 0.9) + 0.015 * (rnd() - 0.5);
-    } else if (key === 'VT_PULSE' || key === 'VT_PULSELESS') {
-      const f = hr / 60; v = 0.75 * Math.sin(TAU * f * this.t) + 0.25 * Math.sin(TAU * 2 * f * this.t + 0.8);
-      if (!this._vtLast || this.t - this._vtLast > rr) { this._vtLast = this.t; this.rBeat = true; }
     } else {
+      // fibrillation, torsades and a flat line have no beats of this clock: a heart that beats after them starts afresh, it does not make up for every beat it missed
+      if (this.t - this.nextR > 0.1) { this.lastR = this.t - 2; this.nextR = this.t + 0.4; }
       if (this.t >= this.nextR) {
         const before = this.nextR - this.lastR;
-        this.lastR = this.nextR; this.rBeat = true;
-        const jitter = key === 'AF' ? (rnd() - 0.5) * 0.7 * rr : 0;
-        this.nextR = this.lastR + Math.max(0.2, rr + jitter);
-        this.nBeat = (this.nBeat || 0) + 1;
+        this.lastR = this.nextR; this.rBeat = true; this.nBeat++;
+        const pvc = this.bigem && this.nBeat % 2 === 1;              // ventricular bigeminy: every other beat an extrasystole, wide and without a P wave
+        const jitter = key === 'AF' ? (rnd() - 0.5) * 0.7 * rr : 0, i = this.nBeat % 3, j = (i + 1) % 3;   // Wenckebach: this beat is the i-th of its three, the next one the j-th
+        // bigeminy: the extrasystole comes early and the pause after it makes the time up, so the pair takes two ordinary beats. Wenckebach: the next
+        // beat follows the next P wave, or after the third the one after it, by its own PR
+        this.nextR = this.lastR + Math.max(0.2, wen ? (j ? 1 : 2) * wen.pp + wen.pr[j] - wen.pr[i] : this.bigem ? (pvc ? 1.22 : 0.78) * rr : rr + jitter);
+        this.form = pvc ? 'pvc' : F.form; this.nextForm = this.bigem && !pvc ? 'pvc' : null; this.pr = this.nextPr; this.nextPr = wen ? wen.pr[j] : null;
         // how strong the pulse of this beat is: an extrasystole ejects little; in atrial fibrillation it follows the filling time before it
-        this.strength = c.bigeminy && this.nBeat % 2 === 1 ? 0.3 : key === 'AF' ? clamp(0.35 + 0.65 * before / rr, 0.5, 1.15) : 1;
+        this.strength = pvc ? 0.3 : key === 'AF' ? clamp(0.35 + 0.65 * before / rr, 0.5, 1.15) : 1;
       }
       const tau = this.t - this.lastR - QRS_AT, tn = this.t - this.nextR - QRS_AT;   // the R wave peaks a moment after the beat starts, so its Q and its upstroke are drawn too
-      if (c.bigeminy && this.nBeat % 2 === 1) {                     // ventricular bigeminy: every other beat a wide extrasystole without P wave
-        v = -1.0 * g(tau, 0.05, 0.04) + 0.45 * g(tau, 0.32, 0.07);
-      } else if (caught) {                                          // capture: a spike, then a wide QRS and a T wave the other way (lead II of ecg12-trace.js)
-        v = -0.6 * g(tau, -0.014, 0.025) - 0.32 * g(tau, 0.027, 0.02) + 0.24 * g(tau, Math.min(0.3, 0.42 * rr), Math.min(0.055, 0.1 * rr)) + (tn >= -0.1 && tn < -0.1 + 2 * dt ? SPIKE : 0);
-      } else if (wide) {
-        const amp = key === 'PEA' ? 0.55 : 0.9;
-        v = amp * g(tau, 0.03, 0.045) - 0.18 * g(tau, 0.12, 0.05) - 0.35 * amp * g(tau, 0.30, 0.07);
-      } else {
-        // electrolyte morphology (engine electrolytes.ecg()): peaked T, flat P / long PR, wide QRS, sine wave, U wave, long QT
-        const M = c.morph || {}, qw = 1 + (M.qrsWide || 0) + (c.bbb ? 0.7 : 0), tA = (key === 'SVT' ? 0.10 : 0.28) * (M.tAmp ?? 1), tW = 0.045 * (1 - 0.45 * (M.tNarrow || 0)), qt = M.qt || 1;
-        const tPos = Math.min(0.24 * qt, rr * 0.38 * qt);
-        v = 1.0 / Math.sqrt(qw) * g(tau, 0, 0.011 * qw) - 0.12 * g(tau, -0.028 * qw, 0.008 * qw) - 0.26 * g(tau, 0.026 * qw, 0.010 * qw) + tA * g(tau, tPos, tW);
-        if (M.u) v += 0.07 * M.u * g(tau, tPos + 0.12, 0.04);
-        const prX = key === 'AV_BLOCK1' ? 0.14 : 0;
-        if (key !== 'AF' && key !== 'SVT' && key !== 'FLUTTER') v += 0.12 * (M.pAmp ?? 1) * g(tn, -0.16 - (M.prS || 0) - prX, 0.025);
-        if (key === 'AV_BLOCK2') v += 0.12 * (M.pAmp ?? 1) * g(tau, rr / 2 - 0.16 - (M.prS || 0), 0.025);   // the blocked P wave, half way between two conducted ones: the P waves are regular
-        if (key === 'FLUTTER') { const ph = (this.t * 5) % 1; v += -0.16 * (ph < 0.75 ? ph / 0.75 : (1 - ph) / 0.25) + 0.08; }   // sawtooth, 300/min
-        if (key === 'AF') v += 0.035 * Math.sin(TAU * 7.3 * this.t) + 0.03 * (rnd() - 0.5);
-        if (M.sine) v = (1 - M.sine) * v + M.sine * 0.7 * Math.sin(TAU * (this.t - this.lastR) / rr);   // pre-terminal sine wave
-      }
-      if (key === 'AV_BLOCK3' || (caught && key.startsWith('AV_BLOCK'))) { const pr = this.t % 0.8; v += 0.14 * g(pr, 0.2, 0.025); }
+      v = beat(tau, this.form, this.pr) + beat(tn, this.nextForm, this.nextPr);   // the beat that has been, and the one on its way in
+      if (caught && tn >= -0.1 && tn < -0.1 + 2 * dt) spike = SPIKE; // capture: a spike, and the wide beat it starts
+      if (wen && this.nBeat % 3 === 2) v += F.p('II', tau - wen.pp + wen.pr[2]);   // the fourth P wave, which nothing follows
+      if (key === 'AV_BLOCK2') v += F.p('II', tau - rr / 2 + F.pr);  // the blocked P wave, half way between two conducted ones: the P waves are regular
+      if (atria) v += F.p('II', (this.t % F.pFree) - 0.2);          // the atria keep their own rate, as on the printed sheet
+      if (key === 'FLUTTER') v += F.saw('II', ((tau / F.flutterS + 0.35) % 1 + 1) % 1);   // saw teeth at about 300/min, a whole number of them to each beat, so they stand still under the QRS
+      if (key === 'AF') v += F.af('II', this.t) + 0.03 * (rnd() - 0.5);
+      if (F.sine) v = F.melt('II', v, (this.t - this.lastR) / rr);   // pre-terminal sine wave
     }
-    if (c.pace && !caught) { const k = dt * c.pace.rate / 60; this.sp = ((this.sp || 0) + k) % 1; if (this.sp < 2 * k) v += SPIKE; }   // the current is too low: the spikes go by and no beat follows them
+    if (c.pace && !caught) { const k = dt * c.pace.rate / 60; this.sp = ((this.sp || 0) + k) % 1; if (this.sp < 2 * k) spike = SPIKE; }   // the current is too low: the spikes go by and no beat follows them
+    // a new rhythm takes the line over from where it is, within a tenth of a second: a step up or down in one sample looks like a pacing spike
+    const now = key + F.form; if (now !== this._was) { if (this._was) this.gap = this.v - v; this._was = now; }
+    this.gap *= Math.exp(-dt / 0.06); this.v = v += this.gap; v += spike;
     v += 0.012 * (rnd() - 0.5) + 0.02 * Math.sin(TAU * 0.25 * this.t);
     if (c.seizure) v += 0.35 * (rnd() - 0.5) + 0.18 * Math.sin(TAU * 5.5 * this.t);   // muscle artefact while convulsing
     if (c.cprHz > 0) v += c.cprAmp * (Math.sin(TAU * c.cprHz * this.t) + 0.35 * Math.sin(TAU * 2 * c.cprHz * this.t + 1.1));
@@ -176,8 +164,11 @@ export class Monitor {
     ctx.stroke(); ctx.restore(); T.x[i] = x; T.y[i] = n ? ys[n - 1] : T.y[i];
   }
 
-  /** Advance waveform time by realDt (s) and draw. p: Patient. */
-  update(realDt, p) {
+  /** Advance waveform time by realDt (s) and draw. p: Patient. ecg: what clinical.js ecg12() says of this patient; the printed
+   *  12-lead sheet reads the same description, so the screen and the paper cannot show two different hearts. Without it the
+   *  trace still has the rhythm, but no ST shift and no drug QT. */
+  update(realDt, p, ecg = null) {
+    ecg ??= { rhythm: p.arrest.key, rate: Math.round(p.monitor.hr ?? p.circ.hr), morph: p.lytes?.ecg?.(), pace: p.crises?.pacing(p.monitor.hr ?? p.circ.hr) ?? null, vfAmp: p.arrest.vfAmp };
     const measure = !this._ro || this._boxed; this._boxed = false;             // a canvas is measured when its box changed, not every frame (it costs the browser a layout)
     this.resize(measure); const ctx = this.ctx, W = this.cv.width, H = this.cv.height, d = this.dpr, S = this._stripSize(measure);
     const m = p.monitor, f = p.flags, arrested = p.arrest.arrested, key = f.ecgLeads ? p.arrest.key : null;
@@ -205,7 +196,7 @@ export class Monitor {
       { color: COL.co2, on: f.capnography, probe: f.capnography, label: tr('mon_co2'), scale: `0-${ctop}` },
     ];
     // the heart beats whether or not the electrodes are on: the pulse waves follow the real rhythm, the first row shows it only through the leads
-    const ctxE = { rhythm: p.arrest.key, hr: m.hr || p.circ.hr, vfAmp: p.arrest.vfAmp, cprHz, cprAmp: 0.55, shock: 0, morph: p.lytes?.ecg?.(), bbb: p.bbb && !p.crises?.captured ? p.bbb : null, seizure: p.crises?.seizure && !p.drugs.effects({ inArrest: arrested }).paralyzed, bigeminy: (p.ecgx || []).includes('bigeminy'), pace: p.crises?.pacing(m.hr ?? p.circ.hr) ?? null };
+    const ctxE = { ...ecg, cprHz, cprAmp: 0.55, shock: 0, seizure: p.crises?.seizure && !p.drugs.effects({ inArrest: arrested }).paralyzed };
     const cprK = clamp(p.cpr.flow * 2.2, 0.15, 1), amp = perf ? clamp((sbp - dbp) / 40, 0.25, 1.3) : 0, [E, P, A, C] = this.buf;
     const put = (i, v) => B.rows[i].top + B.rows[i].h * clamp(v, 0.02, 0.98);      // 0 = top of the band, 1 = its foot
     for (let k = 0; k < n; k++) {

@@ -809,7 +809,10 @@ export class Patient {
   }
   _monitor() {
     const m = this.monitor, info = this.arrest.info, dt = this.dt;
-    const hrE = info.perfusing ? this.circ.hr : (this.arrest.key === 'VF' ? 300 : this.arrest.key === 'TORSADES' ? 240 : this.arrest.key === 'PEA' ? 55 : 0);
+    // no pulse, but the electrodes still see something: fibrillation reads as a fast nonsense rate, torsades and pulseless ventricular
+    // tachycardia at their own rate (VT 100-250/min, usually fast when it leaves no pulse), electrical activity at the rate of its complexes,
+    // asystole at none (REF erc2025; the exact numbers REF design)
+    const hrE = info.perfusing ? this.circ.hr : (this.arrest.key === 'VF' ? 300 : this.arrest.key === 'TORSADES' ? 240 : this.arrest.key === 'VT_PULSELESS' ? 180 : this.arrest.key === 'PEA' ? 55 : 0);
     this.hrSmooth = lag(this.hrSmooth, hrE, dt, 3);
     m.hr = this.flags.ecgLeads ? Math.round(this.hrSmooth) : null;
     m.rhythm = this.flags.ecgLeads ? rhythmLabelKey(this.arrest.key, m.hr) : null;   // display only: the rhythm key itself is unchanged
