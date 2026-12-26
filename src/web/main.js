@@ -4,6 +4,7 @@ import { bodyProblem } from '/engine/anthropometrics.js';
 import { SCENARIOS } from '/engine/scenarios.js';
 import { rhythmNews } from '/engine/rhythm.js';
 import { ecg12 } from '/engine/clinical.js';
+import { alarmState } from './vitals-strip.js';
 import { mechanics, waveAt } from '/engine/mechanics.js';
 const SCEN_KIND = Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [k, v.kind]));
 import { Monitor, MonitorSound } from './monitor.js';
@@ -158,7 +159,8 @@ function loop(now) {
       scene.draw(dt, p);
       ui.updatePins();
       uiAcc += dt; if (uiAcc > 0.1) { uiAcc = 0; ui.refresh(); }
-      alarmCheck += dt; if (alarmCheck > 1) { alarmCheck = 0; if (p.flags.ecgLeads && ['VF', 'VT_PULSELESS', 'TORSADES', 'ASYSTOLE'].includes(p.arrest.key) && sim.speed > 0) sound.alarm(now / 1000); }
+      // the monitor says out loud whatever it is alarming about, not only an arrest: a desaturation, a pressure that has gone, a circuit that came apart
+      alarmCheck += dt; if (alarmCheck > 0.5) { alarmCheck = 0; const al = alarmState(p); if (al.priority && sim.speed > 0) sound.alarm(now / 1000, al.priority); }
     }
   } catch (err) { console.error(err); sim.setSpeed(0); ui.toast(String(err && err.message || err), true); }
   requestAnimationFrame(loop);

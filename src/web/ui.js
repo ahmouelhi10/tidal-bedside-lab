@@ -37,7 +37,7 @@ import { AREAS, loadProgress, recordProgress, clearProgress, levelOf, profileOf,
 import { pupilFinding, pupilTargets } from './pupils.js';
 import { cprBar, CQ, SCALE } from './cpr-bar.js';
 import { PhoneUI } from './phone.js';
-import { seenRhythm } from './vitals-strip.js';
+import { seenRhythm, vitalAlarms } from './vitals-strip.js';
 import { Speaker, auscultation } from './voice.js';
 import { BodySound } from './body-sound.js';
 import { scores as clinicalScores } from '/engine/clinical.js';
@@ -1582,7 +1582,7 @@ export class UI {
     if (this.dom.clock.dataset.v !== clk + pz) { this.dom.clock.dataset.v = clk + pz; this.dom.clock.replaceChildren(el('span', { class: 'clk-l', text: t('time') + ' ' }), mmss(T), el('span', { class: 'clk-d', text: lim }), el('span', { class: 'clk-p', text: pz })); }   // the label, the case length and 'paused' drop out on a phone
     this.dom.speedBtns.forEach(b => b.classList.toggle('on', Number(b.dataset.speed) === this.sim.speed));
     // alarm state: red pulse on cardiac arrest, amber on low saturation (when the probe is on)
-    const mode = p.arrest.arrested ? 'arrest' : (p.flags.spo2Probe && p.monitor.spo2 !== null && p.monitor.spo2 < 88 ? 'hypox' : ''), rh = mode === 'arrest' ? seenRhythm(p) : null, sig = mode + (rh ?? '');   // no electrodes yet: the arrest, not its rhythm
+    const mode = p.arrest.arrested ? 'arrest' : (p.flags.spo2Probe && vitalAlarms(p.monitor).spo2 === 'high' ? 'hypox' : ''), rh = mode === 'arrest' ? seenRhythm(p) : null, sig = mode + (rh ?? '');   // no electrodes yet: the arrest, not its rhythm
     if (sig !== this._alarmMode) { this._alarmMode = sig; for (const e of [this.dom.alarm, this.dom.alarmText]) { e.hidden = !mode; e.dataset.mode = mode; } this.dom.alarmText.textContent = mode === 'arrest' ? t('alarm_arrest') + (rh ? ' · ' + rhythmName(rh) : '') : mode === 'hypox' ? t('alarm_hypox') : ''; }
     this._cprBar(p); this._talk(p); this.phone?.tick(p);
     // CPR + defib feedback

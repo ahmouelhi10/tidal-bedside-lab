@@ -203,6 +203,17 @@ The monitor at the bedside was drawing its own waves, so the same patient could 
 | The screen carries the ST shift and the drug QT of the 12-lead sheet. Real monitors filter the ST segment in their diagnostic mode only. Should the trace keep the shift, or should the app say which filter it is drawing? | |
 | The number in the HR box is an average of the last beats and trails a change of rhythm by a few seconds, while the complexes change at once. Is a 3-second average the right lag to teach? | |
 
+## 5h. The monitor's alarms (2026-12-26)
+
+Only four arrest rhythms made any sound: a saturation of 60 %, a mean pressure of 35 and a breathing circuit that had come apart were all silent, and every alarm blinked the same red at the same rate, which was in neither of the standard's bands. Alarms now have the two priorities of IEC 60601-1-8, with the colour, the flashing rate and the shape of sound the standard gives each, and the monitor sounds whatever it is alarming about. Which reading falls in which band is a teaching choice (**design**, listed in VALIDATION.md).
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Medium priority at HR under 50 or over 120, SpO2 under 90, mean arterial pressure under 65, EtCO2 over 50 or under 25. Are these the right default limits to teach on an adult? | |
+| High priority at HR under 40 or over 150, SpO2 under 85, mean pressure under 50, EtCO2 under 10 outside an arrest. Is that where "answer this now" begins? | |
+| The low-CO2 alarm is suspended while the patient is in arrest, because a low reading is then the expected state. Should a value under 10 mmHg during CPR still say something, since it is the sign that compressions are not working? | |
+| A high-priority burst repeats every 2.5 s and a medium one every 12 s, and a high-priority alarm holds back the medium one underneath it. Is that the right balance against alarm fatigue? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

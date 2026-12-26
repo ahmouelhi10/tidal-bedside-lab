@@ -172,7 +172,7 @@ export class PhoneUI {
     if (!on) { put(this._offSub, rh || t('mon_attach_sub')); if (d.top.classList.contains('mon-full')) this.bigMonitor(false); return; }
     stripVitals(p).forEach((x, i) => {
       const e = this._vals[i]; put(e.k, t(x.label)); put(e.v, x.v ?? '--'); put(e.s, x.sub ?? '');
-      if (e.box.dataset.k !== x.k) e.box.dataset.k = x.k; const st = x.v == null ? 'off' : x.alarm ? 'alarm' : ''; if (e.box.dataset.st !== st) e.box.dataset.st = st;
+      if (e.box.dataset.k !== x.k) e.box.dataset.k = x.k; const st = x.v == null ? 'off' : x.alarm || ''; if (e.box.dataset.st !== st) e.box.dataset.st = st;
     });
   }
   /** The small buttons above the dock: what the coach or the senior has, how many effects were seen, the hidden physiology. */

@@ -220,7 +220,14 @@ body:has(.menu:not([hidden])) .hud-top { z-index: 10; }
   .vs-v b { grid-row: 2; grid-column: 1 / -1; font-size: 18px; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
   .vs-v[data-k=hr] { color: var(--v-hr); } .vs-v[data-k=spo2] { color: var(--v-spo2); } .vs-v[data-k=abp] { color: #ff8b96; } .vs-v[data-k=co2] { color: var(--v-co2); }
   .vs-v[data-st=off] b { color: var(--muted); }
-  .vs-v[data-st=alarm] { background: #d3172b; color: #fff; } .vs-v[data-st=alarm] :is(i, small) { color: #fff; }
+  /* the two alarm priorities of IEC 60601-1-8, with the colour and the flashing rate the standard gives each: red at 2 Hz
+     (its band is 1.4-2.8 Hz) and yellow at 0.6 Hz (0.4-0.8 Hz), half of each period lit. FLASH_HZ in vitals-strip.js holds
+     the same two rates for the full monitor, and a test keeps the durations below in step with it. */
+  .vs-v[data-st=high] { background: #d3172b; color: #fff; animation: vs-alarm .5s steps(1, end) infinite; }
+  .vs-v[data-st=medium] { background: #8a5a00; color: #fff; animation: vs-alarm 1.6667s steps(1, end) infinite; }
+  .vs-v:is([data-st=high], [data-st=medium]) :is(i, small) { color: #fff; }
+  @keyframes vs-alarm { 0% { filter: brightness(1.25); } 50% { filter: brightness(.72); } }
+  @media (prefers-reduced-motion: reduce) { .vs-v:is([data-st=high], [data-st=medium]) { animation: none; } }
   .vs-off { display: none; }
   .vstrip.unplugged { justify-content: center; border-color: var(--accent); background: rgba(8, 30, 46, .95); } .vstrip.unplugged > :not(.vs-off) { display: none; }
   .vstrip.unplugged .vs-off { display: grid; justify-items: center; line-height: 1.25; } .vs-off b { font-size: 14px; color: var(--accent); white-space: nowrap; } .vs-off span { font-size: 11px; font-weight: 500; color: var(--text-2); }

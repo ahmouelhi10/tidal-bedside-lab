@@ -3,7 +3,7 @@
 // Each row has a line of text (name, scale, rhythm) and, under it, a band of its own for the trace: nothing is ever drawn over a
 // trace. The text and the numbers are drawn again only when they change; each frame wipes and draws the few pixels of the sweep.
 import { t as tr, rhythmName } from './i18n.js';
-import { vitalAlarms } from './vitals-strip.js';
+import { vitalAlarms, FLASH_HZ, ALARM_COLOR } from './vitals-strip.js';
 import { forms } from './ecg12-trace.js';
 
 const TAU = Math.PI * 2;
@@ -238,17 +238,20 @@ export class Monitor {
 
   /** The numbers on the right. Drawn again only when a value, an alarm (which blinks twice a second) or the size changes. */
   _numbers(ctx, trW, numW, H, d, m, p) {
-    const alarm = vitalAlarms(m, p.arrest.arrested), blink = Math.floor(this.t * 2) % 2 === 0, ibp = p.flags.aline;
+    const alarm = vitalAlarms(m, p.arrest.arrested), ibp = p.flags.aline;
+    // each priority flashes at its own rate (FLASH_HZ, from IEC 60601-1-8): a square blink, so half of each period is lit
+    const blink = (pri) => !!pri && Math.floor(this.t * 2 * FLASH_HZ[pri]) % 2 === 0;
     const nibpAge = p.nibp.t !== null && p.nibp.t !== undefined ? Math.max(0, Math.floor(p.t - p.nibp.t)) : null;
-    const key = [trW, numW, H, d, m.hr, m.spo2, m.sbp, m.dbp, m.map, m.etco2, m.rr, m.temp?.toFixed(1), ibp, ibp ? '' : nibpAge, Object.values(alarm).some(Boolean) && blink, ...Object.values(alarm), tr('mon_hr')].join('~');
+    const key = [trW, numW, H, d, m.hr, m.spo2, m.sbp, m.dbp, m.map, m.etco2, m.rr, m.temp?.toFixed(1), ibp, ibp ? '' : nibpAge, ...Object.values(alarm), ...Object.values(alarm).map(blink), tr('mon_hr')].join('~');
     if (key === this._numKey) return; this._numKey = key;
     ctx.fillStyle = COL.bg; ctx.fillRect(trW, 0, numW + 3 * d, H); ctx.fillStyle = COL.line; ctx.fillRect(trW, 0, Math.max(1, Math.round(d)), H);
     const x0 = trW + 1 * d, w = numW - 1 * d, gap = 2 * d, pad = 8 * d, tiles = [1.25, 1.05, 1.05, 1.05, 0.8], sum = 5.2; let y = 0;
     // one tile: on the left the name and, under it, what goes with it (the mean, the breathing rate, else the limits); on the right the number, as tall as the tile allows
     const tile = (k, { label, unit = '', color, big, under = [], lim = null, isAlarm }) => {
       const dim = big === null, hgt = (H * tiles[k]) / sum - gap, top = y + gap, right = x0 + w - pad, tight = hgt < 34 * d; big ??= '--';
-      ctx.fillStyle = isAlarm ? (blink ? 'rgba(255,60,75,0.32)' : 'rgba(255,60,75,0.14)') : 'rgba(255,255,255,0.025)'; ctx.fillRect(x0 + gap, top, w - 2 * gap, hgt);
-      if (isAlarm) { ctx.fillStyle = '#ff5d6c'; ctx.fillRect(x0 + gap, top, 3 * d, hgt); }
+      const wash = isAlarm === 'high' ? ['rgba(255,60,75,0.32)', 'rgba(255,60,75,0.14)'] : ['rgba(255,178,31,0.30)', 'rgba(255,178,31,0.10)'];
+      ctx.fillStyle = isAlarm ? wash[blink(isAlarm) ? 0 : 1] : 'rgba(255,255,255,0.025)'; ctx.fillRect(x0 + gap, top, w - 2 * gap, hgt);
+      if (isAlarm) { ctx.fillStyle = ALARM_COLOR[isAlarm]; ctx.fillRect(x0 + gap, top, 3 * d, hgt); }
       ctx.textBaseline = 'top'; ctx.textAlign = 'left'; let left = 0;
       const say = (txt, size, weight, col, dy) => { ctx.font = `${weight} ${size * d}px ${UI}`; ctx.fillStyle = col; ctx.fillText(txt, x0 + pad, top + dy * d); left = Math.max(left, ctx.measureText(txt).width); };
       say(label, tight ? 9 : 10.5, 700, dim ? COL.text2 : color, tight ? 2 : 5);
@@ -270,15 +273,50 @@ export class Monitor {
   }
 }
 
-/** Tiny WebAudio sound: pulse-oximeter beep (pitch follows SpO2) and a rhythm alarm. Created on first user gesture. */
+/** One burst of an alarm, with the shape IEC 60601-1-8 gives its priority. The lengths are those measured on the signals
+ *  published with the standard (Ferreira et al., PLoS One 2023;18(2):e0281680, from the IEC 60601-1-8:2020 supporting
+ *  documentation): a high-priority burst is two identical blocks of five 50 ms pulses, 190 ms apart, 1110 ms in all, on
+ *  440 Hz with its first five harmonics; a medium-priority burst is 595 ms of 155 ms pulses an octave below (three of
+ *  them fit it exactly). The rhythm inside a block is the standard's uneven one, three pulses then two; the gaps that
+ *  carry it (42 ms, and 84 ms at the pause) are chosen to add up to the published lengths, which the test checks.
+ *  Returns [{ at, dur, freqs, ramp }] in seconds from the start of the burst. */
+export function alarmBurst(priority = 'high') {
+  const high = priority !== 'medium';
+  const dur = high ? 0.05 : 0.155, ramp = high ? 0.005 : 0.01, base = high ? 440 : 220;
+  const freqs = [1, 2, 3, 4, 5].map(k => base * k), at = [];
+  if (high) for (const b0 of [0, 0.65]) { let t = b0; for (let i = 0; i < 5; i++) { at.push(t); t += dur + (i === 2 ? 0.084 : 0.042); } }
+  else { let t = 0; for (let i = 0; i < 3; i++) { at.push(t); t += dur + 0.065; } }
+  return at.map(a => ({ at: +a.toFixed(4), dur, freqs, ramp }));
+}
+/** How often a burst is repeated while the condition lasts: a high-priority alarm keeps asking, a medium one says it and
+ *  waits (design; the standard sets the burst, not how often a monitor repeats it). */
+export const ALARM_REPEAT_S = Object.freeze({ high: 2.5, medium: 12 });
+
+/** Tiny WebAudio sound: pulse-oximeter beep (pitch follows SpO2) and the alarm bursts above. Created on first user gesture. */
 export class MonitorSound {
-  constructor() { this.ctx = null; this.on = false; this.lastAlarm = 0; }
+  constructor() { this.ctx = null; this.on = false; this.lastAlarm = { high: -1e9, medium: -1e9 }; }
   enable(v) { this.on = v; if (v && !this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { this.ctx = null; this.on = false; } } if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
   beep(spo2) { if (!this.on || !this.ctx) return; this.tone(spo2 == null ? 760 : 560 + clamp(spo2 - 70, 0, 30) * 12, 0.06, 0.05); }
-  alarm(now) { if (!this.on || !this.ctx || now - this.lastAlarm < 2.0) return; this.lastAlarm = now; [0, 0.16, 0.32].forEach(dl => this.tone(1000, 0.1, 0.06, dl)); }
-  tone(freq, dur, gain, delay = 0) {
+  /** Sound the worst thing the monitor has to say. A high-priority burst also resets the medium clock: while the heart
+   *  has stopped, the learner is not told about the carbon dioxide on top of it. */
+  alarm(now, priority = 'high') {
+    if (!this.on || !this.ctx || !ALARM_REPEAT_S[priority]) return;
+    if (now - this.lastAlarm[priority] < ALARM_REPEAT_S[priority]) return;
+    this.lastAlarm[priority] = now; if (priority === 'high') this.lastAlarm.medium = now;
+    for (const b of alarmBurst(priority)) this.tone(b.freqs, b.dur, 0.055, b.at, b.ramp);
+  }
+  /** freq: one frequency, or the harmonics of a pulse, which are played as one wave of equal partials. */
+  tone(freq, dur, gain, delay = 0, ramp = 0.005) {
     const a = this.ctx, o = a.createOscillator(), gnode = a.createGain(), t0 = a.currentTime + delay;
-    o.type = 'sine'; o.frequency.value = freq; gnode.gain.setValueAtTime(0, t0); gnode.gain.linearRampToValueAtTime(gain, t0 + 0.005); gnode.gain.linearRampToValueAtTime(0, t0 + dur);
+    if (Array.isArray(freq)) { o.setPeriodicWave(this._wave(freq.length)); o.frequency.value = freq[0]; } else { o.type = 'sine'; o.frequency.value = freq; }
+    gnode.gain.setValueAtTime(0, t0); gnode.gain.linearRampToValueAtTime(gain, t0 + ramp); gnode.gain.setValueAtTime(gain, t0 + Math.max(ramp, dur - ramp)); gnode.gain.linearRampToValueAtTime(0, t0 + dur);
     o.connect(gnode).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  /** n partials of equal weight: the five components the standard's pulses are built from. */
+  _wave(n) {
+    const w = (this._waves ||= {}); if (w[n]) return w[n];
+    const real = new Float32Array(n + 1), imag = new Float32Array(n + 1);
+    for (let k = 1; k <= n; k++) imag[k] = 1 / n;
+    return (w[n] = this.ctx.createPeriodicWave(real, imag, { disableNormalization: false }));
   }
 }
