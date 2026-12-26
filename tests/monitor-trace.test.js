@@ -236,3 +236,15 @@ test('one rhythm becomes another without a step in the line: a jump in one sampl
     assert.ok(worst < 0.4, `${a} -> ${b}: ${worst.toFixed(2)} mV in one sample`);                                   // the steepest QRS moves by 0.3 mV a sample
   }
 });
+
+test('the trace runs at the rate the heart has now: the box may average the last beats, the complexes may not', () => {
+  for (const [to, lo, hi] of [['VT_PULSE', 140, 200], ['SVT', 150, 200], ['AV_BLOCK3', 30, 45]]) {
+    const p = mk(); p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true } }); p.run(10);
+    const gen = new EcgGen(); for (let i = 0; i < 3 / DT; i++) gen.step(DT, ecg12(p));
+    p.arrest.setRhythm(to, p.t); const beats = []; let t = 0;
+    for (let i = 0; i < 60; i++) { p.run(0.1); const e = ecg12(p); for (let j = 0; j < 24; j++) { t += DT; gen.step(DT, e); if (gen.rBeat) beats.push(t); } }
+    const first = 60 / gaps(beats)[0], all = gaps(beats).map(x => 60 / x);
+    assert.ok(first > lo && first < hi, `${to}: the very first interval drawn is ${first.toFixed(0)}/min, the heart is at ${Math.round(p.circ.hr)}`);
+    assert.ok(all.every(r => r > lo && r < hi), `${to}: and every one after it (${all.slice(0, 5).map(r => r.toFixed(0))})`);
+  }
+});

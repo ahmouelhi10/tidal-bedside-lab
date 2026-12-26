@@ -168,7 +168,8 @@ export class Monitor {
    *  12-lead sheet reads the same description, so the screen and the paper cannot show two different hearts. Without it the
    *  trace still has the rhythm, but no ST shift and no drug QT. */
   update(realDt, p, ecg = null) {
-    ecg ??= { rhythm: p.arrest.key, rate: Math.round(p.monitor.hr ?? p.circ.hr), morph: p.lytes?.ecg?.(), pace: p.crises?.pacing(p.monitor.hr ?? p.circ.hr) ?? null, vfAmp: p.arrest.vfAmp };
+    const now = p.monitor.hrNow ?? p.monitor.hr ?? p.circ.hr;
+    ecg ??= { rhythm: p.arrest.key, rate: Math.round(now), morph: p.lytes?.ecg?.(), pace: p.crises?.pacing(now) ?? null, vfAmp: p.arrest.vfAmp };
     const measure = !this._ro || this._boxed; this._boxed = false;             // a canvas is measured when its box changed, not every frame (it costs the browser a layout)
     this.resize(measure); const ctx = this.ctx, W = this.cv.width, H = this.cv.height, d = this.dpr, S = this._stripSize(measure);
     const m = p.monitor, f = p.flags, arrested = p.arrest.arrested, key = f.ecgLeads ? p.arrest.key : null;

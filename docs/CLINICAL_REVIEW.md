@@ -201,6 +201,7 @@ The monitor at the bedside was drawing its own waves, so the same patient could 
 | Does the bedside lead II read like a real monitor, above all in complete heart block, ventricular bigeminy, atrial flutter and an inferior infarct? | |
 | Without a pulse the electrodes are given a rate of their own: fibrillation 300, torsades 240, pulseless ventricular tachycardia 180, pulseless electrical activity 55, asystole none. Are those the numbers a monitor would show? | |
 | The screen carries the ST shift and the drug QT of the 12-lead sheet. Real monitors filter the ST segment in their diagnostic mode only. Should the trace keep the shift, or should the app say which filter it is drawing? | |
+| The number in the HR box is an average of the last beats and trails a change of rhythm by a few seconds, while the complexes change at once. Is a 3-second average the right lag to teach? | |
 
 ## 6. Beyond the items above
 

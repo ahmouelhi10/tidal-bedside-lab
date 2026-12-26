@@ -18,7 +18,7 @@ export function ecg12(p) {
   const key = p.arrest.key, m = { ...p.lytes.ecg() }, terr = TERRITORY[p.stTerritory || 'anterior'];
   const st = Object.fromEntries(LEADS.map(l => [l, 0]));
   // a beat that comes down from the atria shows the potassium, the QT and the patterns below; one that starts in the ventricles (tachycardia, escape, pacer) is wide and hides them (REF surawicz2009)
-  const rate = Math.round(p.monitor.hr ?? p.circ.hr), pace = p.crises?.pacing(rate) ?? null, paced = !!pace?.captured;
+  const rate = Math.round(p.monitor.hrNow ?? p.monitor.hr ?? p.circ.hr), pace = p.crises?.pacing(rate) ?? null, paced = !!pace?.captured;   // the rate the complexes are drawn and measured at: what the heart does now, not the averaged number in the box
   const supra = !['VT_PULSE', 'VT_PULSELESS', 'VF', 'TORSADES', 'PEA', 'ASYSTOLE'].includes(key), conducted = supra && !paced && key !== 'AV_BLOCK3', sine = (m.sine || 0) > 0.3, stemi = p.stElevation && supra;
   if (stemi) { for (const l of terr.up) st[l] = l === 'V2' || l === 'V3' ? 3.5 : 2.5; for (const l of terr.down) st[l] = -1.0; }
   if (key === 'AV_BLOCK1') m.prS = (m.prS || 0) + 0.14;   // PR ~300 ms (> 200 ms)

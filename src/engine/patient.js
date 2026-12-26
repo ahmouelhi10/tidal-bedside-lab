@@ -814,7 +814,10 @@ export class Patient {
     // asystole at none (REF erc2025; the exact numbers REF design)
     const hrE = info.perfusing ? this.circ.hr : (this.arrest.key === 'VF' ? 300 : this.arrest.key === 'TORSADES' ? 240 : this.arrest.key === 'VT_PULSELESS' ? 180 : this.arrest.key === 'PEA' ? 55 : 0);
     this.hrSmooth = lag(this.hrSmooth, hrE, dt, 3);
+    // the number in the box is an average of the last beats, as on a real monitor, and so lags a change of rhythm by a few seconds;
+    // the trace is not an average of anything, so it is drawn at the rate the heart has now (hrNow, display only, like hr)
     m.hr = this.flags.ecgLeads ? Math.round(this.hrSmooth) : null;
+    m.hrNow = this.flags.ecgLeads ? Math.round(hrE) : null;
     m.rhythm = this.flags.ecgLeads ? rhythmLabelKey(this.arrest.key, m.hr) : null;   // display only: the rhythm key itself is unchanged
     m.spo2 = this.flags.spo2Probe && this.circ.co > 0.8 ? clamp(Math.round(this.resp.spo2), 0, 100) : null;
     m.sbp = this.flags.aline ? Math.round(this.circ.sbp) : (this.nibp.sbp !== null ? Math.round(this.nibp.sbp) : null);
