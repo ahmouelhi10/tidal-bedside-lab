@@ -69,7 +69,7 @@ export class Respiratory {
     const cc = capContent(sevSat(pA), pA, this.hb);
     this.cv = cc - this.vo2Rest / (this.q0 * 10);
     this.pH = 7.40; this.hco3 = 24; this.sao2 = 0.975; this.pao2 = 95; this.paO2virtual = 0;
-    this.pao2Alv = pA; this.etco2 = 38; this.vaNow = this.va0; this.ve = 6; this.rr = 12; this.vt = 500;
+    this.pao2Alv = pA; this.etco2 = 38; this.vaNow = this.va0; this.ve = 6; this.rr = 12; this.vt = 500; this.vd = this.vdAnat;
     this.vo2Eff = this.vo2Rest; this.dO2 = 0; this.spo2 = 97.5; this.spoBuf = []; this.timeS = 0;
     this.etco2Wave = 0; this.breathPhase = 0; this.fio2Eff = 0.21; this.vco2Eff = this.vco2Rest; this.shunt = 0.02; this.phiNow = this.phi0;
     this.eliminated = 0; this.drive = 1;
@@ -137,7 +137,7 @@ export class Respiratory {
       if (c.niv) { fio2Raw = c.niv.fio2; seal = c.niv.seal; } else { fio2Raw = c.o2 ? c.o2.fio2 : 0.21; seal = c.o2 ? (c.o2.seal ?? 0.85) : 0; }
     }
     va *= c.vaMult ?? 1;                                                              // pneumothorax: dead space and lost compliance (1 when absent)
-    this.rr = v.mode === 'none' || (rr < 0.5) ? 0 : rr; this.vt = vt; this.vaNow = va;
+    this.rr = v.mode === 'none' || (rr < 0.5) ? 0 : rr; this.vt = vt; this.vaNow = va; this.vd = vd;   // dead space of this breath: read by the capnogram (mechanics.js breathShape), it changes no trajectory
     const fio2Eff = (0.21 + (fio2Raw - 0.21) * (v.mode === 'ctrl' ? Math.max(seal, 0.95) : seal)) * (1 - (c.o2Dilution ?? 0));   // nitrous oxide leaving the blood dilutes alveolar oxygen (diffusion hypoxia)
     this.fio2Eff = fio2Eff;
 

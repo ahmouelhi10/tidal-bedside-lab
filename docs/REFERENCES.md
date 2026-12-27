@@ -1,6 +1,6 @@
 # References
 
-Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 232.
+Generated from `src/engine/references.js` by `npm run docs` - do not edit by hand. Total entries: 239.
 
 Every engine constant that is not a pure convention carries a `REF <id>` tag in code, tests or docs; `tests/references.test.js` fails if a cited id is missing from the registry or an entry is never used. Status meanings:
 
@@ -8,7 +8,7 @@ Every engine constant that is not a pure convention carries a `REF <id>` tag in 
 - **SECONDARY** - taken from a review, a software library or a teaching page; the primary paper was not read.
 - **UNVERIFIED** - a design value or textbook recollection. A clinician or physiologist must review it before any educational claim relies on it (see VALIDATION.md).
 
-## Verified (80)
+## Verified (87)
 
 Primary source or two concordant independent sources.
 
@@ -39,6 +39,13 @@ Primary source or two concordant independent sources.
 | `eger1961` | background | Eger EI, Severinghaus JW. The rate of rise of PaCO2 in the apneic anesthetized patient. Anesthesiology 1961;22:419 (citation only) |
 | `ed_apnea` | background | ED RSI apnea blood-gas series, Am J Emerg Med (PaCO2 +11.5 mmHg, pH -0.05; >=60 s apnea -0.15) |
 | `nieuwenhuijs2012` | background | Nieuwenhuijs D et al. Opioid ventilatory depression in post-operative patients. Br J Anaesth 2012 |
+| `babik2012` | cited in code/tests | Babik B et al. Effects of respiratory mechanics on the capnogram phases: importance of dynamic compliance of the respiratory system. Crit Care 2012;16:R177 (PMID 23031408; full text read, values read off figures 2 and 3): ventilated adults, slope of phase III in time as a share of the mean expired CO2: healthy lungs 0.010-0.014 /s (0.4-0.5 mmHg/s) at PEEP 9 to 3, groups with airway disease 0.024-0.062 /s, single patients up to about 6.5 mmHg/s; within a group it rises with airway resistance |
+| `nikhisamuddin2009` | cited in code/tests | Nik Hisamuddin NAR et al. Correlations between capnographic waveforms and peak flow meter measurement in emergency department management of asthma. Int J Emerg Med 2009;2:83 (PMID 20157449, full text read): 100 adults and children with acute asthma breathing alone; from arrival to discharge the slope of phase II hardly changes (2.61 to 2.74 graph units, p = 0.35), that of phase III halves (0.44 to 0.23) and the angle between them closes from 134 to 123 degrees; the shark fin belongs to very severe attacks |
+| `askanazi1979` | cited in code/tests | Askanazi J et al. Patterns of ventilation in postoperative and acutely ill patients. Crit Care Med, February 1979 (PMID 455997, abstract read): the inspiratory share of the breath (TI/TTOT) stays at 0.40-0.46 in acutely ill adults |
+| `tobin1983` | cited in code/tests | Tobin MJ et al. Breathing patterns. 2. Diseased subjects. Chest 1983;84:286 (PMID 6884104, abstract read): the inspiratory share of the breath is reduced to a variable extent in symptomatic asthma and COPD (no figures in the abstract) |
+| `nguyen2012` | cited in code/tests | Nguyen QT, Pastor D, L'Her E. Automatic detection of AutoPEEP during controlled mechanical ventilation. Biomed Eng Online 2012;11:32 (PMID 22715924, abstract read): expiratory flow that has not returned to zero before the next inspiration means intrinsic PEEP |
+| `rossi1985` | cited in code/tests | Rossi A et al. Measurement of static compliance of the total respiratory system in patients with acute respiratory failure during mechanical ventilation: the effect of intrinsic PEEP. Am Rev Respir Dis 1985;131:672 (PMID 4003913, abstract read): the ventilator has to apply a pressure equal to the intrinsic PEEP (up to 7.5 cmH2O) before the next breath starts to flow in |
+| `laghi2011` | cited in code/tests | Laghi F, Goyal A. Auto-PEEP in respiratory failure. Minerva Anestesiol 2011 (PMID 21971439, abstract read): intrinsic PEEP is suspected when flow at the end of expiration is not zero, and measured as the rise of airway pressure during an end-expiratory occlusion |
 | `marsh1991` | cited in code/tests | Marsh B et al. Pharmacokinetic model driven infusion of propofol in children. Br J Anaesth 1991;67:41 (k13 0.0419, k31 0.0033) |
 | `schnider1998` | cited in code/tests | Schnider TW et al. The influence of method of administration and covariates on the pharmacokinetics of propofol in adult volunteers. Anesthesiology 1998;88:1170 (ke0 0.456 per 1999) |
 | `eleveld2018` | cited in code/tests | Eleveld DJ et al. Pharmacokinetic-pharmacodynamic model for propofol for broad application in anaesthesia and sedation. Br J Anaesth 2018;120:942 (typical values verified; V1 6.28; corrigendum PMID 30032904 unread) |

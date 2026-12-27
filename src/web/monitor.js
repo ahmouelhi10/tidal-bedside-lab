@@ -5,6 +5,7 @@
 import { t as tr, rhythmName } from './i18n.js';
 import { vitalAlarms, FLASH_HZ, ALARM_COLOR } from './vitals-strip.js';
 import { forms } from './ecg12-trace.js';
+import { breathTiming } from './breathing.js';
 
 const TAU = Math.PI * 2;
 // Same vital-sign colours as the --v-* tokens in styles.css. Numerics use the system UI font with tabular figures, like current monitors.
@@ -89,10 +90,25 @@ export function pulseWave(pulses, t, rr, range = pulseRange(rr)) {
   let v = 0; for (const p of pulses) v += p.a * onePulse(t - p.t, rr);
   return clamp((v - range[0]) / Math.max(0.05, range[1] - range[0]), -0.15, 1.25);
 }
-/** Expired CO2 as a fraction of its end-tidal value, at a phase 0..1 of the breath (inspiration first). obstruction 0..1 = the "shark fin". */
-export function co2Wave(ph, obstruction = 0) {
-  const obs = clamp(obstruction, 0, 1), L = 0.06 + 0.32 * obs, a = 0.92 - 0.35 * obs;   // bronchospasm: slow upstroke and a rising plateau
-  return ph < 0.38 ? 0 : ph < 0.38 + L ? a * (1 - Math.exp(-3 * (ph - 0.38) / L)) / (1 - Math.exp(-3)) : a + (1 - a) * (ph - 0.38 - L) / (0.62 - L);
+/** The alveolar plateau climbs by this share of the end-tidal value every second in a healthy ventilated adult (REF babik2012: 0.010-0.0135),
+ *  and by this much more for each second that a narrowed airway adds to the emptying of the lung: design, set so that ordinary
+ *  airway disease lands in the 0.024-0.062 that paper gives and the worst bronchospasm near its steepest patients (about 0.17). */
+const PLATEAU = 0.0135, PLATEAU_SLOW = 0.12;
+/** How fast the trace can move, 10 to 90 %: what a sidestream capnograph needs by itself (s; the gas modules of anaesthesia monitors are sold
+ *  with 0.24 to 0.26), and on the way up the time alveolar gas takes to push that of the airways out, as a share of the emptying time of
+ *  the lung. Both design. LN9: an exponential goes from 10 to 90 % in ln 9 time constants. */
+const SENSOR_S = 0.26, FRONT = 0.4, LN9 = Math.log(9);
+/** One breath of the capnogram as a share of the end-tidal value, exactly 1 at the end of expiration, so the top of the trace is the
+ *  number beside it. ph: 0..1 through the breath, from the moment the patient breathes in. b: the breath as the engine describes it
+ *  (mechanics.js breathShape: tTot, tau, slow, vdFrac) and the share of it spent breathing in (iFrac).
+ *  Phase 0: fresh gas washes the sensor. I: the dead space comes back first, with no CO2 in it. II: alveolar gas arrives. III: the plateau.
+ *  When something narrows the airway - bronchospasm, secretions, a bronchoscope in the tube - the plateau tilts, the upstroke leans over a
+ *  little (in acute asthma it hardly changes, REF nikhisamuddin2009), and the angle between them opens into the shark fin. */
+export function co2Wave(ph, { tTot = 5, tau = 0.35, slow = 0, vdFrac = 0.3, iFrac = 1 / 3 } = {}) {
+  const s = (((ph % 1) + 1) % 1) * tTot, ti = iFrac * tTot, te = tTot - ti; if (s < ti) return Math.exp(-s * LN9 / SENSOR_S);
+  const dead = Math.min(tau * vdFrac, 0.3 * te), e = s - ti - dead, E = te - dead; if (e < 0) return 0;      // seconds since alveolar gas reached the sensor, of E
+  const climb = Math.hypot(SENSOR_S, FRONT * tau) / LN9, up = (x) => 1 - Math.exp(-x / climb);
+  return up(e) / up(E) * (1 - Math.min(0.5, (PLATEAU + PLATEAU_SLOW * slow) * E) * (1 - e / E));
 }
 /** Where each row puts its line of text and its trace (canvas px, d = px per CSS px). The trace has a band of its own under the
  *  text. A row with nothing attached (on[i] false) keeps its line of text only and leaves its height to the others. */
@@ -166,8 +182,10 @@ export class Monitor {
 
   /** Advance waveform time by realDt (s) and draw. p: Patient. ecg: what clinical.js ecg12() says of this patient; the printed
    *  12-lead sheet reads the same description, so the screen and the paper cannot show two different hearts. Without it the
-   *  trace still has the rhythm, but no ST shift and no drug QT. */
-  update(realDt, p, ecg = null) {
+   *  trace still has the rhythm, but no ST shift and no drug QT. breath: what mechanics.js breathShape() says of the lung, which the
+   *  ventilator's curves are drawn from too, and which breath the chest on screen is taking (cycles, scene.js breathNow), so that
+   *  the CO2 falls as the chest rises. Without it the trace breathes at the engine's rate, with a healthy lung's shape. */
+  update(realDt, p, ecg = null, breath = null) {
     const now = p.monitor.hrNow ?? p.monitor.hr ?? p.circ.hr;
     ecg ??= { rhythm: p.arrest.key, rate: Math.round(now), morph: p.lytes?.ecg?.(), pace: p.crises?.pacing(now) ?? null, vfAmp: p.arrest.vfAmp };
     const measure = !this._ro || this._boxed; this._boxed = false;             // a canvas is measured when its box changed, not every frame (it costs the browser a layout)
@@ -178,8 +196,12 @@ export class Monitor {
     const n = Math.min(24, Math.round(clamp(realDt, 0, 0.1) / SAMPLE + (this._rest || 0))); this._rest = clamp(realDt, 0, 0.1) / SAMPLE + (this._rest || 0) - n;   // whole samples; what is left waits for the next frame
     const cprHz = p.cpr.stats && p.cpr.stats.lastAge < 1.5 && p.cpr.stats.rate > 0 && arrested ? p.cpr.stats.rate / 60 : 0;
     const perf = p.arrest.info.perfusing && p.circ.sbp > 40, sbp = p.circ.sbp, dbp = p.circ.dbp, rr = 60 / clamp(p.circ.hr || 70, 30, 250), etco2 = p.resp.etco2;
-    // capnography breath rate: controlled ventilation during 30:2 CPR arrives as discrete breaths (display at the engine's effective rate)
-    const capRR = p.resp.rr > 0.5 ? p.resp.rr : 0;
+    // capnography breath rate. After an apnoea no CO2 reaches the sensor until a breath has gone in: in 30:2 the first one can be 15 s away
+    const capRR = p.resp.rr > 0.5 ? p.resp.rr : 0; if (!capRR) this._noBreath = true;
+    // the breath follows the chest: the distance to it is spread over this frame's samples; a long way behind means another patient or another breath, so it goes straight there
+    const br = { tTot: 60 / (capRR || 12), iFrac: breathTiming(p).ti, ...breath }, behind = br.cycles == null ? null : (((br.cycles - this.breathPhase) % 1) + 1) % 1;
+    if (behind > 0.5) this.breathPhase = br.cycles % 1;
+    const breathStep = behind === null ? SAMPLE * capRR / 60 : behind > 0.5 || !n ? 0 : behind / n;
     // new compressions draw their own pulses on the pressure and pleth traces
     const evs = p.cpr.events, newest = evs.length ? evs[evs.length - 1].t : -1;
     if (arrested && newest > this.lastComp && cprHz > 0) this.compressions.push({ t: this.t + 0.02, a: 1 });
@@ -205,8 +227,8 @@ export class Monitor {
       const e = this.ecg.step(SAMPLE, ctxE);
       if (this.ecg.rBeat) { this.pulses.push({ t: this.t + QRS_AT + 0.18, a: this.ecg.strength }); if (this.onBeat && (f.ecgLeads ? perf || key === 'PEA' : f.spo2Probe && perf)) this.onBeat(m.spo2); }   // the pulse reaches the finger and the wrist about 0.2 s after the R wave
       const pulse = perf ? pulseWave(this.pulses, this.t, rr, this._range) : 0, press = cprHz > 0 ? cprK * clamp(pulseWave(this.compressions, this.t, 0.55), 0, 1) : 0;
-      if (capRR > 0) this.breathPhase = (this.breathPhase + SAMPLE * capRR / 60) % 1;
-      const abp = perf ? dbp + pulse * (sbp - dbp) : arrested ? Math.max(5, dbp) + press * Math.max(0, sbp - dbp) : 0, co2 = capRR > 0 ? co2Wave(this.breathPhase, p.crises?.br ?? 0) * etco2 : 0;
+      this.breathPhase = (this.breathPhase + breathStep) % 1; if (capRR && this.breathPhase > br.iFrac / 2 && this.breathPhase < br.iFrac) this._noBreath = false;
+      const abp = perf ? dbp + pulse * (sbp - dbp) : arrested ? Math.max(5, dbp) + press * Math.max(0, sbp - dbp) : 0, co2 = capRR && !this._noBreath ? co2Wave(this.breathPhase, br) * etco2 : 0;
       E[k] = put(0, rows[0].on ? 0.58 - e * 0.44 : 0.5); P[k] = put(1, rows[1].on ? 0.86 - (perf ? pulse * amp : press * 0.5) * 0.6 : 0.5);
       A[k] = put(2, rows[2].on ? 0.97 - (abp / top) * 0.94 : 0.5); C[k] = put(3, rows[3].on ? 0.94 - (co2 / ctop) * 0.9 : 0.5);
       if (S) (this._stripBuf ||= new Float32Array(32))[k] = S.cv.height * (0.6 - (f.ecgLeads ? e : 0) * 0.36);

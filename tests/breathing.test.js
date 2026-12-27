@@ -1,7 +1,7 @@
 // Visible breathing pattern (src/web/breathing.js): the shape and the clinical signs the 3D chest must show.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { breathPose, breathWave, drapeWeights } from '../src/web/breathing.js';
+import { breathPose, breathTiming, breathWave, drapeWeights } from '../src/web/breathing.js';
 
 const base = (o = {}) => ({ resp: { rr: 14, vt: 500 }, airway: { device: 'none', patency: 1 }, vent: { mode: 'spont' }, chest: {}, tube: {}, crises: { br: 0 }, neuraxial: { active: false, seg: 31 }, o2: null, ...o });
 const peak = (p, n = 2) => { let L = 0, R = 0, A = 0, Lmin = 0; for (let i = 0; i < 200; i++) { const s = breathPose(p, n + i / 200); L = Math.max(L, s.L); R = Math.max(R, s.R); A = Math.max(A, s.A); Lmin = Math.min(Lmin, s.L); } return { L, R, A, Lmin }; };
@@ -19,9 +19,13 @@ test('spontaneous supine breathing: the abdomen leads and moves more than the ch
   assert.ok(Math.abs(k.L - k.R) < 1e-9, 'symmetrical');
 });
 
-test('positive-pressure ventilation: chest-dominant', () => {
-  const k = peak(base({ airway: { device: 'ett', patency: 1 }, vent: { mode: 'ctrl' } }));
-  assert.ok(k.L > k.A, JSON.stringify(k));
+test('positive-pressure ventilation: chest-dominant, through whatever the gas is pushed in by', () => {
+  for (const airway of [{ device: 'ett', patency: 1 }, { device: 'sga', patency: 1 }, { device: 'none', patency: 1 }]) {   // tube, supraglottic airway, a bag on a mask
+    const k = peak(base({ airway, vent: { mode: 'ctrl' } }));
+    assert.ok(k.L > k.A, `${airway.device}: ${JSON.stringify(k)}`);
+  }
+  const { ti, ppv } = breathTiming(base({ vent: { mode: 'ctrl' } }));
+  assert.ok(ppv && Math.abs(ti - 1 / 3) < 1e-9, 'a pushed breath goes in over a third of the cycle, as the ventilator is set to 1:2');
 });
 
 test('endobronchial (right mainstem) tube: the left chest barely moves', () => {

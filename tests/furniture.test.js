@@ -6,6 +6,7 @@ import { CAMERAS, TALL } from '../src/web/scene.js';
 import { mechanics, waveAt } from '../src/engine/mechanics.js';
 import { drawVent, ventReadout } from '../src/web/vent-screen.js';
 import { breathWave } from '../src/web/breathing.js';
+import fs from 'node:fs';
 import { mk } from './helpers/bots.js';
 import { bay } from './helpers/bay.js';
 import { blocked, bounds, loose, nearest, points, wellFormed } from './helpers/mesh.js';
@@ -50,6 +51,52 @@ test("the ventilator's screen shows what it is set to, in the learner's language
     const curves = g.lines.filter(l => l.length > 20); assert.equal(curves.length, 3, 'pressure, flow, volume'); curves.forEach((l, i) => { for (const [, y] of l) assert.ok(y >= i * H / 3 && y <= (i + 1) * H / 3, `curve ${i} leaves its lane at ${y.toFixed(0)}`); });
   }
   const g = pen(); drawVent(g, W, H, mk(), false, { mechanics, waveAt }, words); assert.deepEqual(g.said, ['EN VEILLE']); assert.deepEqual(ventReadout(mk(), false, words).rows, []);
+});
+
+test('the machine breathes for the patient through everything its tubes can be connected to', () => {
+  const sleep = (p) => { p.dispatch({ type: 'iv.access' }); p.dispatch({ type: 'drug.bolus', drug: 'propofol', amount: 180 }); p.dispatch({ type: 'drug.bolus', drug: 'rocuronium', amount: 100 }); p.run(75); return p; };
+  const go = (p) => { p.dispatch({ type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: 500, fio2: 1, peep: 5 } }); p.run(20); return p; };
+  const ways = {
+    'a tracheal tube': [0.0058, () => { const p = sleep(mk()); for (let i = 0; i < 5 && !p.airway.intubated; i++) { p.dispatch({ type: 'airway.intubate' }); p.run(40); } assert.ok(p.airway.intubated); return go(p); }],
+    'a supraglottic airway': [0.0078, () => { const p = sleep(mk()); assert.ok(p.dispatch({ type: 'airway.set', device: 'sga' }).ok); p.run(20); return go(p); }],
+    'a surgical airway': [0.0052, () => { const p = sleep(mk()); assert.ok(p.dispatch({ type: 'procedure.cricothyroidotomy', technique: 'scalpel_bougie', approach: 'palpate' }).ok); p.run(150); assert.equal(p.airway.device, 'fona'); return go(p); }],
+  };
+  const far = (a, b) => Math.hypot(...a.map((v, k) => v - b[k]));
+  for (const [name, [rad, make]] of Object.entries(ways)) {
+    const p = make(), B = bay({}); let hi = 0, lo = 9, limbs = 0, circuit = null, tube = null;
+    for (let i = 0; i < 200; i++) {
+      const L = B.frame(p, 1 / 30), d = L.find(q => q.mesh === 'bellows'); if (d) { const h = d.M[5] * F.MOVING.bellowsH; hi = Math.max(hi, h); lo = Math.min(lo, h); }
+      const corr = L.filter(q => q.o?.hose?.rings === 42); limbs = Math.max(limbs, corr.length); if (corr.length) circuit = corr;
+      tube ||= L.find(q => q.o?.hose && Math.abs(q.o.hose.r - rad) < 1e-6)?.o.hose;
+    }
+    assert.ok(hi - lo > 0.01, `${name}: the bellows pumps (${(lo * 100).toFixed(1)}-${(hi * 100).toFixed(1)} cm)`);
+    assert.equal(limbs, 2, `${name}: two corrugated limbs run to the machine`);
+    for (const q of circuit) assert.ok(nearest(M.vent, [q.o.hose.c[0] - VENT[0], q.o.hose.c[1], q.o.hose.c[2] - VENT[1]]) < 0.02, `${name}: a limb ends at a socket on the machine`);
+    // the circuit is joined to the device in the patient: the Y-piece sits on its connector, not in the air beside it
+    assert.ok(tube, `${name}: the device is drawn`);
+    assert.ok(far(circuit[0].o.hose.a, tube.c) < 0.12, `${name}: the circuit starts ${(far(circuit[0].o.hose.a, tube.c) * 100).toFixed(0)} cm past the end of the tube (catheter mount and Y-piece)`);
+    const toward = circuit[0].o.hose.a.map((v, k) => v - tube.a[k]), along = tube.c.map((v, k) => v - tube.a[k]);
+    assert.ok(toward.reduce((s, v, k) => s + v * along[k], 0) > 0, `${name}: and it continues the way the tube points, not back into the patient`);
+  }
+  // a person squeezing a bag on a mask instead: the machine stays on standby and nothing runs to it
+  const bagged = go(sleep(mk())), B = bay({}); let seen = 0, tall = 0;
+  for (let i = 0; i < 120; i++) { const L = B.frame(bagged, 1 / 30); seen = Math.max(seen, L.filter(q => q.o?.hose?.rings === 42).length); tall = Math.max(tall, (L.find(q => q.mesh === 'bellows')?.M[5] || 0) * F.MOVING.bellowsH); }
+  assert.equal(B.scene.onVent, false, 'nobody put the machine on a mask'); assert.equal(seen, 0, 'and no circuit runs to the patient');
+  assert.ok(tall < 0.08, 'the bellows lies collapsed');
+});
+
+test("the curves on the machine's screen follow the breath the chest is taking, not a clock of their own", () => {
+  const pen = () => { const lines = []; return { lines, fillRect() {}, fillText() {}, beginPath() { lines.push([]); }, moveTo(x, y) { lines.at(-1).push([x, y]); }, lineTo(x, y) { lines.at(-1).push([x, y]); }, stroke() {} }; };
+  const p = ventilated({ rate: 12 }), words = { rr: 'RR', peep: 'PEEP', standby: 'STANDBY' }, eng = { mechanics, waveAt };
+  const far = (cycles) => { const g = pen(); drawVent(g, 352, 240, p, true, eng, words, cycles); const c = g.lines.filter(l => l.length > 2); assert.equal(c.length, 3, 'pressure, flow, volume'); return Math.max(...c[0].map(([x]) => x)); };
+  const quarter = far(0.5), most = far(1.9);
+  assert.ok(most > 3 * quarter, `half a breath in draws ${quarter.toFixed(0)} px, nearly two breaths ${most.toFixed(0)} px`);
+  assert.ok(Math.abs(far(1.0) / most - 0.5) < 0.06, 'the pen is where the clock says it is');
+  assert.ok(Math.abs(far(5.0) - far(1.0)) < 2, 'and the screen holds two breaths, over and over');
+  // the scene gives it the same clock as the chest and the bellows (scene.js breathNow)
+  const scene = fs.readFileSync(new URL('../src/web/scene.js', import.meta.url), 'utf8');
+  assert.match(scene, /drawVent\([^\n]*this\.breathNow\.cycles\)/, 'the screen is drawn on the breath the chest is taking');
+  assert.match(scene, /breathWave\(this\.breathNow\.cycles/, 'and so is the bellows');
 });
 
 test('the bellows sinks by the breath it gives and rises again; it lies collapsed when the patient breathes alone', () => {

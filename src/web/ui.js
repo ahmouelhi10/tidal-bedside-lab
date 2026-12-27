@@ -1121,10 +1121,10 @@ export class UI {
       ['mpaw', t('mech_mpaw'), m.mpaw, 'cmH₂O'], ['crs', 'Crs', m.crs, 'mL/cmH₂O'], ['rrs', 'Rrs', m.rrs, 'cmH₂O/L/s'], ['flow', t('mech_flow'), m.flow, 'L/min']];
     const sig = rows.map(r => r[2]).join('|');
     if (sig !== d.sig) { d.sig = sig; d.vals.replaceChildren(...rows.map(([k, lab, v, u]) => el('div', { class: 'mv' + (warn(k, v) ? ' warn' : ''), title: t('mech_tip_' + k) }, el('span', { text: lab }), el('b', { text: String(v) }), el('i', { text: u })))); }
-    // curves over two breaths; the sweep follows simulated time
-    const c = d.cv, g = c.getContext('2d'), W = c.width, H = c.height, tTot = m.ti + m.te, span = 2 * tTot, now = p.t % span;
+    // curves over two breaths; the sweep follows the breath the chest is taking, like the ventilator's own screen
+    const c = d.cv, g = c.getContext('2d'), W = c.width, H = c.height, tTot = m.ti + m.te, span = 2 * tTot, now = ((this.scene.breathNow?.cycles ?? p.t / tTot) % 2) * tTot;
     g.clearRect(0, 0, W, H);
-    const lanes = [['p', '#ffc23d', Math.max(20, m.ppeak * 1.2), 0, 'Paw'], ['f', '#4cc3ff', Math.max(30, 1.15 * Math.abs(m.flow), 1.15 * m.vt * 0.06 / m.tau), -1, t('mech_flow')], ['v', '#3ee08f', Math.max(300, m.vt * 1.2), 0, 'V']];
+    const lanes = [['p', '#ffc23d', Math.max(20, m.ppeak * 1.2), 0, 'Paw'], ['f', '#4cc3ff', Math.max(30, 1.15 * m.flow, -1.15 * waveAt(m, m.ti + 1e-6).f), -1, t('mech_flow')], ['v', '#3ee08f', Math.max(300, m.vt * 1.2), 0, 'V']];
     lanes.forEach(([k, col, max, sym, lab], i) => {
       const y0 = i * H / 3, h = H / 3 - 6, base = sym < 0 ? y0 + h / 2 : y0 + h, sc = sym < 0 ? h / 2 / max : h / max;
       g.strokeStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(0, base); g.lineTo(W, base); g.stroke();

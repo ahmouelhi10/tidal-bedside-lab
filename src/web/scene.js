@@ -1,7 +1,7 @@
 // 3D clinical scene: an emergency bay (room, bed, equipment, staff), the procedural patient, camera orbit, hotspot picking and
 // world-to-screen projection for the floating markers. Read-only view of engine state.
 import { PAD_TURN, neckUp, Gestures } from './gestures.js';
-import { breathPose, breathFrame, breathWave, drapeWeights } from './breathing.js';
+import { breathPose, breathFrame, breathTiming, breathWave, drapeWeights } from './breathing.js';
 import { buildDrape, buildGown, buildSleeve, gridOf, survey, tuckIn } from './gl/drape.js';
 import { FaceAnim } from './face.js';
 import { CprAnim } from './cpr-anim.js';
@@ -11,7 +11,7 @@ import { PupilAnim } from './pupils.js';
 import { bloodState } from './blood.js';
 import { WakeAnim, movePoint, reachPose } from './wake-anim.js';
 import { BedAnim, bendPoint, bendWeight, turnDir } from './bed.js';
-import { RescuerAnim, posture, rescuerFlex, bagger } from './rescuer-anim.js';
+import { RescuerAnim, posture, rescuerFlex, bagger, BAG_BREATH_S } from './rescuer-anim.js';
 import { DripAnim, dropAt } from './drip.js';
 import { syringePumps, pumpScreen, SYRINGE_ML } from './syringe.js';
 import { injectionPlan } from './injection.js';
@@ -759,10 +759,10 @@ export class Scene {
     r.draw(g.stand, mat4.translation(STAND[0], 0, STAND[1]), satin);                                                       // the monitor's stand (the monitor itself: draw)
     // anaesthesia machine at the head of the bed (its shadow stays when it is cut away)
     if (r.mode === 'main' && this.outOfShot?.vent) return;
-    const at = (v) => mat4.translation(VENT[0] + v[0], v[1], VENT[2] + v[2]), on = p.vent.mode === 'ctrl' && !this.bag && !!(p.airway.device === 'ett' || p.airway.device === 'bvm' || p.o2);
+    const at = (v) => mat4.translation(VENT[0] + v[0], v[1], VENT[2] + v[2]), on = this.onVent;
     r.draw(g.vent, at([0, 0, 0]), satin);
     // the bellows stands full at the end of expiration and sinks by the volume it gives with each breath; without a ventilated patient it lies collapsed
-    const give = on ? clamp(p.vent.vt, 0, 1500) * 1e-6 / (Math.PI * 0.060 ** 2) * breathWave(this.breathPh / (Math.PI * 2), 0.33, 5, true) : 0, tall = on ? 0.212 - give : 0.055;
+    const give = on ? clamp(p.vent.vt, 0, 1500) * 1e-6 / (Math.PI * 0.060 ** 2) * breathWave(this.breathNow.cycles, breathTiming(p).ti, 5, true) : 0, tall = on ? 0.212 - give : 0.055;
     r.draw(g.bellows, mat4.multiply(at(MOVING.bellows), mat4.scaling(1, tall / MOVING.bellowsH, 1)), { color: [0.16, 0.17, 0.19], spec: 0.25 });
     r.draw(g.dome, at(MOVING.bellows), { color: [0.85, 0.93, 0.97], alpha: 0.16, spec: 0.9 });
     const vs = SCREENS.vent, tex = r.mode === 'main' && this._ventScreen(p, on);
@@ -771,9 +771,9 @@ export class Scene {
   /** The ventilator's screen (vent-screen.js), drawn again at most five times a second and only while something on it changes. */
   _ventScreen(p, on) {
     if (typeof document === 'undefined') return null;
-    const v = p.vent, words = { rr: tr('vent_rr'), peep: tr('vent_peep'), standby: tr('vent_standby') }, key = on ? [v.vt, v.rate, v.peep, v.fio2, words.rr, Math.floor(p.t * 5)].join() : words.standby;
+    const v = p.vent, words = { rr: tr('vent_rr'), peep: tr('vent_peep'), standby: tr('vent_standby') }, key = on ? [v.vt, v.rate, v.peep, v.fio2, words.rr, Math.floor(this.t * 5)].join() : words.standby;
     const S = this._ventScr ||= { c: Object.assign(document.createElement('canvas'), { width: 352, height: 240 }), tex: null, key: null };
-    if (S.key !== key) { S.key = key; drawVent(S.c.getContext('2d'), 352, 240, p, on, this.mech, words); if (S.tex) this.r.updateTexture(S.tex, S.c); else S.tex = this.r.createTexture(S.c); }
+    if (S.key !== key) { S.key = key; drawVent(S.c.getContext('2d'), 352, 240, p, on, this.mech, words, this.breathNow.cycles); if (S.tex) this.r.updateTexture(S.tex, S.c); else S.tex = this.r.createTexture(S.c); }
     return S.tex;
   }
 
@@ -829,12 +829,16 @@ export class Scene {
     const skin = skinColor(SKIN_TONES[this.tone] || SKIN_TONES[2], { cyanosis: cyan, pallor: clamp(pallor, 0, 1), flush: Math.max(clamp((p.therm.tc - 37.8) / 2, 0, 1), sk.flush) });
     // breathing: from the engine respiratory rate and tidal volume; ventilated chest rise during BVM / vent
     const rrNow = p.resp.rr;
-    this.breathPh += realDt * (rrNow / 60) * Math.PI * 2;
+    this.breathPh += realDt * (rrNow / 60) * Math.PI * 2; const cycles = this.breathPh / (Math.PI * 2);
     const cprOn = !!(p.cpr?.mode && p.cpr.mode !== 'off'), awd = p.airway?.device;
     if ((cprOn || p.arrest?.arrested) && !this._rescP) this.loadRescuers();   // first CPR or arrest: the rescuers arrive a moment later
     const bmv = !cprOn && p.vent?.mode === 'ctrl' && !p.airway?.intubated && awd !== 'sga' && awd !== 'ett';   // bag-mask ventilation with a pulse: a bag and mask, not a ventilator circuit
-    this.bag = (cprOn && this.rescuers?.length) || bmv ? bagger(p, true) : null;   // a rescuer bagging at the head: the chest rises with each squeeze
-    const bp = breathPose(p, this.bag ? this.bag.cycles : this.breathPh / (Math.PI * 2)), breath = [bp.L, bp.R, bp.A];   // left chest, right chest, abdomen (breathing.js)
+    this.bag = (cprOn && this.rescuers?.length) || bmv ? bagger(p, true, cycles) : null;   // a rescuer bagging at the head: the chest rises with each squeeze
+    // the breath the chest is taking, for the capnogram and the ventilator's curves. A bagged breath goes in at the same pace whatever the rate, and the lung rests until the next one
+    const bagIn = breathTiming(p).ti * BAG_BREATH_S; this.breathNow = this.bag?.cpr ? { cycles: this.bag.cycles, tTot: BAG_BREATH_S } : { cycles, ...(this.bag && { iFrac: Math.min(0.6, bagIn * rrNow / 60) }) };
+    // the ventilator breathes for the patient through whatever its tubes can be connected to, and nobody else is doing it
+    this.onVent = p.vent.mode === 'ctrl' && !this.bag && (!!p.airway.intubated || ['ett', 'sga', 'fona'].includes(awd) || !!p.o2);
+    const bp = breathPose(p, this.bag ? this.bag.cycles : cycles), breath = [bp.L, bp.R, bp.A];   // left chest, right chest, abdomen (breathing.js)
     // compressions: animate each engine compression event
     const cpr = this.cprAnim.update(realDt, p);              // sternum travel, mattress sink, head, arms, belly (cpr-anim.js)
     this.compAmt = cpr.sternum;
@@ -1061,13 +1065,20 @@ export class Scene {
       hose(st, [st[0] - 0.01, st[1] + 0.08, st[2]], fil, 0.0011, [0.95, 0.96, 0.97], { alpha: 0.8, spec: 0.9 });
       disc(fil, [0, 1, 0], [1, 0, 0], 0.017, 0.017, [0.97, 0.85, 0.2], { spec: 0.5 });
     }
-    // airway devices
-    const dev = p.airway.device;
+    // airway devices. circuitAt: the connector the breathing circuit goes on, at the mouth or, after a surgical airway, at the neck; it stays where the circuit holds it when the head turns
+    const dev = p.airway.device, sga = dev === 'sga', nf = dev === 'fona' ? SF('neck') || { p: W.neck, n: [0, 1, 0] } : null;
+    const circuitAt = nf ? vec3.add(nf.p, vec3.scale(neckUp(nf.n), 0.095)) : sga || dev === 'ett' || p.airway.intubated ? [W.airway[0] + 0.195, W.airway[1] + 0.079, W.airway[2] + (sga ? 0 : 0.01)] : up([face[0] + 0.21, face[1] + 0.07, face[2]], 0.03);
+    const connector = vec3.sub(circuitAt, [0.025, 0.004, 0]);      // the 15 mm connector on the end of the tube
     if (p.o2 && dev !== 'ett') blob(this.moved([face[0] + 0.02, face[1] + 0.035, face[2]]), 0.075, 0.05, 0.065, [0.7, 0.85, 0.9], { alpha: 0.55, spec: 0.5 });
     if ((dev === 'ett' || p.airway.intubated) && dev !== 'fona' && this.gest.ok('ett', this.t)) {   // clear PVC tube with its blue line, taped at the corner of the mouth, 15 mm connector
-      const m0 = this.moved(up(W.airway, 0.006)), m1 = this.moved(up([W.airway[0] + 0.07, W.airway[1], W.airway[2] + 0.01], 0.05)), m2 = up([W.airway[0] + 0.17, W.airway[1], W.airway[2] + 0.01], 0.075);   // the tube turns with the head; the connector stays with the circuit
-      hose(m0, m1, m2, 0.0058, [0.88, 0.94, 0.96], { alpha: 0.8, spec: 1 }); seg(m2, [m2[0] + 0.025, m2[1] + 0.004, m2[2]], 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
+      const m0 = this.moved(up(W.airway, 0.006)), m1 = this.moved(up([W.airway[0] + 0.07, W.airway[1], W.airway[2] + 0.01], 0.05));   // the tube turns with the head
+      hose(m0, m1, connector, 0.0058, [0.88, 0.94, 0.96], { alpha: 0.8, spec: 1 }); seg(connector, circuitAt, 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
       seg(this.moved(up([W.airway[0] - 0.005, W.airway[1], W.airway[2] - 0.035], 0.004)), this.moved(up([W.airway[0] + 0.01, W.airway[1], W.airway[2] + 0.04], 0.004)), 0.004, [0.93, 0.92, 0.86], { spec: 0.1 });   // tape
+    }
+    if (sga) {                                                 // supraglottic airway: its wide tube comes out in the middle of the mouth and bends toward the circuit, or goes straight up to the bag in a rescuer's hands
+      const f = SF('face') || { p: W.face, n: [0, 1, 0] }, bagged = this.bag && !this.bag.mask, end = bagged ? vec3.add(f.p, vec3.scale(f.n, 0.045)) : connector;
+      hose(this.moved(up(W.airway, 0.002)), this.moved(up([W.airway[0] + (bagged ? 0.005 : 0.05), W.airway[1], W.airway[2]], bagged ? 0.03 : 0.065)), end, 0.0078, [0.93, 0.94, 0.88], { alpha: 0.92, spec: 0.7 });
+      if (!bagged) seg(connector, circuitAt, 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
     }
     if (p.tube?.scopeIn) {                                     // bronchoscope: insertion cord into the tube connector, control body held above the head, light cable
       const port = up([W.airway[0] + 0.2, W.airway[1], W.airway[2]], 0.075), body = [port[0] + 0.02, port[1] + 0.34, port[2] + 0.16], top = [body[0] + 0.03, body[1] + 0.13, body[2]];
@@ -1076,9 +1087,8 @@ export class Scene {
       seg(body, top, 0.018, [0.12, 0.13, 0.15], { spec: 0.5 }); blob(top, 0.022, 0.016, 0.022, [0.15, 0.16, 0.18], { spec: 0.6 });
       seg([body[0], body[1] + 0.05, body[2] - 0.02], [body[0] + 0.25, body[1] - 0.05, body[2] - 0.35], 0.006, [0.1, 0.1, 0.11]);   // light cable, routed behind the head
     }
-    if (p.vent.mode === 'ctrl' && (dev === 'ett' || dev === 'bvm' || p.o2) && !this.bag) {   // (a bag in a rescuer's hands instead: below)
-      const y0 = up([face[0] + 0.21, face[1] + 0.07, face[2]], 0.03), y1 = [y0[0] + 0.06, y0[1] + 0.02, y0[2]];
-      seg(y0, y1, 0.009, [0.9, 0.92, 0.93], { spec: 0.6 });                                                  // catheter mount + Y-piece
+    if (this.onVent) {                                        // (a bag in a rescuer's hands instead: below)
+      const y1 = vec3.add(circuitAt, [0.06, 0.02, 0]); seg(circuitAt, y1, 0.009, [0.9, 0.92, 0.93], { spec: 0.6 });   // catheter mount + Y-piece
       for (const k of [-1, 1]) {                                                                            // inspiratory and expiratory limbs, corrugated
         const a = [y1[0], y1[1], y1[2] + k * 0.012], ctrl = [y1[0] + 0.25, y1[1] + 0.25, y1[2] + k * 0.08 + 0.1], b = plugAt(VENT, PORTS.limbs[k < 0 ? 0 : 1]);
         line(a, ctrl, b, 0.0108, k < 0 ? [0.42, 0.60, 0.78] : [0.84, 0.87, 0.90], { rings: 42, spec: 0.35 });

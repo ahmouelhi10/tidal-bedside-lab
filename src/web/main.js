@@ -5,7 +5,7 @@ import { SCENARIOS } from '/engine/scenarios.js';
 import { rhythmNews } from '/engine/rhythm.js';
 import { ecg12 } from '/engine/clinical.js';
 import { alarmState } from './vitals-strip.js';
-import { mechanics, waveAt } from '/engine/mechanics.js';
+import { mechanics, waveAt, breathShape } from '/engine/mechanics.js';
 const SCEN_KIND = Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [k, v.kind]));
 import { Monitor, MonitorSound } from './monitor.js';
 import { Scene } from './scene.js';
@@ -142,6 +142,9 @@ window.addEventListener('keydown', (e) => {
   else if (/^[1-5]$/.test(e.key)) sim.setSpeed([1, 2, 5, 10, 30][Number(e.key) - 1]);
 });
 
+/** The breath the monitor draws: how this lung empties (the ventilator's curves read the same), and which breath the chest on screen is taking.
+ *  Fast-forwarded, the breaths of 30:2 go by too quickly to be drawn, so the trace keeps a pace of its own. */
+const breathOf = (p) => ({ ...breathShape(p), ...(scene.bag?.cpr && sim.speed > 1 ? null : scene.breathNow) });
 let last = performance.now(), uiAcc = 0, alarmCheck = 0, insetAcc = 0;
 function loop(now) {
   const ms = now - last, dt = Math.min(0.25, ms / 1000); last = now;
@@ -151,11 +154,11 @@ function loop(now) {
   insetAcc += dt; if (insetAcc > 0.2) { insetAcc = 0; ui.updateInsets?.(); }
   try {
     if (ui.menuOpen) {                                          // case menu: slowly orbit the patient being built
-      if (sim.previewPatient) { monitor.update(dt, sim.previewPatient, ecg12(sim.previewPatient)); scene.draw(dt, sim.previewPatient); }
+      if (sim.previewPatient) { monitor.update(dt, sim.previewPatient, ecg12(sim.previewPatient), breathOf(sim.previewPatient)); scene.draw(dt, sim.previewPatient); }
     } else if (live) {
       const p = live;
       sim.frame(dt);
-      monitor.update(dt, p, ecg12(p));                          // the monitor draws what the 12-lead sheet reads: one description, two drawings
+      monitor.update(dt, p, ecg12(p), breathOf(p));             // the monitor draws what the 12-lead sheet reads and the breath the chest takes: one description, two drawings
       scene.draw(dt, p);
       ui.updatePins();
       uiAcc += dt; if (uiAcc > 0.1) { uiAcc = 0; ui.refresh(); }

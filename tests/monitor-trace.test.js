@@ -188,7 +188,8 @@ test('a demand pacer with the ECG leads off is still silent while the patient be
 
 test('what the monitor draws is what the reading says: the render loop hands it the same description', () => {
   const main = fs.readFileSync(new URL('../src/web/main.js', import.meta.url), 'utf8');
-  assert.match(main, /monitor\.update\(dt, p, ecg12\(p\)\)/, 'the bedside trace and the printed sheet read one description');
+  assert.match(main, /monitor\.update\(dt, p, ecg12\(p\), breathOf\(p\)\)/, 'the bedside trace and the printed sheet read one description, and the capnogram the breath the chest takes');
+  assert.match(main, /breathOf = \(p\) => \(\{ \.\.\.breathShape\(p\), [^\n]*scene\.breathNow/, 'which is the lung the ventilator curves use and the scene\'s own breath clock');
   const mon = fs.readFileSync(new URL('../src/web/monitor.js', import.meta.url), 'utf8');
   assert.match(mon, /import \{ forms \} from '\.\/ecg12-trace\.js'/, 'and the beats are drawn from the same shapes');
 });

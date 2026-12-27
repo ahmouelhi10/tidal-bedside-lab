@@ -8,8 +8,9 @@ export function ventReadout(p, on, words) {
   const v = p.vent; if (!on) return { on: false, mode: words.standby, rows: [] };
   return { on: true, mode: 'VC', rows: [['VT', String(Math.round(v.vt)), 'mL'], [words.rr, String(Math.round(v.rate)), '/min'], [words.peep, String(Math.round(v.peep ?? 0)), 'cmH₂O'], ['FiO₂', String(Math.round((v.fio2 ?? 0.21) * 100)), '%']] };
 }
-/** Draw it on the 2D context g (W x H pixels). eng: { mechanics, waveAt } from the engine. */
-export function drawVent(g, W, H, p, on, eng, words) {
+/** Draw it on the 2D context g (W x H pixels). eng: { mechanics, waveAt } from the engine. cycles: which breath it is, and how far
+ *  into it: the scene's clock, so the curves move with the chest and the bellows. */
+export function drawVent(g, W, H, p, on, eng, words, cycles = p.t * p.vent.rate / 60) {
   const r = ventReadout(p, on, words), cols = Math.round(W * 0.66), m = on && eng ? eng.mechanics(p) : null;
   g.fillStyle = '#04080a'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle'; g.textAlign = 'left';
   if (!r.on) { g.fillStyle = '#7f939b'; g.font = `600 ${Math.round(H * 0.13)}px system-ui, sans-serif`; g.textAlign = 'center'; g.fillText(r.mode, W / 2, H / 2); return r; }
@@ -19,8 +20,8 @@ export function drawVent(g, W, H, p, on, eng, words) {
     g.fillStyle = '#eaf6f8'; g.font = `bold ${Math.round(H * 0.135)}px system-ui, sans-serif`; g.fillText(value, cols + 8, y + H * 0.04);
   });
   if (!m) return r;
-  // the flow's lane must hold the start of expiration, VT / tau in L/min, which is faster than the breath in
-  const span = 2 * (m.ti + m.te), now = p.t % span, top = { p: Math.max(20, m.ppeak * 1.2), f: Math.max(30, 1.15 * m.flow, 1.15 * m.vt * 0.06 / m.tau), v: Math.max(300, m.vt * 1.2) };
+  // the flow's lane must hold the start of expiration, which is faster than the breath in
+  const span = 2 * (m.ti + m.te), now = (cycles % 2) * span / 2, top = { p: Math.max(20, m.ppeak * 1.2), f: Math.max(30, 1.15 * m.flow, -1.15 * eng.waveAt(m, m.ti + 1e-6).f), v: Math.max(300, m.vt * 1.2) };
   LANES.forEach(([k, col, name], i) => {
     const y0 = i * H / 3, h = H / 3 - 8, base = k === 'f' ? y0 + H / 6 : y0 + H / 3 - 4, sc = (k === 'f' ? h / 2 : h) / top[k];
     g.strokeStyle = '#1d3b43'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, base); g.lineTo(cols, base); g.stroke();

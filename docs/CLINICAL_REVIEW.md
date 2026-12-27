@@ -214,6 +214,19 @@ Only four arrest rhythms made any sound: a saturation of 60 %, a mean pressure o
 | The low-CO2 alarm is suspended while the patient is in arrest, because a low reading is then the expected state. Should a value under 10 mmHg during CPR still say something, since it is the sign that compressions are not working? | |
 | A high-priority burst repeats every 2.5 s and a medium one every 12 s, and a high-priority alarm holds back the medium one underneath it. Is that the right balance against alarm fatigue? | |
 
+## 5i. The capnogram and the ventilator's curves (2026-12-27)
+
+The capnogram was a fixed drawing: the same upstroke and plateau whoever the patient was, its only variable the bronchospasm, and it ran on a clock of its own, so the trace could be breathing out while the chest on the screen was breathing in. The ventilator's volume curve never came back to zero, so every breath looked like a leak, and its pressure curve rested above the set PEEP when gas was trapped, which is the one place a clinician must not read intrinsic PEEP. The trace is now drawn from the lung the engine has (how fast it empties, how much of that is owed to a narrowed airway, its dead space) and from the same breath clock as the chest, the bellows and the machine's own screen. The shape is calibrated to published measurements and the tests assert those bands (VALIDATION.md); the scaling with obstruction is **design**. The machine is also connected now for a supraglottic and a surgical airway, which it ignored before.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| A healthy ventilated adult draws a plateau climbing 0.0135 of the end-tidal value per second (about 0.55 mmHg/s) and an angle of about 100 degrees between upstroke and plateau. Is that the normal capnogram you would teach from? | |
+| Bronchospasm, secretions in the tube and a bronchoscope in it all tilt the plateau through one number: the time they add to the emptying of the lung. Moderate obstruction gives 0.03-0.05 per second and the worst 0.16, with the angle opening from 108 to about 155 degrees. Are those the right steps between "a little wheezy" and "a shark fin"? | |
+| The upstroke barely changes as the airway narrows, because that is what was measured in acute asthma. On the screen this means the fin leans over mostly by its plateau. Does that match what you see at the bedside? | |
+| After an apnoea the trace stays flat until a breath has gone in, so the first bagged breath of a resuscitation shows no CO2 until the chest falls. Is that the right teaching, or should the number beside it be hidden as well? | |
+| Trapped gas is shown as expiratory flow still running when the next breath starts, and as a step of pressure before that breath goes in; the pressure curve itself falls to the set PEEP. Is that how you would have a learner recognise intrinsic PEEP? | |
+| A patient breathing for themself takes 0.40-0.46 of each breath to breathe in, less when the airway is narrowed; a machine or a bag pushes it in over a third of the cycle. Is the chest you see on the screen breathing the way you would expect? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

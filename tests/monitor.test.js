@@ -26,8 +26,16 @@ test('an extrasystole gives a weak pulse, and a long pause lets the pressure run
 });
 
 test('capnogram: nothing while breathing in, a plateau that ends at the end-tidal value, a slow upstroke in bronchospasm', () => {
-  for (const o of [0, 0.5, 1]) { assert.equal(co2Wave(0.2, o), 0); assert.ok(Math.abs(co2Wave(0.9999, o) - 1) < 0.01); let up = 0; for (let ph = 0.39; ph < 1; ph += 0.01) { const v = co2Wave(ph, o); assert.ok(v >= up - 1e-9 && v <= 1.001, `never falls during expiration (${o}, ${ph})`); up = v; } }
-  assert.ok(co2Wave(0.44, 1) < 0.6 * co2Wave(0.44, 0), 'the shark fin rises late');
+  // the breath as the engine describes it (mechanics.js breathShape): a healthy lung empties in about 0.35 s, a tight one far more
+  // slowly, and `slow` is the share of that owed to the narrowing. Measured against published patients in tests/capnogram.test.js.
+  for (const [tau, slow] of [[0.35, 0], [0.9, 0.55], [1.5, 1.15]]) {
+    const b = { tTot: 5, tau, slow, vdFrac: 0.3, iFrac: 1 / 3 };
+    assert.ok(co2Wave(0.25, b) < 0.01, 'at zero while the breath goes in'); assert.ok(Math.abs(co2Wave(0.9999, b) - 1) < 0.01);
+    let up = 0; for (let ph = 0.39; ph < 1; ph += 0.01) { const v = co2Wave(ph, b); assert.ok(v >= up - 1e-9 && v <= 1.001, `never falls during expiration (${slow}, ${ph})`); up = v; }
+  }
+  const tight = { tTot: 5, tau: 1.5, slow: 1.15, vdFrac: 0.3, iFrac: 1 / 3 };
+  assert.ok(co2Wave(0.44, tight) < 0.6 * co2Wave(0.44, { ...tight, tau: 0.35, slow: 0 }), 'the shark fin rises late');
+  assert.ok(co2Wave(0.44, undefined) > 0.9, 'without a breath to go on, a healthy lung');
 });
 
 test('the scale opens before a high pressure or a high CO2 leaves the screen', () => {

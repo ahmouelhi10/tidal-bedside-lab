@@ -11,6 +11,7 @@ const CRS_REF = 42, PBW_REF = 70;                     // mL/cmH2O at 70 kg PBW
 const R_LUNG = 2.0;                                    // cmH2O.s/L (REF anesth_impedance1990)
 const ETT_K1 = 1.0, ETT_K2 = 5.0;                      // tracheal tube, Rohrer form R = K1 + K2 * flow; flow-dependent tube resistance is large under anaesthesia (REF design, to be sourced per tube size)
 const MASK_R = 1.5;                                    // face mask / supraglottic device resistance (REF design)
+const LIMB_R = 1.5;                                    // expiratory limb and valve of the breathing circuit (REF design)
 const IE = 0.5;                                        // I:E 1:2 (REF design, usual default)
 
 /** Compliance factors from conditions the engine already models. */
@@ -24,16 +25,33 @@ function complianceOf(p) {
   return Math.max(5, c);
 }
 
-function resistanceOf(p, flowLs) {
-  let r = R_LUNG;
-  if (p.airway.intubated || p.airway.device === 'ett') {
-    r += ETT_K1 + ETT_K2 * Math.abs(flowLs);
-    const s = p.tube?.secr ? Math.max(p.tube.secr.trachea, p.tube.secr.R, p.tube.secr.L) : 0;
-    r += 8 * s;                                        // secretions narrow the lumen (REF design)
-    if (p.tube?.scopeIn) r += 4;                       // a bronchoscope in the tube occupies much of its lumen (REF design)
-  } else r += MASK_R;
-  r += p.crises?.airwayResistance ?? 0;                // bronchospasm (crises.js, REF design)
-  return r;
+const tubed = (p) => !!(p.airway.intubated || p.airway.device === 'ett');
+/** What narrows the airway beyond a healthy one (cmH2O.s/L): secretions in the tube, a bronchoscope that takes up much of its
+ *  lumen (REF design) and bronchospasm (crises.js, REF design). */
+function narrowing(p) {
+  const s = tubed(p) && p.tube?.secr ? Math.max(p.tube.secr.trachea, p.tube.secr.R, p.tube.secr.L) : 0;
+  return 8 * s + (tubed(p) && p.tube?.scopeIn ? 4 : 0) + (p.crises?.airwayResistance ?? 0);
+}
+function resistanceOf(p, flowLs, extra = narrowing(p)) {
+  return R_LUNG + (tubed(p) ? ETT_K1 + ETT_K2 * Math.abs(flowLs) : MASK_R) + extra;
+}
+
+/** Expiratory time constant (s) of a passive breath of vtL litres. The lung empties through the airway, the tube and the
+ *  expiratory limb, whose resistance depends on the flow it carries, so it is solved as a fixed point on the early expiratory
+ *  flow (VT / tau). extra: the narrowing of the airway; 0 asks for the same lung and tube without it. */
+function tauOf(p, vtL, extra = narrowing(p)) {
+  const cL = complianceOf(p) / 1000; let tau = 0.3;
+  for (let i = 0; i < 12; i++) { const fe = Math.max(0.05, vtL) / tau; tau = 0.5 * tau + 0.5 * (resistanceOf(p, fe * 0.5, extra) + LIMB_R) * cL; }
+  return tau;
+}
+
+/** What the capnogram on the monitor is drawn from: how long a breath lasts (tTot, s), how fast the lung empties (tau, s, the
+ *  number the ventilator's own curves use), how much of that is due to a narrowed airway (slow, s) and the share of the breath
+ *  that is dead space (vdFrac). null when no gas is moving. Display only, like the rest of this file. */
+export function breathShape(p) {
+  if (!(p.resp.rr > 0.5)) return null;
+  const vt = Math.max(50, p.resp.vt), tau = tauOf(p, vt / 1000);
+  return { tTot: 60 / p.resp.rr, tau, slow: tau - tauOf(p, vt / 1000, 0), vdFrac: clamp(p.resp.vd / vt, 0.05, 0.9) };
 }
 
 /** Mechanics of the current controlled breath, or null when the patient is not on controlled ventilation. */
@@ -45,10 +63,7 @@ export function mechanics(p) {
   const flow = vtL / ti;                                // L/s, constant inspiratory flow
   const crs = complianceOf(p), cL = crs / 1000;         // mL/cmH2O and L/cmH2O
   const rrs = resistanceOf(p, flow);
-  // expiratory time constant: passive expiration through the tube, whose resistance depends on the flow it carries;
-  // solved as a fixed point on the early expiratory flow (VT / tau), plus the expiratory limb and valve (REF design)
-  let tau = 0.3;
-  for (let i = 0; i < 12; i++) { const fe = vtL / tau; tau = 0.5 * tau + 0.5 * (resistanceOf(p, fe * 0.5) + 1.5) * cL; }
+  const tau = tauOf(p, vtL);
   const k = Math.exp(-te / tau);
   const trapped = vtL * k / (1 - k);                    // end-expiratory volume above the relaxed volume (dynamic hyperinflation)
   const peepi = trapped / cL;                           // intrinsic PEEP (cmH2O)
@@ -59,10 +74,15 @@ export function mechanics(p) {
     peepi: +peepi.toFixed(1), dp: +dp.toFixed(1), pplat: +pplat.toFixed(1), ppeak: +ppeak.toFixed(1), mpaw: +mpaw.toFixed(1) };
 }
 
-/** Pressure (cmH2O), flow (L/min, + inspiration) and volume (mL) at time s into the breath, for the ventilator curves. */
+/** Pressure (cmH2O), flow (L/min, + inspiration) and volume (mL) at time s into the breath, for the ventilator curves.
+ *  The breaths are in a steady state, so what goes in comes out and the volume, counted from the start of each breath as a
+ *  ventilator does, is back at zero: a curve that stays above it breath after breath is losing gas, or still filling the lung.
+ *  Trapped gas shows where a clinician looks for it: the expiratory flow is still running when the next breath starts
+ *  (REF nguyen2012), and that breath needs a step of as much pressure before it goes in (REF rossi1985). The pressure curve
+ *  itself falls to the set PEEP: intrinsic PEEP appears on it only while the breath out is held (REF laghi2011). */
 export function waveAt(m, s) {
-  const tTot = m.ti + m.te, x = ((s % tTot) + tTot) % tTot, flowLs = m.flow / 60, cL = m.crs / 1000;
+  const tTot = m.ti + m.te, x = ((s % tTot) + tTot) % tTot, flowLs = m.flow / 60, cL = m.crs / 1000, vtL = m.vt / 1000;
   if (x < m.ti) { const vol = flowLs * x; return { p: m.peep + m.peepi + vol / cL + m.rrs * flowLs, f: m.flow, v: vol * 1000 }; }
-  const e = x - m.ti, vol = (m.vt / 1000) * Math.exp(-e / m.tau);
-  return { p: m.peep + m.peepi * Math.exp(-e / m.tau), f: -(vol / m.tau) * 60, v: vol * 1000 };
+  const k = Math.exp(-m.te / m.tau), held = vtL * k / (1 - k), left = (vtL + held) * Math.exp(-(x - m.ti) / m.tau);   // litres above the relaxed lung: trapped for good, and still to come out
+  return { p: m.peep + LIMB_R * left / m.tau, f: -(left / m.tau) * 60, v: (left - held) * 1000 };
 }

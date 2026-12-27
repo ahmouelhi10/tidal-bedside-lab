@@ -30,6 +30,15 @@ export function breathWave(u, ti, k, ppv) {
   return Math.max(0, (Math.exp(-k * x) - e) / (1 - e));
 }
 
+/** How the breath is taken: ppv = pushed in by a ventilator or a bag instead of drawn in, ti = the share of it spent breathing in
+ *  (the capnogram reads it too, so its CO2 comes back when the chest starts to fall). Pushed breaths are 1:2, as the ventilator is
+ *  set. Acutely ill adults breathing for themselves take 0.40-0.46 of the breath to breathe in (REF askanazi1979), less with a
+ *  narrowed airway (REF tobin1983; by how much is design). br = bronchospasm 0..1, distress 0..1. */
+export function breathTiming(p) {
+  const ppv = p.vent?.mode === 'ctrl', br = clamp(p.crises?.br || 0, 0, 1), distress = ppv ? 0 : clamp(((p.resp?.rr || 0) - 22) / 14, 0, 1);
+  return { ppv, br, distress, ti: ppv ? 1 / 3 : clamp(0.4 + 0.05 * distress - 0.14 * br, 0.24, 0.46) };
+}
+
 /** Pose of the breathing wall for this frame. cycles = breath phase in cycles (integer part = breath number). */
 export function breathPose(p, cycles) {
   const rr = p.resp?.rr || 0, vt = p.resp?.vt || 0, none = { L: 0, R: 0, A: 0 };
@@ -37,12 +46,8 @@ export function breathPose(p, cycles) {
   const ch = p.chest || {}, tens = clamp(ch.tension || 0, 0, 1), bulge = 0.006 * tens;
   const stat = { L: ch.side === 'L' ? bulge : 0, R: ch.side === 'R' ? bulge : 0, A: 0 };
   if (rr < 0.5 || vt < 20) return stat.L || stat.R ? stat : none;
-  const dev = p.airway?.device, ppv = p.vent?.mode === 'ctrl' && (dev === 'ett' || dev === 'bvm' || dev === 'sga' || !!p.o2);
-  const br = clamp(p.crises?.br || 0, 0, 1), distress = ppv ? 0 : clamp((rr - 22) / 14, 0, 1);
-  const n = Math.floor(cycles), u = cycles - n;
-  // inspiratory fraction and expiratory decay
-  const ti = ppv ? 0.33 : clamp(0.4 + 0.05 * distress - 0.14 * br, 0.24, 0.46);
-  const k = (ppv ? 5 : 4.2) * (1 - 0.65 * br);
+  const { ppv, br, distress, ti } = breathTiming(p), n = Math.floor(cycles), u = cycles - n;
+  const k = (ppv ? 5 : 4.2) * (1 - 0.65 * br);                                    // expiratory decay
   // breath-to-breath variability and sighs (spontaneous only)
   let amp = clamp(vt / 500, 0.15, 1.8) * 0.028;
   if (!ppv) { amp *= 0.92 + 0.16 * hash(n); if (hash(n * 3.7 + 1) > 0.975 && !distress) amp *= 1.9; }
@@ -60,7 +65,7 @@ export function breathPose(p, cycles) {
   // side by side: pneumothorax collapse, endobronchial tube
   const side = { L: 1, R: 1 };
   if (ch.side) side[ch.side] *= 1 - 0.85 * clamp(ch.air || 0, 0, 1) - 0.1 * tens;
-  const ms = p.tube?.mainstem; if (ms && dev === 'ett') side[ms === 'R' ? 'L' : 'R'] *= 0.12;
+  const ms = p.tube?.mainstem; if (ms && p.airway?.device === 'ett') side[ms === 'R' ? 'L' : 'R'] *= 0.12;
   return { L: stat.L + chestMove * Math.max(0, side.L), R: stat.R + chestMove * Math.max(0, side.R), A: abdMove };
 }
 
