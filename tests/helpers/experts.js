@@ -63,6 +63,13 @@ export function expertRun(p, id) {
       runScript(p, [[10, { type: 'vent.set', settings: { fio2: 1.0 } }], [30, { type: 'bronch.insert' }], [45, { type: 'airway.tube_adjust', cm: -3 }],
         [60, { type: 'bronch.suction', where: 'R' }], [70, { type: 'bronch.suction', where: 'trachea' }], [80, { type: 'bronch.remove' }], [300, { type: 'vent.set', settings: { fio2: 0.5 } }]], 900);
       return p;
+    case 'tube_oeso': {                                                                               // capnography first, no trace -> the tube comes out, bag, then intubate again and confirm
+      runScript(p, [[12, { type: 'monitor.attach', items: { capnography: true } }], [25, { type: 'exam.chest' }], [35, { type: 'airway.set', device: 'none' }],
+        [40, { type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: 500, fio2: 1, peep: 5, seal: 0.85 } }]], 100);
+      for (let i = 0; i < 5 && !p.airway.intubated; i++) { p.dispatch({ type: 'airway.intubate', scope: 'video' }); p.run(40); }
+      runScript(p, [[p.t + 5, { type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: Math.round(7 * p.body.pbw), fio2: 0.6, peep: 5 } }], [p.t + 20, { type: 'exam.chest' }]], 600);
+      return p;
+    }
     case 'echo_hypovolaemia': case 'echo_lv_failure': case 'echo_tamponade': case 'echo_rv': return echoExpert(p);
     case 'inf_pyelo': case 'inf_cap': case 'inf_sab': case 'inf_esbl': return wardExpert(p, id);
     case 'anaphylaxis':                                                                               // adrenaline IV 50 mcg titrated, IM 0.5 mg, fluids

@@ -235,6 +235,30 @@ export const criteria = {
   fio2First: (s = 60) => C('fio2_first', `FiO2 raised to 1.0 within ${s} s of the desaturation`, 8, 'design', p => {
     const t = first(ev(p, 'vent.set', e => (e.settings?.fio2 ?? 0) >= 0.9))?.t ?? null; return t === null ? { frac: 0, detail: 'FiO2 not increased' } : { frac: lerpScore(t, s, s * 4), detail: `at ${t.toFixed(0)} s` };
   }),
+  // --- a tube in the oesophagus. Sustained exhaled CO2 is what excludes it; the examination cannot, and if it cannot be
+  // excluded the tube comes out and the patient is ventilated another way (REF puma2022).
+  capnoOn: (s = 60) => C('capno_on', `Waveform capnography on the patient within ${s} s`, 14, 'puma2022', p => {
+    if (p.flags0?.capnography) return { frac: 1, detail: 'already on at handover' };
+    const t = first(ev(p, 'monitor.attach', e => e.items?.capnography))?.t ?? null;
+    return t === null ? { frac: 0, detail: 'never attached' } : { frac: lerpScore(t, s, s * 4), detail: `at ${t.toFixed(0)} s` };
+  }),
+  tubeOutOfOesophagus: (s = 120) => C('oeso_out', `Tube removed within ${s} s: no sustained CO2 means the tube comes out`, 18, 'puma2022', p => {
+    if (p.oesoAt === null) return null;                                           // not applicable until a tube sits in the oesophagus
+    if (p.oesoFixedT === null) return { frac: 0, detail: 'the tube stayed in the oesophagus' };
+    const d = p.oesoFixedT - p.oesoAt; return { frac: lerpScore(d, s, s * 3), detail: `out after ${d.toFixed(0)} s` };
+  }),
+  airwayAfterOeso: () => C('oeso_rescue', 'Ventilated again after the tube came out, and the airway secured and confirmed', 12, 'puma2022', p => {
+    if (p.oesoAt === null) return null;
+    const t0 = p.oesoFixedT; if (t0 === null) return { frac: 0, detail: 'the tube never came out' };
+    const vented = ev(p, 'vent.set', e => e.t >= t0 && e.settings?.mode === 'ctrl').length || ev(p, 'o2.mask', e => e.t >= t0).length || ev(p, 'airway.set', e => e.t >= t0 && e.device === 'sga').length;
+    const secured = p.airway.intubated && p.flags.capnography;
+    return { frac: (vented ? 0.5 : 0) + (secured ? 0.5 : 0), detail: `${vented ? 'ventilated' : 'not ventilated'}, ${secured ? 'airway secured and confirmed' : p.airway.intubated ? 'secured but no capnography' : 'airway not secured'}` };
+  }),
+  noGastricAspiration: () => C('oeso_asp', 'No regurgitation: the stomach was not inflated until it gave way', 8, 'design', p => {
+    if (p.oesoAt === null) return null;
+    const asp = p.notes.some(n => n.text.startsWith('regurgitation and aspiration'));
+    return { frac: asp ? 0 : 1, detail: asp ? `aspirated (${p.stomach.gasL.toFixed(1)} L in the stomach)` : `${p.stomach.gasL.toFixed(1)} L of gas in the stomach` };
+  }),
   bronchoscopy: (s = 240) => C('bronch_look', `Tube position checked with the bronchoscope within ${s / 60} min`, 12, 'design', p => {
     const t = first(ev(p, 'bronch.insert'))?.t ?? null; return t === null ? { frac: 0, detail: 'no bronchoscopy' } : { frac: lerpScore(t, s, s * 2.5), detail: `at ${t.toFixed(0)} s` };
   }),
@@ -433,6 +457,27 @@ SCENARIOS.tube_desat = {
     'A tube that is too deep goes into the right main bronchus: the left chest barely moves and the SpO2 falls. The bronchoscope shows the carina missing or the right upper lobe opening at the tube tip.',
     'Pull the tube back until the tip sits 2-6 cm above the carina (the optimal depth at the teeth is about 0.1 x height + 4 cm), and note the new depth.',
     'Aspirate the secretions through the scope, keep each look short and keep FiO2 high while the scope is in the tube.'],
+};
+
+SCENARIOS.tube_oeso = {
+  id: 'tube_oeso', title: 'Desaturation after a pre-hospital intubation', difficulty: 'intermediate', durationS: 600, kind: 'Emergency',
+  summary: 'A 58-year-old man (178 cm, 85 kg) was intubated by the ambulance crew after a seizure and is being ventilated on 100 % oxygen. Their monitor had no capnograph. Since the handover a minute ago the SpO2 has been falling. Decide what the tube is doing, and act.',
+  spec: { sex: 'M', age: 58, heightCm: 178, weightKg: 85, causes: [] },
+  init(p) {
+    p.flags.ecgLeads = p.flags.spo2Probe = p.flags.nibp = p.flags.ivAccess = true;      // the transport monitor: no capnograph
+    p.oesophagealTube(23);                                                              // the tube is in the oesophagus and nobody has seen a trace
+    p.vent = { mode: 'ctrl', rate: 14, vt: 500, fio2: 1, peep: 5, seal: 0.97, efficiency: 1 };
+    p.drugs.bolus('propofol', 120, 0); p.drugs.bolus('rocuronium', 60, 0);              // sedated and paralysed by the crew: he makes no effort of his own
+    p.nibp = { sbp: 138, dbp: 82, t: 0, valid: true };
+  },
+  timeline: [],
+  track(p) { p.minSpo2 = Math.min(p.minSpo2 ?? 100, p.resp.sao2 * 100); },
+  score: () => [criteria.capnoOn(), criteria.tubeOutOfOesophagus(), criteria.airwayAfterOeso(), criteria.noGastricAspiration(), criteria.spo2Nadir('design'),
+    criteria.survival('Alive, oxygenating, airway secured at the end', { requireIntubated: true })],
+  learning: ['Put waveform capnography on any intubated patient you take over, before anything else: no trace, wrong place. A tube in the oesophagus can give a few small, fading breaths of CO2 from gas already in the stomach, so it is a sustained trace that confirms the trachea, not one or two waves (PUMA 2022).',
+    'The examination cannot exclude an oesophageal tube: a chest that does not move, silent lungs and a gurgling stomach all support it, but no clinical sign rules it out. Only sustained CO2, or seeing the tube between the cords, does.',
+    'If sustained CO2 cannot be restored, or the saturation is falling, take the tube out and ventilate with a face mask or a supraglottic airway. Leaving it in to think about it is what kills these patients.',
+    'Every breath into an oesophageal tube inflates the stomach, which ends in regurgitation and aspiration: another reason not to keep ventilating while you decide.'],
 };
 
 

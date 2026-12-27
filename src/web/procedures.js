@@ -72,7 +72,8 @@ export const PROCEDURES = [
       { id: 'confirm', cam: 'chest', en: 'Inflate cuff, confirm with EtCO2 waveform', fr: 'Gonfler le ballonnet, confirmer par la courbe de EtCO2',
         why: { en: 'Sustained exhaled CO2: a waveform on each of 7 breaths, with bilateral chest rise and breath sounds. A flat trace means the oesophagus until you have proved otherwise.', fr: "CO2 expiré soutenu : une courbe sur chacun des 7 cycles, avec soulèvement et murmure bilatéraux. Un tracé plat, c'est l'œsophage jusqu'à preuve du contraire." },
         ready: TUBE_GOING,
-        check: ({ p }) => (p.airway.intubated || p.airway.intubating ? null : { en: 'The tube is not in the trachea yet', fr: "La sonde n'est pas encore dans la trachée" }),
+        // what it can say is whether a tube has been passed, never where it ended up: that is what this step is for (REF puma2022)
+        check: ({ p }) => (p.tube?.placed || p.airway.intubated || p.airway.intubating ? null : { en: 'No tube is in place yet', fr: "Aucune sonde n'est encore en place" }),
         run: () => [{ type: 'monitor.attach', items: { capnography: true } }, { type: 'exam.chest' }] },
       { id: 'vent', cam: 'head', en: 'Ventilate: 6 mL/kg PBW, 14/min, PEEP 5', fr: 'Ventiler : 6 mL/kg poids prédit, 14/min, PEP 5',
         why: { en: 'Protective settings; then titrate FiO2 to SpO2 94-98 %.', fr: 'Réglages protecteurs ; puis adapter la FiO2 pour une SpO2 de 94-98 %.' },

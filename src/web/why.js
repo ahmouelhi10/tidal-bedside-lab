@@ -5,6 +5,11 @@
 import { getLang } from './i18n.js';
 
 export const WHY = Object.freeze({
+  // a tube in the oesophagus (PUMA 2022)
+  capno_on: ["Waveform capnography is the one test that tells you where the tube is. Put it on every intubated patient you take over, before anything else: no trace, wrong place.", "La capnographie est le seul examen qui dit où est la sonde. Branchez-la sur tout patient intubé que vous prenez en charge, avant tout le reste : pas de courbe, mauvais endroit."],
+  oeso_out: ["If sustained exhaled CO2 cannot be restored, the tube comes out and you ventilate another way. Patients die from a tube left in place while the team debates.", "Si l'on ne peut pas rétablir un CO2 expiré durable, on retire la sonde et on ventile autrement. Ces patients meurent de la sonde laissée en place pendant que l'équipe discute."],
+  oeso_rescue: ["Taking the tube out is only half of it: the patient still needs oxygen. Mask or supraglottic ventilation first, then a second attempt, confirmed by capnography.", "Retirer la sonde n'est que la moitié du geste : le patient a toujours besoin d'oxygène. Ventilation au masque ou supra-glottique d'abord, puis une seconde tentative, confirmée par la capnographie."],
+  oeso_asp: ["Every breath into an oesophageal tube inflates the stomach, and a full stomach regurgitates into the lungs. It is a reason to stop ventilating into it, not to keep trying.", "Chaque insufflation dans une sonde œsophagienne gonfle l'estomac, et un estomac plein régurgite dans les poumons. C'est une raison d'arrêter d'y ventiler, pas d'insister."],
   // cardiac arrest and acute coronary syndrome
   monitor_iv: ["You cannot treat a rhythm you cannot see, or give a drug without a line. Both are far easier to place before the patient collapses.", "On ne traite pas un rythme qu'on ne voit pas, et on n'injecte rien sans voie. Les deux se posent bien plus facilement avant que le patient s'effondre."],
   ecg_10min: ["The 12-lead makes the diagnosis of STEMI, and everything that opens the artery starts from it.", "L'ECG 12 dérivations fait le diagnostic de SCA ST+, et tout ce qui rouvre l'artère part de là."],

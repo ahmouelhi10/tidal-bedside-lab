@@ -10,7 +10,7 @@ const line = (p, id, n = 0) => patientLine(p, id, n, scores(p));
 
 test('every case has its own complaint, in English and French', () => {
   for (const id of Object.keys(SCENARIOS)) {
-    if (id === 'tube_desat') continue;                                   // intubated from the start: never speaks
+    if (id === 'tube_desat' || id === 'tube_oeso') continue;             // intubated from the start: never speaks
     const l = LINES[id]; assert.ok(l?.length, `no complaint for ${id}`);
     for (const x of l) assert.ok(x.en && x.fr && x.en !== x.fr, id);
   }
@@ -55,7 +55,7 @@ test('pneumonia: the chest exam finds crackles at the right base, and the stetho
 // A patient feels pain, fever, nausea or a bleed that the monitor does not show, and a cuff reading can be minutes old:
 // what they say is read from the body (voice.js ailing()). These three tests hold that.
 const MUTE = {                                                           // patients who cannot speak, and why
-  tube_desat: 'intubated from the start', anaphylaxis: 'intubated from the start', tension_ptx: 'intubated from the start',
+  tube_desat: 'intubated from the start', tube_oeso: 'handed over intubated and paralysed', anaphylaxis: 'intubated from the start', tension_ptx: 'intubated from the start',
   mh_crisis: 'intubated and paralysed', status_epilepticus: 'fitting until it is treated',
   hypoglycaemia: 'GCS 8 until the glucose is given', hyponatraemia: 'GCS 8 until the sodium is corrected',
 };

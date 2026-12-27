@@ -8,7 +8,7 @@
 //  - airway obstruction with effort: see-saw breathing (the abdomen rises while the chest is pulled in).
 //  - bronchospasm: short inspiration, long, incomplete expiration.
 //  - pneumothorax: the affected side hardly moves; under tension it also stays hyperexpanded.
-//    Endobronchial tube: the non-ventilated side stays still.
+//    Endobronchial tube: the non-ventilated side stays still. A tube in the oesophagus: the belly rises, the chest does not.
 //  - high spinal block: intercostals paralysed, abdominal breathing only.
 //  - respiratory distress: larger, chest-dominant (accessory muscle) breaths.
 // Amplitudes (metres of anterior wall movement) are design values chosen to be readable on screen.
@@ -45,6 +45,12 @@ export function breathPose(p, cycles) {
   // static hyperexpansion of a tension pneumothorax shows even without breaths
   const ch = p.chest || {}, tens = clamp(ch.tension || 0, 0, 1), bulge = 0.006 * tens;
   const stat = { L: ch.side === 'L' ? bulge : 0, R: ch.side === 'R' ? bulge : 0, A: 0 };
+  // a tube in the oesophagus: the gas is pushed into the stomach, so the belly rises with each breath, the chest does not,
+  // and the belly stays up between breaths as the stomach fills (engine: patient.js stomach, ett.js oeso)
+  if (p.tube?.oeso && p.vent?.mode === 'ctrl') {
+    const u = cycles - Math.floor(cycles), set = clamp((p.vent.vt || 500) / 500, 0.3, 1.6), full = clamp((p.stomach?.gasL || 0) / 1.5, 0, 1);
+    return { ...stat, A: Math.min(0.07, 0.020 * set * breathWave(u, breathTiming(p).ti, 5, true) + 0.016 * full) };
+  }
   if (rr < 0.5 || vt < 20) return stat.L || stat.R ? stat : none;
   const { ppv, br, distress, ti } = breathTiming(p), n = Math.floor(cycles), u = cycles - n;
   const k = (ppv ? 5 : 4.2) * (1 - 0.65 * br);                                    // expiratory decay

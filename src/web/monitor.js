@@ -195,7 +195,7 @@ export class Monitor {
     if (B.key !== this._rowsKey) { this._rowsKey = B.key; this.trace.x = [0, 0, 0, 0]; this.trace.y = [null, null, null, null]; this._textKey = null; ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, trW, H); }   // a sensor was attached or came off: new rows, a fresh sweep
     const n = Math.min(24, Math.round(clamp(realDt, 0, 0.1) / SAMPLE + (this._rest || 0))); this._rest = clamp(realDt, 0, 0.1) / SAMPLE + (this._rest || 0) - n;   // whole samples; what is left waits for the next frame
     const cprHz = p.cpr.stats && p.cpr.stats.lastAge < 1.5 && p.cpr.stats.rate > 0 && arrested ? p.cpr.stats.rate / 60 : 0;
-    const perf = p.arrest.info.perfusing && p.circ.sbp > 40, sbp = p.circ.sbp, dbp = p.circ.dbp, rr = 60 / clamp(p.circ.hr || 70, 30, 250), etco2 = p.resp.etco2;
+    const perf = p.arrest.info.perfusing && p.circ.sbp > 40, sbp = p.circ.sbp, dbp = p.circ.dbp, rr = 60 / clamp(p.circ.hr || 70, 30, 250), etco2 = p.capno ?? p.resp.etco2;   // what the capnograph at the tube reads: the lung's, or, with the tube in the oesophagus, the stomach's
     // capnography breath rate. After an apnoea no CO2 reaches the sensor until a breath has gone in: in 30:2 the first one can be 15 s away
     const capRR = p.resp.rr > 0.5 ? p.resp.rr : 0; if (!capRR) this._noBreath = true;
     // the breath follows the chest: the distance to it is spread over this frame's samples; a long way behind means another patient or another breath, so it goes straight there

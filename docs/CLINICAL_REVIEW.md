@@ -227,6 +227,20 @@ The capnogram was a fixed drawing: the same upstroke and plateau whoever the pat
 | Trapped gas is shown as expiratory flow still running when the next breath starts, and as a step of pressure before that breath goes in; the pressure curve itself falls to the set PEEP. Is that how you would have a learner recognise intrinsic PEEP? | |
 | A patient breathing for themself takes 0.40-0.46 of each breath to breathe in, less when the airway is narrowed; a machine or a bag pushes it in over a third of the cycle. Is the chest you see on the screen breathing the way you would expect? | |
 
+## 5j. A tube in the oesophagus (2026-12-27)
+
+The engine could not put a tube in the wrong place: `_intubate` either succeeded or left no tube, while the guided panel has always taught "a flat trace means the oesophagus". It can now happen - in a new case (`tube_oeso`: a patient handed over intubated by an ambulance crew whose monitor had no capnograph), at a live instructor's touch, and, where a scenario asks for that risk, after a laryngoscopy that was going to fail. The physiology is what follows from no gas reaching the lung; the sizes of the gastric volumes and of the little CO2 that washes out of the stomach are **design** (VALIDATION.md). The rule the case teaches is PUMA 2022: capnography excludes it, examination does not, and if it cannot be excluded the tube comes out.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| The capnograph reads about 6 mmHg on the first breath and under 1 mmHg by the fourth, from gas already in the stomach. Is that the right size and speed for teaching why the trace must be *sustained*? | |
+| Ventilation into the stomach collects about half a litre a minute, and the patient regurgitates and aspirates once 1.5 L is in. Is two to four minutes the right time to give a learner before that second injury? | |
+| The examination reports a chest that does not rise, no breath sounds on either side and gurgling over the stomach, but the case scores only capnography and removal. Is that the right balance, given the guideline says examination cannot exclude it? | |
+| Removing the tube is scored full marks within 2 min of its going in and zero after 6. Is that the window you would hold a learner to? | |
+| A failed laryngoscopy can leave the tube in the oesophagus only in a scenario written for it, never in the ordinary cases. Should any case with a difficult airway carry that risk? | |
+| With a tube in the oesophagus the machine shows a peak pressure of about 11 cmH2O at first (a lung would give 18) climbing past 20 after three minutes. Is "it felt easy to ventilate" the right trap to teach here? | |
+| The learner can now take any airway device out from the airway panel. Should extubating a patient who is still paralysed warn, or be scored, rather than simply happening? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

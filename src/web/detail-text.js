@@ -31,6 +31,11 @@ export const PHRASES = {
   'no NIV': 'pas de VNI', 'no 12-lead': "pas d'ECG 12 dérivations", 'still in SVT': 'toujours en TSV', 'no treatment to recheck after': 'aucun traitement à réévaluer', 'not rechecked after the treatment': 'non recontrôlée après le traitement',
   'no recheck': 'non recontrôlée', 'no atropine': "pas d'atropine", 'no interim measure': "pas de mesure d'attente", 'no nitrate': 'pas de dérivé nitré', 'no IV drug': 'pas de médicament IV', 'still bleeding': 'saigne toujours',
   'never checked': 'jamais vérifié', 'intubated': 'intubation faite', 'dexamethasone only (too slow for rescue)': 'dexaméthasone seule (trop lente en traitement de secours)',
+  'already on at handover': 'déjà branchée à la transmission', 'never attached': 'jamais branchée', 'the tube stayed in the oesophagus': "la sonde est restée dans l'œsophage",
+  'the tube never came out': "la sonde n'a jamais été retirée",
+  'ventilated, airway secured and confirmed': 'ventilation reprise, voies aériennes sécurisées et confirmées', 'ventilated, secured but no capnography': 'ventilation reprise, sécurisées mais sans capnographie',
+  'ventilated, airway not secured': 'ventilation reprise, voies aériennes non sécurisées', 'not ventilated, airway secured and confirmed': 'pas de ventilation, voies aériennes sécurisées et confirmées',
+  'not ventilated, secured but no capnography': 'pas de ventilation, sécurisées mais sans capnographie', 'not ventilated, airway not secured': 'pas de ventilation, voies aériennes non sécurisées',
   'carbapenem': 'carbapénème', 'no carbapenem': 'pas de carbapénème', 'piperacillin-tazobactam': 'pipéracilline-tazobactam',
 };
 
@@ -120,6 +125,9 @@ const SENTENCES = [
   [/^insulin-glucose\b/, null, 'insuline-glucose'], [/^insulin at /, null, 'insuline à '], [/, without glucose$/, null, ', sans glucose'], [/ min after the treatment$/, null, ' min après le traitement'], [/^lowest after 5 min /, null, 'minimum après 5 min '], [/, infusion started$/, null, ', perfusion débutée'],
   [/^lowest (-?\S+)( %)?$/, null, 'minimum $1$2'], [/\bno transfusion\b/g, null, 'pas de transfusion'], [/^highest Hb after transfusion (\S+), final (\S+)$/, null, 'Hb la plus haute après transfusion $1, finale $2'], [/ s after the fall$/, null, ' s après la chute'],
   [/ % below baseline$/, null, ' % sous la valeur initiale'], [/^(\S+) episode\(s\) in all, (\S+) in the last 10 min$/, null, '$1 épisode(s) en tout, $2 dans les 10 dernières min'], [/\bepisode\(s\)/g, null, 'épisode(s)'], [/^warming\b/, null, 'réchauffement'],
+  // a tube in the oesophagus
+  [/^out after (\S+) s$/, null, 'retirée après $1 s'], [/^aspirated \((\S+) L in the stomach\)$/, null, "inhalation ($1 L dans l'estomac)"],
+  [/^(\S+) L of gas in the stomach$/, null, "$1 L de gaz dans l'estomac"],
   // team mode
   [/^(\S+) orders: (\S+) closed-loop, (\S+) read-back error\(s\) caught, (\S+) wrong read-back\(s\) confirmed, (\S+) never closed$/, null, '$1 ordres : $2 en boucle fermée, $3 erreur(s) de relecture corrigée(s), $4 relecture(s) erronée(s) confirmée(s), $5 jamais bouclé(s)'],
   // what is left in most of them

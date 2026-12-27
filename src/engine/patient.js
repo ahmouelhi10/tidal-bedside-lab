@@ -43,7 +43,13 @@ const SALINE_HCO3_PER_MLKG = 0.11;
  *  REF design, between device2023 (failure 29.2 % -> 14.9 %, a ratio of 0.51) and vlmeta2025 (RR 1.12 on first-attempt
  *  success, a ratio near 0.70). DAS 2025 Plan A asks for a videolaryngoscope for every intubation (REF das2025). */
 const VL_FAIL = 0.6;
-export const INJECTS = Object.freeze(['vf', 'pea', 'asystole', 'svt', 'af', 'brady', 'avblock3', 'bleed', 'bleed_stop', 'tension_ptx', 'hyperkalaemia', 'airway_obstruction', 'anaphylaxis', 'bronchospasm', 'mh', 'hypoglycaemia', 'torsades', 'flutter', 'avblock1', 'avblock2', 'wenckebach', 'lbbb', 'rbbb', 'bbb_off', 'seizure', 'ecg_wpw', 'ecg_lvh', 'ecg_lahb', 'ecg_nstemi', 'ecg_pericarditis', 'ecg_wellens', 'ecg_bigeminy', 'ecg_clear', 'ponv', 'high_spinal', 'agitation', 'calm', 'sleep', 'marker']);
+/** A tube in the oesophagus. Waveform capnography is what excludes it, and the trace is the reason: the gas already in the
+ *  stomach gives a few small breaths of CO2 that wash out at once, never the sustained trace of a lung (REF puma2022).
+ *  OESO_CO2: what those first breaths read (mmHg); 45 % of it is left after each breath; the sizes are design.
+ *  Every breath then goes into the stomach: a tenth of it stays (the rest escapes back up around the tube), and once
+ *  GASTRIC_REGURG_L has collected the patient regurgitates and aspirates (REF design; the risk itself REF puma2022). */
+const OESO_CO2 = 6, OESO_CO2_WASH = Math.log(1 / 0.45), GASTRIC_KEEP = 0.10, GASTRIC_REGURG_L = 1.5;
+export const INJECTS = Object.freeze(['vf', 'pea', 'asystole', 'svt', 'af', 'brady', 'avblock3', 'bleed', 'bleed_stop', 'tension_ptx', 'hyperkalaemia', 'airway_obstruction', 'anaphylaxis', 'bronchospasm', 'mh', 'hypoglycaemia', 'torsades', 'flutter', 'avblock1', 'avblock2', 'wenckebach', 'lbbb', 'rbbb', 'bbb_off', 'seizure', 'ecg_wpw', 'ecg_lvh', 'ecg_lahb', 'ecg_nstemi', 'ecg_pericarditis', 'ecg_wellens', 'ecg_bigeminy', 'ecg_clear', 'ponv', 'high_spinal', 'agitation', 'calm', 'sleep', 'oesophageal', 'marker']);
 
 const NUMERIC_EVENT_PARAMS = ['amount', 'rate', 'volumeL', 'minutes', 'mlPerMin', 'c', 'factor', 'energy', 'mEq', 'target', 'maxWatts', 'fio2', 'seal', 'eff', 'depth', 'needleMm', 'fr', 'depthCm', 'cm', 'quality', 'value', 'hours', 'percent', 'volumeMl'];
 
@@ -256,6 +262,8 @@ export class Patient {
     this.neuraxial = new Neuraxial(this.body, this.spec);   // spinal / epidural block (neuraxial.js)
     this.arousal = new Arousal(AROUSAL_STATES.includes(this.spec.arousal) ? this.spec.arousal : 'calm');   // calm, agitated or asleep (arousal.js)
     this.ponv = new Ponv(this.spec); this.aspShunt = 0;     // nausea and vomiting (ponv.js); shunt after an aspiration
+    this.stomach = { gasL: 0, co2: 0 };                    // gas blown into the stomach through a tube in the oesophagus, and the CO2 that comes back up it
+    this.capno = 38; this.oesoAt = null; this.oesoFixedT = null;   // what the capnograph at the tube reads, and when a tube first sat in the oesophagus / was taken out
     if (this.spec.dehydrationL) { const L = clamp(this.spec.dehydrationL, 0, 8); this.vol.vp -= 0.2 * L; this.vol.vi -= 0.6 * L; }   // water and salt deficit: plasma and interstitial share of an extracellular loss (REF design)
     this.lytes = new Electrolytes(this.spec, this.body);   // K+, Na+, ionised Ca2+, glucose (reported; no feedback on the physiology yet)
     if (scenario?.init) scenario.init(this);
@@ -340,7 +348,10 @@ export class Patient {
       case 'position.set': this.headUp = !!ev.headUp; return { ok: true };
       case 'airway.intubate': return this._intubate(ev);
       case 'airway.tube_adjust': { if (this.airway.device !== 'ett' || !this.tube.placed) return { ok: false, error: 'no tracheal tube' }; const d = this.tube.adjust(ev.cm); return { ok: true, depthCm: d, ...this.tube.findings() }; }
-      case 'bronch.insert': if (this.airway.device !== 'ett' || !this.tube.placed) return { ok: false, error: 'bronchoscopy needs a tracheal tube' }; this.tube.scopeIn = true; return { ok: true, ...this.tube.findings() };
+      case 'bronch.insert': if (this.airway.device !== 'ett' || !this.tube.placed) return { ok: false, error: 'bronchoscopy needs a tracheal tube' };
+        // down a tube in the oesophagus the scope shows no airway at all, so it cannot confirm one either (REF puma2022)
+        if (this.tube.oeso) return { ok: false, error: 'the scope finds a collapsed lumen with no rings and no carina' };
+        this.tube.scopeIn = true; return { ok: true, ...this.tube.findings() };
       case 'bronch.suction': return this.tube.suction(ev.where);
       case 'bronch.remove': this.tube.scopeIn = false; return { ok: true };
       case 'vent.set': Object.assign(this.vent, ev.settings); return { ok: true };
@@ -370,6 +381,12 @@ export class Patient {
         let f = this.chest.findings({ ppv: this._ppv(), rap: this.circ.rap });
         const ms = this.tube.mainstem;                                            // endobronchial tube: the other lung is not ventilated (REF design)
         if (ms) { const o = ms === 'R' ? 'L' : 'R'; f = f.filter(c => c !== 'chest_normal'); for (const c of ['chest_rise_reduced_' + o, 'breath_sounds_reduced_' + o]) if (!f.includes(c) && !f.includes('breath_sounds_absent_' + o)) f.unshift(c); }
+        if (this.tube.oeso) {                                                      // a tube in the oesophagus: nothing moves, the stomach gurgles. The examination cannot exclude it, only capnography can (REF puma2022)
+          f = f.filter(c => c !== 'chest_normal');
+          f.unshift('chest_rise_absent', 'breath_sounds_absent_R', 'breath_sounds_absent_L');
+          if (this.vent.mode === 'ctrl') f.push('gurgling_epigastric');
+          if (this.stomach.gasL > 0.3) f.push('abdomen_distended');
+        }
         const wd = this.ward?.def;                                                 // pneumonia: crackles over the consolidated lobe while the infection is active (threshold REF design)
         if (wd?.lung && this.ward.s > 0.25) { f = f.filter(c => c !== 'chest_normal'); f.push('crackles_' + (/^cxr_l/.test(wd.cxr || '') ? 'L' : 'R')); }
         return { ok: true, findings: f };
@@ -543,8 +560,18 @@ export class Patient {
     const dur = 22 + 8 * this.rng.next() + 8 * obes;
     this.airway.intubating = true; this.attempts = (this.attempts || 0) + 1;
     const ok = this.rng.chance(pOk);
-    this.pendingEvents.push({ at: t + dur, run: p => { p.airway.intubating = false; if (ok) { p.airway.device = 'ett'; p.airway.intubated = true; p.airway.patency = 1; p.tube.place(depthCm); p.notes.push({ t: p.t, text: `intubated with a ${video ? 'videolaryngoscope' : 'direct laryngoscope'}, tube at ${p.tube.depth} cm` }); } else { p.failedAttempts = (p.failedAttempts || 0) + 1; p.notes.push({ t: p.t, text: `intubation attempt failed (${video ? 'videolaryngoscope' : 'direct laryngoscope'})` }); } } });
-    return { ok: true, willTakeS: +dur.toFixed(1), success: ok };
+    // a look that would have failed can still end with the tube passed - into the oesophagus, with the operator believing it is in.
+    // Only a scenario asks for that risk (hard.oeso), so no other case draws here and every existing log replays unchanged (REF puma2022).
+    const oeso = !ok && (this.hard?.oeso ?? 0) > 0 && this.rng.chance(this.hard.oeso);
+    this.pendingEvents.push({ at: t + dur, run: p => { p.airway.intubating = false; if (ok || oeso) { p.airway.device = 'ett'; p.airway.intubated = ok; p.airway.patency = 1; p.tube.place(depthCm, { oeso }); if (oeso) p.stomach.co2 = OESO_CO2; p.notes.push({ t: p.t, text: `intubated with a ${video ? 'videolaryngoscope' : 'direct laryngoscope'}, tube at ${p.tube.depth} cm` }); } else { p.failedAttempts = (p.failedAttempts || 0) + 1; p.notes.push({ t: p.t, text: `intubation attempt failed (${video ? 'videolaryngoscope' : 'direct laryngoscope'})` }); } } });
+    return { ok: true, willTakeS: +dur.toFixed(1), success: ok || oeso };
+  }
+  /** Put a tube in the oesophagus: what a scenario starts with and what the instructor can inject. From outside the patient
+   *  nothing marks it, so only the capnograph and taking it out can settle it (REF puma2022). */
+  oesophagealTube(depthCm) {
+    this.airway.device = 'ett'; this.airway.intubated = false; this.airway.patency = 1;
+    this.tube.place(depthCm, { oeso: true }); this.stomach.co2 = OESO_CO2;
+    return { ok: true };
   }
   _adenosine(mg) {
     // First-pass effect at the AV node once the bolus reaches the heart: 17.5 +/- 1.0 s after an antecubital injection (REF ng1999),
@@ -607,6 +634,9 @@ export class Patient {
       case 'avblock3': if (this.arrest.arrested) return { ok: false, error: 'patient in cardiac arrest' }; this.arrest.setRhythm('AV_BLOCK3', t); break;
       case 'anaphylaxis': case 'bronchospasm': case 'mh': case 'seizure': this.crises.trigger(ev.what, t); break;
       case 'hypoglycaemia': this.lytes.gluBase = Math.min(this.lytes.gluBase, 1.8); break;
+      case 'oesophageal':                                   // the tube is (or has just become) oesophageal: from outside nothing changes
+        if (this.airway.device === 'fona') return { ok: false, error: 'surgical airway in place' };
+        this.oesophagealTube(this.tube.placed ? this.tube.depth : undefined); break;
       case 'hyperkalaemia': this.lytes.kBase = Math.max(this.lytes.kBase, 7.4); if (this.arrest.arrested) this.arrest.causes.hyperkalemia = true; break;
       case 'airway_obstruction': this.airway.patency = Math.min(this.airway.patency, 0.15); break;
       case 'torsades': this.crises.qtDrug = Math.max(this.crises.qtDrug, 140); this.arrest.arrest('TORSADES', t); break;   // long-QT substrate so it can recur
@@ -708,12 +738,14 @@ export class Patient {
     const nivVa = (vm, n) => (n && n.ps > 0 ? vm + (1 - vm) * Math.min(0.6, 0.045 * n.ps) : vm);
     const n2oCap = (f) => (this.volatile.n2oFi > 0 ? Math.max(0.21, Math.min(f, 1 - this.volatile.n2oFi / 100)) : f);
     let vent = { mode: 'none' };
+    const oesoTube = this.tube.oeso;                    // the tip is in the oesophagus: no gas reaches the lung and the airway is neither secured nor protected
     if (arrested || paralyzed || (this.vent.mode === 'ctrl')) {
       if (this.vent.mode === 'ctrl') {
         let rr = this.vent.rate, eff2 = this.vent.efficiency;
         if (arrested && this.cpr.mode === 'auto' && this.cpr.auto.ratio === '30:2' && !this.airway.intubated) rr = 5.9;      // 2 breaths per 30:2 cycle
         const secured = this.airway.intubated, cannula = this.neck.cannulaOk, cap = this.hard?.cap ?? 1;
-        const efficiency = secured ? 1 : cannula ? 0.5 : (this.airway.device === 'sga' ? 1 : 0.75 * eff2) * cap;   // a cannula ventilates at about half the efficiency (design); a difficult upper airway caps mask / supraglottic ventilation
+        // a tube in the oesophagus delivers nothing to the lung, whatever the machine is set to: the breaths go into the stomach (REF puma2022)
+        const efficiency = oesoTube ? 0 : secured ? 1 : cannula ? 0.5 : (this.airway.device === 'sga' ? 1 : 0.75 * eff2) * cap;   // a cannula ventilates at about half the efficiency (design); a difficult upper airway caps mask / supraglottic ventilation
         vent = { mode: 'ctrl', rate: rr, vt: this.vent.vt, fio2: n2oCap(this.vent.fio2), peep: this.vent.peep, seal: this.vent.seal, efficiency };
       }
     } else vent = { mode: 'spont' };
@@ -729,7 +761,7 @@ export class Patient {
         nivCtx = { fio2: 0.21 + (niv.fio2 - 0.21) * cover, seal: 1, ps: 0 }; vent.peep = Math.min(5, niv.flow / 10 * 0.6); vdWash = 0.2 * Math.min(1, niv.flow / 60);
       } else { nivCtx = { fio2: niv.fio2, seal: 0.95, ps: Math.max(0, niv.ipap - niv.epap) }; vent.peep = niv.epap; }
     }
-    const sedPatency0 = anesth && !this.airway.intubated && this.airway.device === 'none' ? 0.35 : this.airway.patency;
+    const sedPatency0 = anesth && !this.airway.intubated && (this.airway.device === 'none' || oesoTube) ? 0.35 : this.airway.patency;   // a tube in the oesophagus holds nothing open
     const sedPatency = this.airway.intubated || !(anesth || paralyzed) ? sedPatency0 : Math.min(sedPatency0, this.hard?.cap ?? 1);   // the difficult-airway cap only bites once the airway muscles are relaxed
     const rctx = {
       co: this.circ.co, hb: this.vol.hb, tempC: this.therm.tc, anesthetized: anesth || paralyzed, paralyzed: paralyzed || arrested,
@@ -741,14 +773,26 @@ export class Patient {
     if (this.airway.intubating) rctx.vent = { mode: 'none' };
     rctx.frcMult = this.headUp ? 1.15 : 1;
     this.resp.step(dt, rctx);
+    // the stomach fills with the breaths that never reach the lung, and the capnograph at the tube reads what comes back up it:
+    // a few small breaths of CO2 from the gas already there, gone within a few breaths - never the sustained trace of a lung (REF puma2022)
+    if (oesoTube && vent.mode === 'ctrl') {                                    // aspiration gives the same 0.12 shunt as a witnessed one (REF design)
+      const breaths = (vent.rate / 60) * dt;
+      this.stomach.gasL = Math.min(4, this.stomach.gasL + GASTRIC_KEEP * breaths * (vent.vt / 1000));
+      this.stomach.co2 *= Math.exp(-OESO_CO2_WASH * breaths);
+      if (this.stomach.gasL >= GASTRIC_REGURG_L && this.aspShunt === 0) { this.aspShunt = 0.12; this.notes.push({ t, text: 'regurgitation and aspiration: the stomach has been inflated by ventilation into the oesophagus' }); }
+    }
+    if (!oesoTube) this.stomach.co2 = 0;
+    this.capno = oesoTube ? this.stomach.co2 : this.resp.etco2;
+    if (oesoTube && this.oesoAt === null) this.oesoAt = t;
+    else if (!oesoTube && this.oesoAt !== null && this.oesoFixedT === null) this.oesoFixedT = t;
     // breathing circuit connected: ventilator or bag (leak with a mask), supraglottic airway or tube, or a sealed anaesthetic face mask
-    const circuit = vent.mode === 'ctrl' ? clamp(vent.seal ?? 0.97, 0.5, 1) : ['sga', 'ett'].includes(this.airway.device) ? 1 : this.o2 && this.o2.seal >= 0.95 ? this.o2.seal : 0;
-    this.volatile.step(dt, { delivered: circuit, va: this.resp.vaNow / 1000, q: this.circ.co, frc: (anesth || paralyzed ? this.resp.frcAnesth : this.resp.frcSupine), secured: ['sga', 'ett'].includes(this.airway.device) });
+    const circuit = oesoTube ? 0 : vent.mode === 'ctrl' ? clamp(vent.seal ?? 0.97, 0.5, 1) : ['sga', 'ett'].includes(this.airway.device) ? 1 : this.o2 && this.o2.seal >= 0.95 ? this.o2.seal : 0;   // anaesthetic gas down an oesophageal tube reaches no lung either
+    this.volatile.step(dt, { delivered: circuit, va: this.resp.vaNow / 1000, q: this.circ.co, frc: (anesth || paralyzed ? this.resp.frcAnesth : this.resp.frcSupine), secured: !oesoTube && ['sga', 'ett'].includes(this.airway.device) });
     this.neck.step(dt, { ventilating: vent.mode === 'ctrl', cap: this.hard?.cap ?? 1 }, this.chest);
     this.tube.step(dt, { intubated: this.airway.device === 'ett' });
     this.bicarbMmol = Math.max(0, this.bicarbMmol - this.bicarbMmol * dt / 1800);
     if (this.ponv.pacu || this.neuraxial.t0 !== null || this.ponv.extra > 0.01 || this.ponv.nausea > 0.01) {
-      const pv = this.ponv.step(dt, { drugs: this.drugs, mapRatio: this.circ.mapArt / this.circ.MAP0, suppressed: paralyzed || arrested || eff.loc, loc: anesth, protectedAirway: this.airway.device === 'ett', t });
+      const pv = this.ponv.step(dt, { drugs: this.drugs, mapRatio: this.circ.mapArt / this.circ.MAP0, suppressed: paralyzed || arrested || eff.loc, loc: anesth, protectedAirway: this.airway.device === 'ett' && !oesoTube, t });
       if (pv.vomited) { this.notes.push({ t, text: 'vomiting' }); if (this.ponv.aspirated && this.aspShunt === 0) { this.aspShunt = 0.12; this.notes.push({ t, text: 'aspiration of gastric content' }); } }   // REF design
     }
     // pethidine lowers the shivering threshold about twice as much as the vasoconstriction threshold (REF kurz1997; size REF design)
@@ -823,7 +867,7 @@ export class Patient {
     m.sbp = this.flags.aline ? Math.round(this.circ.sbp) : (this.nibp.sbp !== null ? Math.round(this.nibp.sbp) : null);
     m.dbp = this.flags.aline ? Math.round(this.circ.dbp) : (this.nibp.dbp !== null ? Math.round(this.nibp.dbp) : null);
     m.map = m.sbp !== null ? Math.round(m.dbp + (m.sbp - m.dbp) / 3) : null;
-    m.etco2 = this.flags.capnography ? Math.round(this.resp.etco2) : null;
+    m.etco2 = this.flags.capnography ? Math.round(this.capno) : null;
     m.rr = this.flags.capnography ? Math.round(this.resp.rr) : null;
     m.temp = this.flags.tempProbe ? +this.therm.tc.toFixed(1) : null;
   }
@@ -866,6 +910,7 @@ export class Patient {
     vec.push(A.patency, A.intubated ? 1 : 0, V.rate, V.vt, V.fio2, V.peep, V.seal, V.efficiency, this.o2 ? this.o2.fio2 : -1, this.o2 ? this.o2.seal : -1,
       this.apOx ? this.apOx.fio2 : -1, this.apOx ? this.apOx.eff : -1, this.headUp ? 1 : 0, this.antiarr, this.bicarbMmol, this.lv, this.postRoscTone, this.arrestTone,
       this.hrSmooth, this.pcwp, this.painIndex, this.stimulus, this.arousal.level, this.arousal.eff, AROUSAL_STATES.indexOf(this.arousal.state), this.arousal.reassured ? 1 : 0, this.tdpCount ?? 0, this.bleedControlledAt ?? -1, ...Object.values(this.timers),
+      this.stomach.gasL, this.stomach.co2, this.oesoAt ?? -1, this.oesoFixedT ?? -1, this.aspShunt,
       cp.flow, cp.amp, cp.totalCompressions, cp.pendingBreaths, df.energy, df.charged ? 1 : 0, df.padsOn ? 1 : 0,
       ...Object.values(this.flags).map(Number), this.pendingEvents.length, ...this.pendingEvents.map(e => e.at),
       ...(records ? [this.orders.length, this.notes.length, this.labs.length, this.shockLog.length, this.echo.views.length, this.echo.measures.length, this.echo.reports.length,

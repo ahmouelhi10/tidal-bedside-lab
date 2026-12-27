@@ -6,13 +6,18 @@
 //   - A tube pulled back more than 7 cm above the carina leaves the cuff at the cords: leak, lower effective ventilation.
 //   - Secretions build up slowly in an intubated patient (about 0.5 after 30 min) and only obstruct (shunt) above that level.
 //   - The scope occupies part of the tube lumen (lower effective ventilation) and every suction pass briefly de-recruits.
+//   - The tip can also be in the oesophagus (`oeso`). From outside the patient that tube looks exactly like a tracheal one, so
+//     nothing here gives it away: what changes is that no gas reaches the lung at all (patient.js drops the delivered
+//     ventilation to zero and sends the breaths into the stomach), which is why waveform capnography, not the chest, is what
+//     excludes it (REF puma2022).
 import { clamp } from './util.js';
 
 export const SEGMENTS = ['trachea', 'R', 'L'];
 
 export class EtTube {
   constructor(body) {
-    this.body = body; this.depth = null;                 // cm at the incisors; null = no tracheal tube
+    this.body = body; this.depth = null;                 // cm at the incisors; null = no tube
+    this.oeso = false;                                   // the tip is in the oesophagus, not the trachea
     this.secr = { trachea: 0, R: 0, L: 0 };              // 0..1 secretion load per region
     this.scopeIn = false; this.derecruit = 0; this.suctions = 0;
   }
@@ -21,21 +26,21 @@ export class EtTube {
   get placed() { return this.depth !== null; }
   get tipAboveCarina() { return this.placed ? +(this.carinaDepth - this.depth).toFixed(1) : null; }
   /** 'R' when the tip has passed the carina (right main bronchus), else null */
-  get mainstem() { const d = this.tipAboveCarina; return d !== null && d < -0.5 ? 'R' : null; }
-  get high() { const d = this.tipAboveCarina; return d !== null && d > 7; }
+  get mainstem() { const d = this.tipAboveCarina; return !this.oeso && d !== null && d < -0.5 ? 'R' : null; }
+  get high() { const d = this.tipAboveCarina; return !this.oeso && d !== null && d > 7; }
   /** extra pulmonary shunt from the tube position, plugs and suction de-recruitment */
   get shuntExtra() {
-    if (!this.placed) return 0;
+    if (!this.placed || this.oeso) return 0;             // a tube in the oesophagus does nothing to the lung; it only fails to ventilate it
     const plug = (x) => 0.12 * clamp((x - 0.5) / 0.5, 0, 1);                        // REF design
     return (this.mainstem ? 0.28 : 0) + plug(this.secr.R) + plug(this.secr.L) + this.derecruit;
   }
   /** effective alveolar ventilation multiplier */
   get vaMult() {
-    if (!this.placed) return 1;
+    if (!this.placed || this.oeso) return 1;
     return (this.mainstem ? 0.92 : 1) * (this.high ? 0.85 : 1) * (this.scopeIn ? 0.85 : 1) * (1 - 0.25 * clamp((this.secr.trachea - 0.5) / 0.5, 0, 1));   // REF design
   }
-  place(depthCm) { this.depth = depthCm ?? this.optimalDepth; }
-  remove() { this.depth = null; this.scopeIn = false; }
+  place(depthCm, { oeso = false } = {}) { this.depth = depthCm ?? this.optimalDepth; this.oeso = !!oeso; }
+  remove() { this.depth = null; this.scopeIn = false; this.oeso = false; }
   adjust(cm) { if (!this.placed) return null; this.depth = clamp(Math.round((this.depth + cm) * 2) / 2, 12, 32); return this.depth; }
   suction(where) {
     if (!this.scopeIn) return { ok: false, error: 'insert the bronchoscope first' };
@@ -44,12 +49,12 @@ export class EtTube {
     return { ok: true, cleared: +(before - this.secr[where]).toFixed(2) };
   }
   step(dt, { intubated }) {
-    if (this.placed && intubated) for (const k of SEGMENTS) this.secr[k] = Math.min(1, this.secr[k] + dt * (k === 'trachea' ? 0.8 : 1) / 3600);   // REF design
+    if (this.placed && intubated && !this.oeso) for (const k of SEGMENTS) this.secr[k] = Math.min(1, this.secr[k] + dt * (k === 'trachea' ? 0.8 : 1) / 3600);   // REF design
     this.derecruit *= Math.exp(-dt / 60);
   }
   findings() {
-    return { depthCm: this.depth, tipAboveCarinaCm: this.tipAboveCarina, mainstem: this.mainstem, high: this.high, optimalDepthCm: this.optimalDepth,
+    return { depthCm: this.depth, oesophageal: this.oeso, tipAboveCarinaCm: this.oeso ? null : this.tipAboveCarina, mainstem: this.mainstem, high: this.high, optimalDepthCm: this.optimalDepth,
       secretions: Object.fromEntries(SEGMENTS.map(k => [k, +this.secr[k].toFixed(2)])) };
   }
-  hashVec() { return [this.depth ?? -1, this.secr.trachea, this.secr.R, this.secr.L, this.scopeIn ? 1 : 0, this.derecruit]; }
+  hashVec() { return [this.depth ?? -1, this.oeso ? 1 : 0, this.secr.trachea, this.secr.R, this.secr.L, this.scopeIn ? 1 : 0, this.derecruit]; }
 }

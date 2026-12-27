@@ -50,7 +50,7 @@ test('every case step that has a dock button has a control in that section, and 
       const ev = CRITERION_EVENT[c.id]; if (ev) assert.equal(TAB_OF_EVENT[ev.type], tab, `${c.id}: ${ev.type} is not in ${tab}`);
     }
   }
-  for (const k of new Set(Object.values(CRITERION_EVENT).map(e => e.type))) assert.ok(controlOf({ type: k, drug: 'x', kind: 'abg', what: 'ecg12', items: { ecgLeads: true } }) || k === 'blood.transfuse', `${k}: no control`);
+  for (const k of new Set(Object.values(CRITERION_EVENT).map(e => e.type))) assert.ok(controlOf({ type: k, drug: 'x', kind: 'abg', what: 'ecg12', items: { ecgLeads: true }, device: 'sga' }) || k === 'blood.transfuse', `${k}: no control`);   // one representative value per field, as a criterion would carry
 });
 
 test('intermediate: only after a senior hint, for that step, until it is done or HINT_S has passed; expert: never', () => {

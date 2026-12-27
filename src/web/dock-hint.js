@@ -30,6 +30,7 @@ export const DOCK_OF = Object.freeze({
   // airway, oxygen, ventilation, position
   airway_vent: A, early_vent: A, cause_hypoxia: A, preox: A, intubation: A, vl_first: A, fio2_first: A, last_airway: A, mh_trigger_off: A, mh_vent: A,
   se_oxygen: A, copd_target: A, copd_niv: A, po_upright: A, po_cpap: A, hs_vent: A, hs_airway: A, pacu_o2: A, post_rosc: A,
+  capno_on: O, oeso_out: A, oeso_rescue: A, oeso_asp: null,          // capnography is attached from the monitor tab, the tube comes out from the airway tab; not aspirating is a consequence, not a button
   bronch_look: G, tube_reposition: G, tube_depth_final: G, secretions: G,   // done in the scope window: the guided bronchoscopy leads there
   // CPR, defibrillator, pacing
   t_first_compression: C, t_first_shock: C, shock_energy: C, cpr_quality: C, hb_pads: C, hb_capture: C, mb_pads: C,
@@ -105,7 +106,7 @@ export function controlOf(ev) {
     case 'o2.mask': return sel('#selO2 + button');
     case 'apox.set': return lab('aw_apox');
     case 'vent.set': return lab(ev.settings?.mode === 'spont' ? 'aw_vent_stop' : ev.adjust ? 'aw_set' : 'aw_bvm_start');   // adjust: the settings row (FiO2, rate)
-    case 'airway.set': return { chin_lift: lab('aw_chin'), jaw_thrust: lab('aw_jaw'), opa: lab('aw_opa'), sga: lab('aw_sga'), none: lab('aw_none') }[ev.device] || null;
+    case 'airway.set': return { chin_lift: lab('aw_chin'), jaw_thrust: lab('aw_jaw'), opa: lab('aw_opa'), sga: lab('aw_sga'), none: lab('aw_remove') }[ev.device] || null;
     case 'airway.intubate': return lab(ev.scope === 'direct' ? 'aw_intubate_dl' : 'aw_intubate_vl');   // the guideline points at the videolaryngoscope (REF das2025)
     case 'position.set': return lab(ev.headUp === false ? 'aw_flat' : 'aw_headup');
     case 'niv.set': return lab(ev.mode === 'off' ? 'niv_off' : 'niv_start');
@@ -162,6 +163,7 @@ const O2F = { nc: 0.36, nrb: 0.85, fm100: 1, v28: 0.28, v24: 0.24 };            
 const O2 = (k) => ({ type: 'o2.mask', fio2: O2F[k], set: [['#selO2', k]] });
 export const CRITERION_EVENT = Object.freeze({
   monitor_iv: { type: 'monitor.attach', items: { ecgLeads: true } }, iv_access: { type: 'iv.access' },
+  capno_on: { type: 'monitor.attach', items: { capnography: true } }, oeso_out: { type: 'airway.set', device: 'none' }, oeso_rescue: { type: 'vent.set' },
   ecg_10min: { type: 'order', what: 'ecg12' }, ecg12: { type: 'order', what: 'ecg12' }, aspirin: { type: 'order', what: 'aspirin' }, cath_lab: { type: 'order', what: 'cath_lab' },
   declare_cico: { type: 'order', what: 'declare_cico' }, keep_warm: { type: 'thermal.cover' }, mh_cool: { type: 'order', what: 'temperature_control' }, pacu_warm: { type: 'thermal.device', target: 38 },
   dka_tests: { type: 'lab.order', kind: 'ketones' }, se_glucose: { type: 'lab.order', kind: 'cbg' }, hy_cbg: { type: 'lab.order', kind: 'cbg' }, hy_recheck: { type: 'lab.order', kind: 'cbg' },
