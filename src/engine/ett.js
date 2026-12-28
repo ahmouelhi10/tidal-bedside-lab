@@ -9,7 +9,8 @@
 //   - The tip can also be in the oesophagus (`oeso`). From outside the patient that tube looks exactly like a tracheal one, so
 //     nothing here gives it away: what changes is that no gas reaches the lung at all (patient.js drops the delivered
 //     ventilation to zero and sends the breaths into the stomach), which is why waveform capnography, not the chest, is what
-//     excludes it (REF puma2022).
+//     excludes it (REF puma2022). The scope can also be passed down it: it finds no airway, and suction through it clears
+//     nothing, because it is in no bronchus.
 import { clamp } from './util.js';
 
 export const SEGMENTS = ['trachea', 'R', 'L'];
@@ -44,6 +45,7 @@ export class EtTube {
   adjust(cm) { if (!this.placed) return null; this.depth = clamp(Math.round((this.depth + cm) * 2) / 2, 12, 32); return this.depth; }
   suction(where) {
     if (!this.scopeIn) return { ok: false, error: 'insert the bronchoscope first' };
+    if (this.oeso) return { ok: true, cleared: 0 };                                   // suction down a tube in the oesophagus reaches no bronchus: nothing is cleared from a lung it never entered
     const before = this.secr[where]; this.secr[where] = Math.max(0, before - 0.7);
     this.derecruit = Math.min(0.15, this.derecruit + 0.04); this.suctions++;          // REF design
     return { ok: true, cleared: +(before - this.secr[where]).toFixed(2) };

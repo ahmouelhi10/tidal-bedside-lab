@@ -171,14 +171,28 @@ test('the machine reads the stomach: easy to inflate at first, stiffer every min
   assert.ok(Math.abs(g1.ppeak - g.ppeak) < 2, `the tracheal tube's own pressure barely moves over the same minutes (${g.ppeak} -> ${g1.ppeak})`);
 });
 
-test('the bronchoscope does not confirm a tube that is in the oesophagus either', () => {
+test('the bronchoscope answers the question instead of refusing it: no rings and no carina, so not the trachea', () => {
+  // Flexible bronchoscopy is one of the four techniques PUMA 2022 accepts for actively excluding oesophageal intubation,
+  // so the scope must go down the tube and report what is there. The absence of the airway is the exclusion.
   const p = tubed({ oeso: true }); p.run(30);
   const r = p.dispatch({ type: 'bronch.insert' });
-  assert.equal(r.ok, false, 'the scope cannot show an airway that the tube is not in');
-  assert.match(r.error, /no rings and no carina/, r.error);
-  assert.equal(p.tube.scopeIn, false, 'and nothing is left in the tube');
+  assert.equal(r.ok, true, 'the scope goes down whatever the tube is in');
+  assert.equal(r.oesophageal, true, 'and says which of the two it found');
+  assert.equal(r.tipAboveCarinaCm, null, 'there is no carina here to measure a tip against');
+  assert.equal(p.tube.scopeIn, true);
+  const seen = p.notes.filter(n => n.text.startsWith('bronchoscopy through the tube:'));
+  assert.equal(seen.length, 1, 'what was seen goes on the record, so the debrief and the replay have it');
+  assert.match(seen[0].text, /no cartilage rings and no carina/, seen[0].text);
+  assert.match(seen[0].text, /not in the trachea/, seen[0].text);
+  // it settles where the tube is; it treats nothing. Suction through it reaches no bronchus
+  assert.equal(p.dispatch({ type: 'bronch.suction', where: 'R' }).cleared, 0);
+  assert.ok(p.resp.spo2 < 95, 'and the patient is no better for having been looked at');
+  // down a tracheal tube it is the same action with the other answer, and nothing to report
   const good = tubed(); good.run(30);
-  assert.equal(good.dispatch({ type: 'bronch.insert' }).ok, true, 'down a tracheal tube it works as before');
+  const g = good.dispatch({ type: 'bronch.insert' });
+  assert.equal(g.ok, true); assert.equal(g.oesophageal, false);
+  assert.equal(typeof g.tipAboveCarinaCm, 'number', 'there the carina is where the tip is measured from');
+  assert.equal(good.notes.some(n => n.text.startsWith('bronchoscopy through the tube:')), false);
 });
 
 test('the case: a patient handed over intubated, with no capnograph on him', () => {

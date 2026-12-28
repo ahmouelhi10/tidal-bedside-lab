@@ -141,3 +141,37 @@ test('skills training: each procedure starts without the equipment it puts on (t
   const p = mk(); assert.equal(p.dispatch({ type: 'equipment.remove', items: ['heart'] }).ok, false, 'unknown equipment refused');
   assert.equal(p.dispatch({ type: 'equipment.remove', items: 'ivAccess' }).ok, false, 'a list is required');
 });
+
+test('the guided scope tells the learner what it finds, and an oesophageal tube is taken out, not repositioned', () => {
+  const ins = confirmStep('bronch', 'insert'), pull = confirmStep('bronch', 'pull');
+  const p = intubated({ oeso: true }); p.run(30);
+  const ctx = { p, b: p.body, prm: {} };
+  // the scope goes in: the step is about what it shows, so it must say the absence out loud, in both languages
+  assert.equal(p.dispatch({ type: 'bronch.insert' }).ok, true);
+  const m = ins.msg(ctx);
+  assert.match(m.en, /no cartilage rings, no carina/i, m.en);
+  assert.match(m.en, /not in the trachea/i, m.en);
+  assert.match(m.fr, /ni anneaux cartilagineux, ni carène/i, m.fr);
+  assert.doesNotMatch(m.en, /Carina \d/, 'it must not report a carina that is not there');
+  // and the next step, which pulls a tube back to the carina, refuses: this one comes out
+  const r = pull.ready(ctx);
+  assert.ok(r && r.en && r.fr, 'pulling back is not a live option here');
+  assert.match(r.en, /comes out, it is not repositioned/i, r.en);
+  assert.deepEqual(pull.run(ctx), [], 'and it moves the tube by nothing');
+  // nor is a tube in the oesophagus written in the chart and taped down
+  const sec = confirmStep('bronch', 'secure'), sr = sec.ready(ctx);
+  assert.ok(sr && sr.en && sr.fr, 'securing it is not a live option either');
+  assert.match(sr.en, /nothing to secure/i, sr.en);
+  const before = p.tube.depth;
+  for (const ev of pull.run(ctx)) p.dispatch(ev);
+  assert.equal(p.tube.depth, before);
+  // with the tube where it belongs, both steps work exactly as they did
+  const q = intubated(); q.run(30);
+  q.dispatch({ type: 'airway.tube_adjust', cm: 3 });                       // too deep, which is what this skill is normally for
+  const qc = { p: q, b: q.body, prm: {} };
+  assert.equal(q.dispatch({ type: 'bronch.insert' }).ok, true);
+  assert.equal(pull.ready(qc), null, 'a tracheal tube is repositioned under the scope');
+  assert.equal(confirmStep('bronch', 'secure').ready(qc), null, 'and it is the one that gets taped and charted');
+  assert.ok(pull.run(qc).some(e => e.type === 'airway.tube_adjust'));
+  assert.match(ins.msg(qc).en, /carina|main bronchus/i, ins.msg(qc).en);
+});

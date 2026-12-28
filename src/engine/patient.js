@@ -349,9 +349,13 @@ export class Patient {
       case 'airway.intubate': return this._intubate(ev);
       case 'airway.tube_adjust': { if (this.airway.device !== 'ett' || !this.tube.placed) return { ok: false, error: 'no tracheal tube' }; const d = this.tube.adjust(ev.cm); return { ok: true, depthCm: d, ...this.tube.findings() }; }
       case 'bronch.insert': if (this.airway.device !== 'ett' || !this.tube.placed) return { ok: false, error: 'bronchoscopy needs a tracheal tube' };
-        // down a tube in the oesophagus the scope shows no airway at all, so it cannot confirm one either (REF puma2022)
-        if (this.tube.oeso) return { ok: false, error: 'the scope finds a collapsed lumen with no rings and no carina' };
-        this.tube.scopeIn = true; return { ok: true, ...this.tube.findings() };
+        // Flexible bronchoscopy is one of the techniques the guideline accepts for actively excluding oesophageal intubation
+        // (REF puma2022), so the scope goes down the tube whatever it is in: what differs is the answer. In the trachea it
+        // shows cartilage rings and the carina; in the oesophagus a collapsed lumen with neither, and that absence is the
+        // exclusion. It confirms nothing on its own: removal stays the default when sustained CO2 cannot be restored.
+        this.tube.scopeIn = true;
+        if (this.tube.oeso) this.notes.push({ t, text: 'bronchoscopy through the tube: a collapsed lumen, no cartilage rings and no carina - the tube is not in the trachea' });
+        return { ok: true, ...this.tube.findings() };
       case 'bronch.suction': return this.tube.suction(ev.where);
       case 'bronch.remove': this.tube.scopeIn = false; return { ok: true };
       case 'vent.set': Object.assign(this.vent, ev.settings); return { ok: true };

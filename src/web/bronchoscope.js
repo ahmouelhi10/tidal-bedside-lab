@@ -3,7 +3,7 @@
 // Navigation is visual; what touches the patient goes through engine events (bronch.insert / suction / remove, airway.tube_adjust).
 import { mat4 } from './gl/math.js';
 import { sphere } from './gl/geometry.js';
-import { buildTree, buildAirwayMesh, buildTubeMesh, secretionSpots, regionOf, Scope, V } from './gl/airway.js';
+import { buildTree, buildOesophagus, buildAirwayMesh, buildTubeMesh, secretionSpots, regionOf, Scope, V } from './gl/airway.js';
 import { t, getLang } from './i18n.js';
 import { mechanics } from '/engine/mechanics.js';
 import { el, sv } from './dom.js';
@@ -123,15 +123,20 @@ export class Bronchoscope {
     this.dom.root.remove(); this.dom = null; this.scene.setCamera('default');
   }
 
+  /** What the scope is looking down: the airway, or the oesophagus when that is where the tube is (patient.js bronch.insert). */
+  _treeKey(p) { return `${p.spec.heightCm}|${p.spec.sex}|${p.tube?.oeso ? 'oe' : 'aw'}`; }   // not _key: that name is taken by the keydown handler this window installs
   _load(p) {
     if (!this.open) return;
-    const key = `${p.spec.heightCm}|${p.spec.sex}`;
+    const key = this._treeKey(p);
     try {
       if (!this.view) this.view = new ScopeView(this.dom.canvas);
       if (!this.cache || this.cache.key !== key) {
         if (this.cache) this.view.release(this.cache.wall);
-        const tree = buildTree({ heightCm: p.spec.heightCm, sex: p.spec.sex });
-        this.cache = { key, tree, wall: this.view.upload(buildAirwayMesh(tree)) };
+        const oeso = !!p.tube?.oeso;
+        const tree = oeso ? buildOesophagus({ heightCm: p.spec.heightCm }) : buildTree({ heightCm: p.spec.heightCm, sex: p.spec.sex });
+        this.cache = { key, tree, wall: this.view.upload(buildAirwayMesh(tree, oeso ? 0.07 : 0.1)) };   // the folds are finer than the rings
+        if (this.dom.padHint) this.dom.padHint.textContent = t(oeso ? 'br_pad_hint_oe' : 'br_pad_hint');   // there is no orifice to aim at in the oesophagus
+        this.view.release(this.tubeG); this.tubeG = null; this.tubeKey = null;
       }
     } catch (e) { this.dom.msg.textContent = String(e.message || e); return; }
     this.scope = new Scope(this.cache.tree, 0.4); this.tubeKey = null; this.secrKey = null; this.gain = null; this.dom.msg.hidden = true; this.dom.msg.textContent = '';
@@ -157,7 +162,7 @@ export class Bronchoscope {
           el('div', { class: 'br-cross' },
             B('br-k up', '▲', () => this.scope?.bendBy(-0.12), t('br_bend_up')), B('br-k lf', '⟲', () => this.scope?.roll(-0.15), t('br_roll_l')),
             B('br-k mid', '◎', () => this.scope?.straighten(), t('br_straight')), B('br-k rt', '⟳', () => this.scope?.roll(0.15), t('br_roll_r')), B('br-k dn', '▼', () => this.scope?.bendBy(0.12), t('br_bend_dn'))),
-          el('p', { class: 'small muted', text: t('br_pad_hint') })),
+          d.padHint = el('p', { class: 'small muted', text: t('br_pad_hint') })),
         el('div', { class: 'br-center' }, view, el('div', { class: 'br-under' }, d.where, d.names)),
         el('div', { class: 'br-side' }, d.mapSvg,
           el('div', { class: 'br-move' }, hold('br-fwd', '▲ ' + t('br_forward'), 1), hold('br-back', '▼ ' + t('br_back'), -1)),
@@ -206,14 +211,17 @@ export class Bronchoscope {
     if (!this.open || !this.dom) return;
     const dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
     const p = this.sim.patient; if (!p || !p.tube.scopeIn) { this.stop(); return; }
+    if (this.cache.key !== this._treeKey(p)) {                          // the tube has moved between the trachea and the oesophagus (an instructor, or a second attempt): the scope looks down the other one
+      this.dom.msg.textContent = t('br_loading'); this.dom.msg.hidden = false; setTimeout(() => this._load(p), 30); return;   // paint the message before meshing, as start() does
+    }
     const s = this.scope, tree = this.cache.tree;
     if (this.moving) { s.move(this.moving * 1.2 * dt); this._moved += 1.2 * dt; }
     s.update(dt);
     // tube and secretions follow the engine
     const tip = p.tube.tipAboveCarina, tk = String(tip);
     if (tk !== this.tubeKey) { this.view.release(this.tubeG); const tm = buildTubeMesh(tree, tip); this.tubeG = this.view.upload(tm); this.tubeKey = tk; this.tubeTip = tm.tip; this._map(); }
-    const sk = ['trachea', 'R', 'L'].map(k => Math.round(p.tube.secr[k] * 12)).join(',');
-    if (sk !== this.secrKey) { this.secrKey = sk; this.blobs = ['trachea', 'R', 'L'].flatMap(k => secretionSpots(tree, k, p.tube.secr[k])); }
+    const sk = tree.oeso ? 'oe' : ['trachea', 'R', 'L'].map(k => Math.round(p.tube.secr[k] * 12)).join(',');   // the oesophagus has no bronchial regions to put secretions in
+    if (sk !== this.secrKey) { this.secrKey = sk; this.blobs = tree.oeso ? [] : ['trachea', 'R', 'L'].flatMap(k => secretionSpots(tree, k, p.tube.secr[k])); }
     const items = [{ g: this.cache.wall, mat: 0 }, { g: this.tubeG, mat: 2 }];
     for (const b of this.blobs) {
       const ny = b.n, ex = V.norm(V.cross(Math.abs(ny[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], ny)), ez = V.cross(ex, ny);
@@ -229,8 +237,10 @@ export class Bronchoscope {
     this._raf = requestAnimationFrame(this._frame);
   };
   _insideTube(p) {
-    const tip = p.tube.tipAboveCarina, T = this.cache.tree.by.T, s = this.scope;
+    const tip = p.tube.tipAboveCarina, tree = this.cache.tree, s = this.scope;
     if (tip === null) return false;
+    if (tree.oeso) return s.s < tree.tracheaLen - tip;
+    const T = tree.by.T;
     if (tip >= 0) return s.b.id === 'T' && s.s < T.len - tip;
     return s.b.id === 'T' || (s.b.id === 'RMB' && s.s < -tip);
   }
@@ -266,7 +276,8 @@ export class Bronchoscope {
     chips.forEach(([, v], i) => { this.dom.vitEls[i].textContent = v; });
     this.dom.depth.textContent = `${p.tube.depth} cm`;
     const sx = p.tube.secr, sec = Math.max(sx.trachea, sx.R, sx.L);
-    this.dom.find.textContent = sec > 0.15 ? t('br_secretions') : '';
+    this.dom.find.textContent = p.tube.oeso ? t('br_oeso_find') : sec > 0.15 ? t('br_secretions') : '';   // what the scope has settled: this is not the trachea
+    this.dom.find.classList.toggle('bad', !!p.tube.oeso);
   }
   _map() {
     const svg = this.dom?.mapSvg; if (!svg || !this.cache) return; svg.replaceChildren();
@@ -275,6 +286,7 @@ export class Bronchoscope {
     for (const b of tree.list) svg.append(sv('line', { x1: X(b.a), y1: Y(b.a), x2: X(b.b), y2: Y(b.b), 'stroke-width': Math.max(1.2, b.r1 * 4.5), class: 'br-mapline', 'data-id': b.id }));
     const tb = this.tubeTip; if (tb) svg.append(sv('circle', { cx: X(tb), cy: Y(tb), r: 2.6, class: 'br-maptube' }));
     svg.append(this._dot = sv('circle', { r: 3.2, class: 'br-mapdot' }));
+    if (tree.oeso) return;                                          // one lumen, no sides to mark
     const r = sv('text', { x: 5, y: 10, class: 'br-maptxt' }); r.textContent = getLang() === 'fr' ? 'D' : 'R'; const l = sv('text', { x: 108, y: 10, class: 'br-maptxt' }); l.textContent = getLang() === 'fr' ? 'G' : 'L'; svg.append(r, l);
   }
   _mapDot() {

@@ -277,6 +277,13 @@ try {
     await ev(`(() => { const b = document.querySelector('.bronch'), sc = [b, ...b.querySelectorAll('*')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) { sc.scrollTop = 1e5; return true; } })()`) && await snap('scope-bottom');
     await ev(`(async () => { document.querySelector('.bronch').scrollTop = 0; const { PROCEDURES } = await import('/procedures.js'); ${U}.startGuide(PROCEDURES.find(p => p.id === 'bronch')); ${wait(300)} ${quiet} })()`); await snap('scope-guided');
     await ev(`${U}.bronch.stop(); ${U}.leaveGuide(); ${U}.openMenu()`);
+    // and the same window on a tube in the oesophagus: the view has no rings and no carina, and the guided step that
+    // refuses to reposition it is the longest held message in the app, so it is the one that can bury the controls
+    await ev(`(async () => { ${U}.pendingSkill = null; ${U}.onStart({ scenarioId: 'tube_oeso', spec: {}, tone: 3, learner: '' }); ${wait(1500)} document.querySelectorAll('.modal').forEach(m => (m._close ? m._close() : m.remove()));
+      ${S}.act({ type: 'monitor.attach', items: { capnography: true } });
+      const { PROCEDURES } = await import('/procedures.js'); ${U}.startGuide(PROCEDURES.find(p => p.id === 'bronch'));
+      ${wait(400)} for (let i = 0; i < 5; i++) { ${U}.guideDo(); ${wait(700)} } ${wait(1200)} ${quiet} })()`); await snap('scope-oesophagus');
+    await ev(`${U}.bronch.stop(); ${U}.leaveGuide(); ${U}.openMenu()`);
     // the infectiology ward and the echo lab
     for (const [v, name] of [['infect', 'ward'], ['echo', 'echo']]) {
       await ev(`(() => { ${U}.menuView('${v}', 'list'); const b = document.querySelector('.menuBody .scard'); b && b.click(); })()`); await sleep(300);

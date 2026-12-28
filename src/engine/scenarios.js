@@ -475,7 +475,7 @@ SCENARIOS.tube_oeso = {
   score: () => [criteria.capnoOn(), criteria.tubeOutOfOesophagus(), criteria.airwayAfterOeso(), criteria.noGastricAspiration(), criteria.spo2Nadir('design'),
     criteria.survival('Alive, oxygenating, airway secured at the end', { requireIntubated: true })],
   learning: ['Put waveform capnography on any intubated patient you take over, before anything else: no trace, wrong place. A tube in the oesophagus can give a few small, fading breaths of CO2 from gas already in the stomach, so it is a sustained trace that confirms the trachea, not one or two waves (PUMA 2022).',
-    'The examination cannot exclude an oesophageal tube: a chest that does not move, silent lungs and a gurgling stomach all support it, but no clinical sign rules it out. Only sustained CO2, or seeing the tube between the cords, does.',
+    'The examination cannot exclude an oesophageal tube: a chest that does not move, silent lungs and a gurgling stomach all support it, but no clinical sign rules it out. Sustained CO2 is what excludes it; if the tube is not taken out at once it has to be excluded actively, and the guideline accepts four ways: repeat laryngoscopy, flexible bronchoscopy, ultrasound and an oesophageal detector device. Down the scope that means cartilage rings and the carina; their absence, a collapsed folded lumen, is the oesophagus.',
     'If sustained CO2 cannot be restored, or the saturation is falling, take the tube out and ventilate with a face mask or a supraglottic airway. Leaving it in to think about it is what kills these patients.',
     'Every breath into an oesophageal tube inflates the stomach, which ends in regurgitation and aspiration: another reason not to keep ventilating while you decide.'],
 };

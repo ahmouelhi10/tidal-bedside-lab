@@ -45,6 +45,19 @@ const TREE = [
 export const regionOf = (id) => (id === 'T' ? 'trachea' : id === 'RMB' || id.startsWith('R') || id === 'BI' ? 'R' : 'L');
 const RINGED = new Set(['T', 'RMB', 'LMB']);                                   // horseshoe rings on the trachea and main bronchi only; lobar bronchi have plates, not visible rings
 
+/** The oesophagus, for a scope that goes down a tube sitting in it. One muscular tube that holds itself shut: longitudinal
+ *  folds instead of cartilage rings, no carina and no branches. Those three absences are the whole teaching point, so they
+ *  are what the geometry says (the rule itself is cited in the engine, patient.js bronch.insert). Same shape as buildTree,
+ *  so the scope, the wall mesh and the tube are built by exactly the same code. tracheaLen: the trachea this patient would
+ *  have had, which is how far down the tube reaches for a given depth at the teeth. */
+export function buildOesophagus({ heightCm = 170 } = {}) {
+  const kl = heightCm / 170;                                                    // length with height; the calibre of a collapsed oesophagus is a teaching drawing, not an anthropometric claim
+  const b = { id: 'OE', label: 'Oesophagus', name: { en: 'Oesophagus', fr: 'Œsophage' }, parent: null, at: 0,
+    a: [0, 0, -1.4], d: V.norm([0.05, -1, -0.04]), len: 20 * kl, r1: 0.58, r2: 0.5, children: [], ringed: false, folds: true };
+  b.b = V.add(b.a, b.d, b.len);
+  return { list: [b], by: { OE: b }, root: b, oeso: true, tracheaLen: 11 * kl };
+}
+
 /** Branch list scaled to the patient (lengths with height, calibre with height and sex). */
 export function buildTree({ heightCm = 170, sex = 'M' } = {}) {
   const kl = heightCm / 170, kr = kl * (sex === 'F' ? 0.88 : 1), by = {};
@@ -69,6 +82,10 @@ function branchDist(b, x, y, z) {
     const ring = Math.pow(Math.max(0, Math.cos((s / 0.42) * Math.PI * 2)), 4) * clamp((ant + 0.45) / 0.5, 0, 1);
     d += 0.05 * ring * (b.r1 / 0.9);
   }
+  // Longitudinal folds, running the whole way down: that they do not come and go along the lumen is what tells them from
+  // cartilage rings at a glance. They close in with depth, where no tube holds the lumen open, until it shuts around the
+  // scope. The branch is near vertical, so the angle around its axis is read in the x-z plane, not from a transported basis.
+  if (b.folds && rho > 1e-4) d += 0.13 * clamp(sc / b.len, 0, 1) * Math.pow(Math.max(0, Math.cos(Math.atan2(qx, qz) * 4)), 2);
   return d;
 }
 export function lumenSdf(tree) {
@@ -97,12 +114,21 @@ export function buildAirwayMesh(tree, h = 0.1) {
   return surfaceNets(f, mn, mx, h, { bound, tint });
 }
 
+/** Centreline of the tube from above the cords to its tip: down the trachea, on into the right main bronchus if it is too
+ *  deep, or straight down the oesophagus when that is where it is. */
+function tubePath(tree, tipAboveCarinaCm) {
+  const T = tree.root;
+  if (tree.oeso) {                                                              // no carina to measure from: the tip sits as deep as the same depth at the teeth would have put it
+    const s = clamp(tree.tracheaLen - tipAboveCarinaCm, 0.6, T.len - 1.2);
+    return [V.add(T.a, T.d, -3), V.add(T.a, T.d, s)];
+  }
+  const R = tree.by.RMB, sTip = T.len - tipAboveCarinaCm;
+  if (sTip <= T.len) return [V.add(T.a, T.d, -3), V.add(T.a, T.d, Math.max(0.5, sTip))];
+  return [V.add(T.a, T.d, -3), T.b, V.add(R.a, R.d, Math.min(R.len - 0.3, sTip - T.len))];
+}
 /** Inner surface of the tracheal tube from above the cords to its tip (path: trachea, then the right main bronchus if too deep). */
 export function buildTubeMesh(tree, tipAboveCarinaCm, rIn = 0.38) {
-  const T = tree.by.T, R = tree.by.RMB, pts = [];
-  const sTip = T.len - tipAboveCarinaCm;
-  if (sTip <= T.len) pts.push(V.add(T.a, T.d, -3), V.add(T.a, T.d, Math.max(0.5, sTip)));
-  else { pts.push(V.add(T.a, T.d, -3), T.b, V.add(R.a, R.d, Math.min(R.len - 0.3, sTip - T.len))); }
+  const pts = tubePath(tree, tipAboveCarinaCm);
   const pos = [], nrm = [], w = [], tint = [], idx = [], seg = 28;
   let acc = 0;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -161,7 +187,7 @@ export class Scope {
         if (near && sc > thr && sc > bs) { bs = sc; best = c; }
       }
       if (best) { if (best.r1 < 0.18) { this.msg = 'narrow'; return; } this.b = best; this.s = 0.05; return; }
-      if (this.s + ds > this.b.len - 0.35) { this.s = this.b.len - 0.35; this.msg = this.b.children.some(c => c.at >= 0.99) ? 'aim' : 'end'; return; }
+      if (this.s + ds > this.b.len - 0.35) { this.s = this.b.len - 0.35; this.msg = this.b.children.some(c => c.at >= 0.99) ? 'aim' : this.tree.oeso ? 'oe_end' : 'end'; return; }
       this.s += ds;
     } else {
       this.s += ds;

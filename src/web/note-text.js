@@ -30,6 +30,7 @@ const FR = [
   [/^chest drain (\d+) Fr (R|L): (.+)$/, (fr, s, r) => `drain thoracique ${fr} Fr ${s === 'R' ? 'droit' : 'gauche'} : ${DRAIN[r] || r}`],
   [/^needle decompression$/, () => "exsufflation à l'aiguille"], [/^needle decompression (R|L) (\w+) (\d+) mm: (.+)$/, (s, site, mm, r) => `exsufflation à l'aiguille, ${SITE[site] || site} ${SIDE[s]}, ${mm} mm : ${NEEDLE[r] || r}`],
   [/^regurgitation and aspiration: the stomach has been inflated by ventilation into the oesophagus$/, () => "régurgitation et inhalation : l'estomac a été gonflé par la ventilation dans l'œsophage"],
+  [/^bronchoscopy through the tube: a collapsed lumen, no cartilage rings and no carina - the tube is not in the trachea$/, () => "fibroscopie par la sonde : lumière collabée, ni anneaux cartilagineux ni carène - la sonde n'est pas dans la trachée"],
   [/^pericardiocentesis: (\d+) mL drained$/, (v) => `ponction péricardique : ${v} mL évacués`],
   [/^spinal: bupivacaine ([\d.]+) mg$/, (v) => `rachianesthésie : bupivacaïne ${v} mg`], [/^epidural top-up ([\d.]+) mL bupivacaine 0\.5 %$/, (v) => `réinjection péridurale : ${v} mL de bupivacaïne 0,5 %`],
 ];

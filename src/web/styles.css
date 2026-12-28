@@ -396,6 +396,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; text-ali
 .br-tube .row3 { display: grid; grid-template-columns: 40px 1fr 40px; gap: 6px; align-items: center; text-align: center; margin: 0; }
 .br-depth { font: 750 15px var(--font); font-variant-numeric: tabular-nums; }
 .br-find { color: var(--warn); min-height: 1em; font-weight: 600; }
+.br-find.bad { color: var(--bad); font-weight: 750; }        /* the scope has settled it: this is not the trachea */
 .br-remove { font-weight: 650; }
 .bronch:has(.br-guide:not([hidden])) { grid-template-rows: auto 1fr auto auto; }
 .bronch { max-height: calc(100dvh - 66px); overflow-y: auto; overscroll-behavior: contain; }   /* short or narrow screens: the window scrolls instead of running off the bottom */

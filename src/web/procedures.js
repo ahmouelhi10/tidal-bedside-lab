@@ -13,9 +13,12 @@ import { rhythmName } from './i18n.js';
 
 const r5 = (x) => Math.max(5, Math.round(x / 5) * 5);
 /** live readiness: null when the relaxant has worked, otherwise what the monitor shows */
-/** what the bronchoscope shows about the tube tip */
+/** what the bronchoscope shows about the tube tip. A tube in the oesophagus has no tip position to report: what it shows
+ *  there is the absence of the airway, which is one of the ways the guideline accepts for excluding it (engine: patient.js). */
 const tipText = (p) => {
   const d = p.tube.tipAboveCarina; if (d == null) return { en: 'No tracheal tube', fr: 'Pas de sonde trachéale' };
+  if (p.tube.oeso) return { en: 'A collapsed lumen with folds running down it: no cartilage rings, no carina, no bronchi. This tube is not in the trachea - take it out and ventilate another way',
+    fr: "Une lumière collabée, parcourue de plis : ni anneaux cartilagineux, ni carène, ni bronches. Cette sonde n'est pas dans la trachée - retirez-la et ventilez autrement" };
   if (p.tube.mainstem) return { en: `No carina: the tip is ${-d} cm past it, in the right main bronchus (tube at ${p.tube.depth} cm)`, fr: `Pas de carène : le bout est ${-d} cm au-delà, dans la bronche souche droite (sonde à ${p.tube.depth} cm)` };
   return { en: `Carina ${d} cm below the tip (tube at ${p.tube.depth} cm)${d > 6 ? ': too high' : d < 2 ? ': too close' : ''}`, fr: `Carène ${d} cm sous le bout (sonde à ${p.tube.depth} cm)${d > 6 ? ' : trop haut' : d < 2 ? ' : trop près' : ''}` };
 };
@@ -238,14 +241,15 @@ export const PROCEDURES = [
         why: { en: 'Keep ventilating and watching EtCO2 while the scope is in.', fr: "Continuer à ventiler et surveiller l'EtCO2 pendant que le fibroscope est en place." },
         run: () => [{ type: 'monitor.attach', items: { capnography: true } }] },
       { id: 'insert', cam: 'head', scope: 'open', en: 'Scope in: find the carina at the tube tip', fr: 'Introduire le fibroscope : chercher la carène au bout de la sonde',
-        why: { en: 'Normal: the carina is seen 2-6 cm beyond the tube tip. Too deep: no carina, only one bronchus (usually the right, with its upper lobe opening).', fr: "Normal : la carène se voit 2 à 6 cm au-delà du bout de la sonde. Trop profond : pas de carène, une seule bronche (souvent la droite, avec l'orifice du lobe supérieur)." },
+        why: { en: 'Normal: the carina is seen 2-6 cm beyond the tube tip. Too deep: no carina, only one bronchus (usually the right, with its upper lobe opening). No rings and no carina at all, only a collapsed folded lumen: the tube is in the oesophagus, and the scope has just excluded the trachea (PUMA 2022).', fr: "Normal : la carène se voit 2 à 6 cm au-delà du bout de la sonde. Trop profond : pas de carène, une seule bronche (souvent la droite, avec l'orifice du lobe supérieur). Ni anneaux ni carène, seulement une lumière collabée et plissée : la sonde est dans l'œsophage, et le fibroscope vient d'exclure la trachée (PUMA 2022)." },
         run: () => [{ type: 'bronch.insert' }],
         msg: ({ p }) => tipText(p) },
       { id: 'pull', cam: 'head', en: 'Pull the tube back while looking (0.1 × height + 4 cm)', fr: 'Retirer la sonde sous contrôle de la vue (0,1 × taille + 4 cm)',
         why: { en: 'Deflate the cuff, pull the tube back over the scope until the carina comes into view 2-6 cm below the tip, re-inflate.', fr: "Dégonfler le ballonnet, retirer la sonde sur le fibroscope jusqu'à voir la carène 2 à 6 cm sous son extrémité, regonfler." },
+        ready: ({ p }) => (p.tube.oeso ? { en: 'There is no carina to pull back to: this tube is in the oesophagus. It comes out, it is not repositioned', fr: "Il n'y a pas de carène vers laquelle revenir : cette sonde est dans l'œsophage. Elle se retire, elle ne se repositionne pas" } : null),
         check: ({ p }) => (p.tube.scopeIn ? null : { en: 'The scope is out: move the tube only while looking', fr: 'Le fibroscope est retiré : ne déplacer la sonde que sous contrôle de la vue' }),
-        run: ({ p }) => { const cm = Math.max(-5, Math.min(5, p.tube.optimalDepth - p.tube.depth)); return cm ? [{ type: 'airway.tube_adjust', cm }] : []; },
-        msg: ({ p }) => tipText(p) },
+        run: ({ p }) => { if (p.tube.oeso) return []; const cm = Math.max(-5, Math.min(5, p.tube.optimalDepth - p.tube.depth)); return cm ? [{ type: 'airway.tube_adjust', cm }] : []; },
+        msg: ({ p }) => (p.tube.oeso ? { en: 'The tube has not moved', fr: "La sonde n'a pas bougé" } : tipText(p)) },
       { id: 'suction', cam: 'head', en: 'Aspirate the secretions: right bronchi, then trachea', fr: 'Aspirer les sécrétions : bronches droites, puis trachée',
         why: { en: 'Short suction passes: each one de-recruits the lung a little.', fr: 'Aspirations brèves : chacune dérecrute un peu le poumon.' },
         check: ({ p }) => (p.tube.scopeIn ? null : { en: 'Suction needs the scope in the tube', fr: "L'aspiration se fait par le fibroscope" }),
@@ -254,6 +258,7 @@ export const PROCEDURES = [
         why: { en: 'Both sides should move and sound the same; SpO2 should climb within a minute or two.', fr: "Les deux côtés doivent se soulever et s'entendre de façon symétrique ; la SpO2 doit remonter en une à deux minutes." },
         run: () => [{ type: 'bronch.remove' }, { type: 'exam.chest' }] },
       { id: 'secure', cam: 'head', g: 'touch', at: 'face', en: 'Note the new depth at the teeth and secure the tube', fr: 'Noter le nouveau repère aux dents et fixer la sonde',
+        ready: ({ p }) => (p.tube.oeso ? { en: 'There is nothing to secure: this tube is in the oesophagus. Take it out, ventilate another way, then intubate again and confirm on the trace', fr: "Il n'y a rien à fixer : cette sonde est dans l'œsophage. Retirez-la, ventilez autrement, puis réintubez et confirmez sur la courbe" } : null),
         why: { en: 'Write the depth in the chart and re-check it after every move of the patient. Then bring FiO2 down to an SpO2 of 94-98 %.', fr: "Noter le repère dans le dossier et le revérifier après chaque mobilisation. Puis baisser la FiO2 pour une SpO2 de 94 à 98 %." },
         msg: ({ p }) => ({ en: `Tube at ${p.tube.depth} cm at the teeth`, fr: `Sonde à ${p.tube.depth} cm aux dents` }) },
     ],
