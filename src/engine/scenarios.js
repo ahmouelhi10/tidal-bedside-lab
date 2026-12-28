@@ -944,8 +944,8 @@ SCENARIOS.copd_exacerbation = {
   score: () => [
     C('copd_target', 'SpO2 kept at 88-92 % after the first 15 min (titrated oxygen)', 15, 'beasley2017_o2', p => ({ frac: Math.min(1, (p.inTargetS ?? 0) / Math.max(1, p.t - 900) / 0.7), detail: `${Math.round(100 * (p.inTargetS ?? 0) / Math.max(1, p.t - 900))} % of the time in the 88-92 % band` })),
     C('copd_no_high_o2', 'No high-concentration oxygen (SpO2 > 96 % on oxygen < 10 min)', 15, 'beasley2017_o2', p => ({ frac: lerpScore((p.highO2S ?? 0) / 60, 10, 30), detail: `${Math.round((p.highO2S ?? 0) / 60)} min above 96 %` })),
-    C('copd_bronchodilator', 'Nebulised salbutamol within 10 min', 10, 'gold2026', p => { const d = drugsGiven(p, 'salbutamol')[0]; return { frac: d ? lerpScore(d.t, 600, 1800) : 0, detail: d ? `${Math.round(d.t / 60)} min` : 'none' }; }),
-    C('copd_steroid', 'Systemic corticosteroid given', 5, 'gold2026', p => ({ frac: drugsGiven(p, 'hydrocortisone').length || drugsGiven(p, 'prednisolone').length ? 1 : 0, detail: '' })),
+    C('copd_bronchodilator', 'Nebulised salbutamol within 10 min', 10, 'gold2027', p => { const d = drugsGiven(p, 'salbutamol')[0]; return { frac: d ? lerpScore(d.t, 600, 1800) : 0, detail: d ? `${Math.round(d.t / 60)} min` : 'none' }; }),
+    C('copd_steroid', 'Systemic corticosteroid given', 5, 'gold2027', p => ({ frac: drugsGiven(p, 'hydrocortisone').length || drugsGiven(p, 'prednisolone').length ? 1 : 0, detail: '' })),
     C('copd_gas', 'Blood gas within 15 min', 10, 'davidson2016_niv', p => { const e = acts(p).find(x => x.type === 'lab.order' && x.kind === 'abg'); return { frac: e ? lerpScore(e.t, 900, 2400) : 0, detail: e ? `${Math.round(e.t / 60)} min` : 'none' }; }),
     C('copd_niv', 'Bilevel NIV started within 60 min for a persistent respiratory acidosis', 20, 'davidson2016_niv', p => { const e = acts(p).find(x => x.type === 'niv.set' && x.mode === 'bipap'); return { frac: e ? lerpScore(e.t, 3600, 5400) : 0, detail: e ? `BiPAP ${e.ipap}/${e.epap} at ${Math.round(e.t / 60)} min` : 'no NIV' }; }),
     C('copd_ph', 'pH >= 7.30 at the end', 15, 'davidson2016_niv', p => ({ frac: lerpScore(7.30 - p.resp.pH, 0, 0.08), detail: `pH ${p.resp.pH.toFixed(2)}` })),
@@ -1134,14 +1134,14 @@ SCENARIOS.hypertensive_emergency = {
   timeline: [],
   track(p) { if (p.map0 == null) p.map0 = p.circ.mapArt; p.minMapHt = Math.min(p.minMapHt ?? 999, p.circ.mapArt); },
   score: () => [
-    ecg12Crit('esc_htn2024', 600),
+    ecg12Crit('esc_htn2018', 600),
     C('ht_drug', 'Titratable IV drug within 15 min (labetalol, urapidil or nitrate)', 20, 'esc_htn2024', p => {
       const d = p.drugs.log.find(x => ['labetalol', 'urapidil', 'nitroglycerin', 'esmolol'].includes(x.key)), inf = acts(p).find(x => x.type === 'drug.infusion' && ['nitroglycerin', 'labetalol', 'urapidil'].includes(x.drug) && x.rate > 0);
       const t0 = Math.min(d ? d.t : 1e9, inf ? inf.t : 1e9); return { frac: t0 < 1e9 ? lerpScore(t0, 900, 2400) : 0, detail: t0 < 1e9 ? `${Math.round(t0 / 60)} min` : 'no IV drug' };
     }),
-    C('ht_aline', 'Invasive arterial pressure', 10, 'esc_htn2024', p => ({ frac: p.flags.aline ? 1 : 0, detail: '' })),
-    C('ht_target', 'MAP lowered by 20-25 % at one hour', 30, 'esc_htn2024', p => { const r = 1 - p.circ.mapArt / p.map0; return { frac: r < 0.2 ? lerpScore(0.2 - r, 0.03, 0.14) : lerpScore(r - 0.25, 0.03, 0.12), detail: `-${(r * 100).toFixed(0)} %` }; }),
-    C('ht_no_crash', 'Never more than 30 % below the starting MAP', 20, 'esc_htn2024', p => { const r = 1 - p.minMapHt / p.map0; return { frac: lerpScore(r, 0.30, 0.42), detail: `lowest -${(r * 100).toFixed(0)} %` }; }),
+    C('ht_aline', 'Invasive arterial pressure', 10, 'esc_htn2018', p => ({ frac: p.flags.aline ? 1 : 0, detail: '' })),
+    C('ht_target', 'MAP lowered by 20-25 % at one hour', 30, 'esc_htn2018', p => { const r = 1 - p.circ.mapArt / p.map0; return { frac: r < 0.2 ? lerpScore(0.2 - r, 0.03, 0.14) : lerpScore(r - 0.25, 0.03, 0.12), detail: `-${(r * 100).toFixed(0)} %` }; }),
+    C('ht_no_crash', 'Never more than 30 % below the starting MAP', 20, 'esc_htn2018', p => { const r = 1 - p.minMapHt / p.map0; return { frac: lerpScore(r, 0.30, 0.42), detail: `lowest -${(r * 100).toFixed(0)} %` }; }),
     criteria.survival(),
   ],
   learning: ['A hypertensive emergency is a very high pressure WITH acute organ damage (brain, heart, kidney, retina, aorta). Without organ damage it is not an emergency.', 'Lower the mean pressure by 20-25 % over the first hours with a titratable IV drug (labetalol, urapidil, nicardipine): the brain has adapted to the high pressure and a fast fall causes a stroke.', 'Exceptions that need a faster, lower target: aortic dissection, acute pulmonary oedema, pre-eclampsia.', 'Monitor the pressure invasively and repeat small doses.'],

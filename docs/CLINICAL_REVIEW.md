@@ -252,16 +252,16 @@ The engine could not put a tube in the wrong place: `_intubate` either succeeded
 
 ## 5k. Guideline editions refreshed (2026-12-28)
 
-Two cases still pointed at superseded editions. No engine constant and no score changed; what changed is the edition the debrief names, and one claim that turned out to be wrong rather than merely old. What was read, and what could not be, is in `docs/CLINICAL_REVIEW_NOTES.md`.
+Two cases still pointed at superseded editions. No engine constant and no score changed; what changed is the edition the debrief names. What was read, and what could not be, is in `docs/CLINICAL_REVIEW_NOTES.md`.
 
-- **COPD** (`gold2024` -> `gold2026`): the GOLD 2026 report and pocket guide, released November 2025, now carry `copd_bronchodilator` and `copd_steroid`, ipratropium and prednisolone, and the COPD comment in `respiratory.js`. The pocket guide's "Management of exacerbations" key points were read in full; the report's own chapter was not. The two scored recommendations are unchanged in substance.
-- **Hypertensive emergency** (`esc_htn2018` -> `esc_htn2024` on all five criteria): the 2024 ESC guideline is now named. **Its section 10.1 and tables 32-33 could not be read** - the publisher's HTML copy stops inside section 7 and a direct request is answered with a bot check - so the scored numbers still cite the 2018 document, which is where they were read. The 2024 corrigendum states that the hypertensive-emergency drug table "was taken directly from the 2018 ESC/ESH guidelines document (Table 32 main document)".
+- **COPD** (`gold2024` -> `gold2027`): the GOLD 2027 report, released November 2026, now carries `copd_bronchodilator` and `copd_steroid`, ipratropium and prednisolone, and the COPD comment in `respiratory.js`. Its chapter on exacerbations was read on screen (pages 102-118), and both scored treatments are in it.
+- **Hypertensive emergency** (`esc_htn2018` -> `esc_htn2024` on one criterion): the 2024 ESC guideline now carries the time to the IV drug, because its text on starting treatment at once was read. **Its section 10.1 and tables 32-33 could not be read** - the publisher's HTML copy stops inside section 7 and a direct request is answered with a bot check - so the ECG, the arterial line, the 20-25 % target and the 30 % floor still cite the 2018 document.
 
 | Question for the reviewer | Accept / Change / Remove |
 |---|---|
 | The case scores a MAP lowered by 20-25 % at one hour, a titratable IV drug (labetalol, urapidil or nitrate) within 15 minutes, and an arterial line. These come from the 2018 guideline and its 2019 position document; nobody here has read section 10.1 of the 2024 text. Do those three still match the 2024 guideline, and is the 20-25 % band the one you would teach? | |
-| GOLD 2026 grades an exacerbation mild, moderate or severe by the Rome proposal, and names high-flow nasal oxygen beside NIV in acute respiratory failure. The app models neither grade nor that pairing. Should the case teach the Rome grades? | |
-| The old GOLD entry claimed the guideline recommends controlled oxygen to SpO2 88-92 %. That target is not in the 2026 report or pocket guide, which say only that a blood gas should be taken at a saturation of 92 % or less. The 88-92 % band the case scores is cited from the BTS oxygen guideline instead. Is BTS the right authority for that band in a COPD exacerbation? | |
+| GOLD 2027 grades an exacerbation mild, moderate or severe by the Rome classification, prefers a nebuliser driven by air to one driven by oxygen, and gives high-flow nasal therapy first when the failure is hypoxaemic only. The case teaches none of the three. Should it? | |
+| GOLD 2024 gave the 88-92 % oxygen target (page 108). The chapter has been rewritten since, and no saturation target was seen in the oxygen pages of GOLD 2026 or in the GOLD 2027 chapter, which ask for controlled oxygen. The case scores the band from the BTS oxygen guideline. Is BTS the right authority for that band in a COPD exacerbation? | |
 
 ## 6. Beyond the items above
 
