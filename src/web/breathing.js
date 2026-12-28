@@ -47,7 +47,7 @@ export function breathPose(p, cycles) {
   const stat = { L: ch.side === 'L' ? bulge : 0, R: ch.side === 'R' ? bulge : 0, A: 0 };
   // a tube in the oesophagus: the gas is pushed into the stomach, so the belly rises with each breath, the chest does not,
   // and the belly stays up between breaths as the stomach fills (engine: patient.js stomach, ett.js oeso)
-  if (p.tube?.oeso && p.vent?.mode === 'ctrl') {
+  if (p.tube?.oeso && p.airwayRoute !== 'neck' && p.vent?.mode === 'ctrl') {
     const u = cycles - Math.floor(cycles), set = clamp((p.vent.vt || 500) / 500, 0.3, 1.6), full = clamp((p.stomach?.gasL || 0) / 1.5, 0, 1);
     return { ...stat, A: Math.min(0.07, 0.020 * set * breathWave(u, breathTiming(p).ti, 5, true) + 0.016 * full) };
   }

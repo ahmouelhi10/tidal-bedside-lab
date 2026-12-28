@@ -1066,13 +1066,19 @@ export class Scene {
       disc(fil, [0, 1, 0], [1, 0, 0], 0.017, 0.017, [0.97, 0.85, 0.2], { spec: 0.5 });
     }
     // airway devices. circuitAt: the connector the breathing circuit goes on, at the mouth or, after a surgical airway, at the neck; it stays where the circuit holds it when the head turns
-    const dev = p.airway.device, sga = dev === 'sga', nf = dev === 'fona' ? SF('neck') || { p: W.neck, n: [0, 1, 0] } : null;
+    const dev = p.airway.device, sga = dev === 'sga';
+    // the circuit goes where the breaths go: at the neck once a surgical airway is the route, cannula included (engine: patient.js airwayRoute)
+    const nf = p.airwayRoute === 'neck' || dev === 'fona' ? SF('neck') || { p: W.neck, n: [0, 1, 0] } : null;
     const circuitAt = nf ? vec3.add(nf.p, vec3.scale(neckUp(nf.n), 0.095)) : sga || dev === 'ett' || p.airway.intubated ? [W.airway[0] + 0.195, W.airway[1] + 0.079, W.airway[2] + (sga ? 0 : 0.01)] : up([face[0] + 0.21, face[1] + 0.07, face[2]], 0.03);
     const connector = vec3.sub(circuitAt, [0.025, 0.004, 0]);      // the 15 mm connector on the end of the tube
+    // a tube left in the mouth after a surgical airway (one in the oesophagus, usually): still there to be seen and taken out,
+    // but the circuit is now at the neck, so its connector is its own and carries nothing (engine: patient.js airwayRoute)
+    const oralEnd = nf && p.tube?.placed ? [W.airway[0] + 0.195, W.airway[1] + 0.079, W.airway[2] + 0.01] : null;
     if (p.o2 && dev !== 'ett') blob(this.moved([face[0] + 0.02, face[1] + 0.035, face[2]]), 0.075, 0.05, 0.065, [0.7, 0.85, 0.9], { alpha: 0.55, spec: 0.5 });
-    if ((dev === 'ett' || p.airway.intubated) && dev !== 'fona' && this.gest.ok('ett', this.t)) {   // clear PVC tube with its blue line, taped at the corner of the mouth, 15 mm connector
+    if ((dev === 'ett' || p.airway.intubated || oralEnd) && (dev !== 'fona' || oralEnd) && this.gest.ok('ett', this.t)) {   // clear PVC tube with its blue line, taped at the corner of the mouth, 15 mm connector
+      const end = oralEnd ? vec3.sub(oralEnd, [0.025, 0.004, 0]) : connector;
       const m0 = this.moved(up(W.airway, 0.006)), m1 = this.moved(up([W.airway[0] + 0.07, W.airway[1], W.airway[2] + 0.01], 0.05));   // the tube turns with the head
-      hose(m0, m1, connector, 0.0058, [0.88, 0.94, 0.96], { alpha: 0.8, spec: 1 }); seg(connector, circuitAt, 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
+      hose(m0, m1, end, 0.0058, [0.88, 0.94, 0.96], { alpha: 0.8, spec: 1 }); seg(end, oralEnd ?? circuitAt, 0.0085, [0.95, 0.95, 0.93], { spec: 0.5 });
       seg(this.moved(up([W.airway[0] - 0.005, W.airway[1], W.airway[2] - 0.035], 0.004)), this.moved(up([W.airway[0] + 0.01, W.airway[1], W.airway[2] + 0.04], 0.004)), 0.004, [0.93, 0.92, 0.86], { spec: 0.1 });   // tape
     }
     if (sga) {                                                 // supraglottic airway: its wide tube comes out in the middle of the mouth and bends toward the circuit, or goes straight up to the bag in a rescuer's hands

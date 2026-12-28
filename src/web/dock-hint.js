@@ -106,7 +106,7 @@ export function controlOf(ev) {
     case 'o2.mask': return sel('#selO2 + button');
     case 'apox.set': return lab('aw_apox');
     case 'vent.set': return lab(ev.settings?.mode === 'spont' ? 'aw_vent_stop' : ev.adjust ? 'aw_set' : 'aw_bvm_start');   // adjust: the settings row (FiO2, rate)
-    case 'airway.set': return { chin_lift: lab('aw_chin'), jaw_thrust: lab('aw_jaw'), opa: lab('aw_opa'), sga: lab('aw_sga'), none: lab('aw_remove') }[ev.device] || null;
+    case 'airway.set': return { chin_lift: lab('aw_chin'), jaw_thrust: lab('aw_jaw'), opa: lab('aw_opa'), sga: lab('aw_sga'), none: sel('#btnAwRemove') }[ev.device] || null;   // its words change with what is in the patient (ui.js panelAirway), its id does not
     case 'airway.intubate': return lab(ev.scope === 'direct' ? 'aw_intubate_dl' : 'aw_intubate_vl');   // the guideline points at the videolaryngoscope (REF das2025)
     case 'position.set': return lab(ev.headUp === false ? 'aw_flat' : 'aw_headup');
     case 'niv.set': return lab(ev.mode === 'off' ? 'niv_off' : 'niv_start');

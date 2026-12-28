@@ -20,7 +20,7 @@ function complianceOf(p) {
   const b = p.body;
   // a tube in the oesophagus: the machine is inflating the stomach, so what it measures is the stomach's compliance, high at
   // first (the low airway pressure that makes it feel easy to ventilate) and falling as the stomach fills (REF design, REF puma2022)
-  if (p.tube?.oeso) return clamp(GASTRIC_CRS * (1 - GASTRIC_STIFF * clamp((p.stomach?.gasL ?? 0) / GASTRIC_FULL_L, 0, 1)), 15, 200);
+  if (p.tube?.oeso && p.airwayRoute !== 'neck') return clamp(GASTRIC_CRS * (1 - GASTRIC_STIFF * clamp((p.stomach?.gasL ?? 0) / GASTRIC_FULL_L, 0, 1)), 15, 200);
   let c = CRS_REF * (b.pbw / PBW_REF);
   c *= 1 - 0.45 * clamp((b.bmi - 25) / 25, 0, 1);      // morbid obesity roughly halves lung compliance (55 vs 107 mL/cmH2O; REF pelosi1996); total Crs scaled ~-45% at BMI 50 (REF design)
   c *= 1 - 0.30 * clamp(p.resp.atel, 0, 1);            // atelectasis removes recruitable units (REF design)

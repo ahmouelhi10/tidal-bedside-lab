@@ -346,7 +346,8 @@ export class Patient {
       case 'order': { const rec = { t, what: ev.what, ...(ev.mg != null ? { mg: ev.mg } : {}) }; this.orders.push(rec); return { ok: true, result: this.scenario?.orderResult?.(ev.what, this) ?? null }; }
       case 'airway.set': {
         const d = ev.device;
-        if (this.airway.device === 'fona') return { ok: false, error: 'surgical airway in place' };
+        // the airway is the one through the neck and no button takes that out; what can still come out by the mouth is a tube
+        if (this.airway.device === 'fona') return d === 'none' && this.tube.placed ? (this.tube.remove(), { ok: true }) : { ok: false, error: 'surgical airway in place' };
         this.airway.device = d; this.airway.intubated = d === 'ett'; this.airway.patency = AIRWAYS[d]; if (d !== 'ett') this.tube.remove(); else if (!this.tube.placed) this.tube.place(); return { ok: true };
       }
       case 'position.set': this.headUp = !!ev.headUp; return { ok: true };
@@ -389,7 +390,7 @@ export class Patient {
         let f = this.chest.findings({ ppv: this._ppv(), rap: this.circ.rap });
         const ms = this.tube.mainstem;                                            // endobronchial tube: the other lung is not ventilated (REF design)
         if (ms) { const o = ms === 'R' ? 'L' : 'R'; f = f.filter(c => c !== 'chest_normal'); for (const c of ['chest_rise_reduced_' + o, 'breath_sounds_reduced_' + o]) if (!f.includes(c) && !f.includes('breath_sounds_absent_' + o)) f.unshift(c); }
-        if (this.tube.oeso) {                                                      // a tube in the oesophagus: nothing moves, the stomach gurgles. The examination cannot exclude it, only capnography can (REF puma2022)
+        if (this.tube.oeso && this.airwayRoute !== 'neck') {                       // a tube in the oesophagus: nothing moves, the stomach gurgles. The examination cannot exclude it, only capnography can (REF puma2022)
           f = f.filter(c => c !== 'chest_normal');
           f.unshift('chest_rise_absent', 'breath_sounds_absent_R', 'breath_sounds_absent_L');
           if (this.vent.mode === 'ctrl') f.push('gurgling_epigastric');
@@ -746,14 +747,15 @@ export class Patient {
     const nivVa = (vm, n) => (n && n.ps > 0 ? vm + (1 - vm) * Math.min(0.6, 0.045 * n.ps) : vm);
     const n2oCap = (f) => (this.volatile.n2oFi > 0 ? Math.max(0.21, Math.min(f, 1 - this.volatile.n2oFi / 100)) : f);
     let vent = { mode: 'none' };
-    const oesoTube = this.tube.oeso;                    // the tip is in the oesophagus: no gas reaches the lung and the airway is neither secured nor protected
+    const oesoTube = this.tube.oeso;                    // the tip is in the oesophagus: nothing goes down it to the lung, and it secures and protects nothing
+    const oesoBlocks = oesoTube && this.airwayRoute !== 'neck';   // ... unless the breaths now go through the neck, which is what the surgical airway is for
     if (arrested || paralyzed || (this.vent.mode === 'ctrl')) {
       if (this.vent.mode === 'ctrl') {
         let rr = this.vent.rate, eff2 = this.vent.efficiency;
         if (arrested && this.cpr.mode === 'auto' && this.cpr.auto.ratio === '30:2' && !this.airway.intubated) rr = 5.9;      // 2 breaths per 30:2 cycle
         const secured = this.airway.intubated, cannula = this.neck.cannulaOk, cap = this.hard?.cap ?? 1;
-        // a tube in the oesophagus delivers nothing to the lung, whatever the machine is set to: the breaths go into the stomach (REF puma2022)
-        const efficiency = oesoTube ? 0 : secured ? 1 : cannula ? 0.5 : (this.airway.device === 'sga' ? 1 : 0.75 * eff2) * cap;   // a cannula ventilates at about half the efficiency (design); a difficult upper airway caps mask / supraglottic ventilation
+        // while it is the route, a tube in the oesophagus delivers nothing to the lung whatever the machine is set to: the breaths go into the stomach (REF puma2022)
+        const efficiency = oesoBlocks ? 0 : secured ? 1 : cannula ? 0.5 : (this.airway.device === 'sga' ? 1 : 0.75 * eff2) * cap;   // a cannula ventilates at about half the efficiency (design); a difficult upper airway caps mask / supraglottic ventilation
         vent = { mode: 'ctrl', rate: rr, vt: this.vent.vt, fio2: n2oCap(this.vent.fio2), peep: this.vent.peep, seal: this.vent.seal, efficiency };
       }
     } else vent = { mode: 'spont' };
@@ -783,14 +785,14 @@ export class Patient {
     this.resp.step(dt, rctx);
     // the stomach fills with the breaths that never reach the lung, and the capnograph at the tube reads what comes back up it:
     // a few small breaths of CO2 from the gas already there, gone within a few breaths - never the sustained trace of a lung (REF puma2022)
-    if (oesoTube && vent.mode === 'ctrl') {                                    // aspiration gives the same 0.12 shunt as a witnessed one (REF design)
+    if (oesoBlocks && vent.mode === 'ctrl') {                                  // aspiration gives the same 0.12 shunt as a witnessed one (REF design)
       const breaths = (vent.rate / 60) * dt;
       this.stomach.gasL = Math.min(4, this.stomach.gasL + GASTRIC_KEEP * breaths * (vent.vt / 1000));
       this.stomach.co2 *= Math.exp(-OESO_CO2_WASH * breaths);
       if (this.stomach.gasL >= GASTRIC_REGURG_L && this.aspShunt === 0) { this.aspShunt = 0.12; this.notes.push({ t, text: 'regurgitation and aspiration: the stomach has been inflated by ventilation into the oesophagus' }); }
     }
     if (!oesoTube) this.stomach.co2 = 0;
-    this.capno = oesoTube ? this.stomach.co2 : this.resp.etco2;
+    this.capno = oesoBlocks ? this.stomach.co2 : this.resp.etco2;
     // the breaths that show CO2 through the tube in the patient, by the neck or by the mouth: the "sustained" of the guideline,
     // counted as it happens (REF puma2022). Only the guided confirmation reads it; nothing in the patient depends on it.
     const co2 = (this.neck.fona ?? (this.tube.placed ? this.tube : null))?.co2;
@@ -799,7 +801,7 @@ export class Patient {
     if (oesoTube && this.oesoAt === null) this.oesoAt = t;
     else if (!oesoTube && this.oesoAt !== null && this.oesoFixedT === null) this.oesoFixedT = t;
     // breathing circuit connected: ventilator or bag (leak with a mask), supraglottic airway or tube, or a sealed anaesthetic face mask
-    const circuit = oesoTube ? 0 : vent.mode === 'ctrl' ? clamp(vent.seal ?? 0.97, 0.5, 1) : ['sga', 'ett'].includes(this.airway.device) ? 1 : this.o2 && this.o2.seal >= 0.95 ? this.o2.seal : 0;   // anaesthetic gas down an oesophageal tube reaches no lung either
+    const circuit = oesoBlocks ? 0 : vent.mode === 'ctrl' ? clamp(vent.seal ?? 0.97, 0.5, 1) : ['sga', 'ett'].includes(this.airway.device) ? 1 : this.o2 && this.o2.seal >= 0.95 ? this.o2.seal : 0;   // anaesthetic gas down an oesophageal tube reaches no lung either
     this.volatile.step(dt, { delivered: circuit, va: this.resp.vaNow / 1000, q: this.circ.co, frc: (anesth || paralyzed ? this.resp.frcAnesth : this.resp.frcSupine), secured: !oesoTube && ['sga', 'ett'].includes(this.airway.device) });
     this.neck.step(dt, { ventilating: vent.mode === 'ctrl', cap: this.hard?.cap ?? 1 }, this.chest);
     this.tube.step(dt, { intubated: this.airway.device === 'ett' });
@@ -888,6 +890,10 @@ export class Patient {
   labResults() { return this.labs.filter(l => l.readyAt <= this.t + 1e-9); }
   tick(steps = 1) { for (let i = 0; i < steps; i++) this._physio(); return this; }
   run(seconds) { return this.tick(Math.round(seconds / this.dt)); }
+  /** Where the breaths go in: the airway through the neck once there is a working one, otherwise the tube in the mouth,
+   *  otherwise the upper airway. A tube in the oesophagus stops ventilation only while it is the route: once a surgical
+   *  airway is in the trachea the breaths bypass it, and the tube left in the mouth is a hazard, not a blockage (REF puma2022). */
+  get airwayRoute() { return this.neck.tubeOk || this.neck.cannulaOk ? 'neck' : this.tube.placed ? 'tube' : 'upper'; }
   /** pulse presence at carotid (palpable if SBP > ~60) */
   get pulse() { return this.arrest.info.perfusing && this.circ.sbp > 60; }
 

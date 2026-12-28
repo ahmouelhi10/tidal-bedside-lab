@@ -132,6 +132,81 @@ test('taking the tube out and ventilating another way puts it right, and the tra
   assert.ok(p.oesoAt !== null && p.oesoFixedT !== null && p.oesoFixedT > p.oesoAt, 'the record keeps when it happened and when it was put right');
 });
 
+test('a surgical airway ventilates past a tube left in the oesophagus, and the tube can then come out', () => {
+  // The guideline's default is to take the tube out. A learner who cuts the neck instead has still reached the trachea,
+  // and the breaths now bypass the tube: the engine must rescue the patient, not punish the rescue (REF puma2022).
+  for (const technique of ['scalpel_bougie', 'cannula']) {
+    let p = null;
+    for (let seed = 1; seed < 20 && !p?.neck.fona; seed++) {
+      p = tubed({ oeso: true, seed }); p.run(50);
+      assert.ok(p.resp.sao2 < 0.9, 'hypoxic from the tube in the oesophagus');
+      assert.equal(p.airwayRoute, 'tube', 'and the breaths still go down that tube');
+      p.dispatch({ type: 'procedure.cricothyroidotomy', technique, approach: 'palpate' });
+      while (p.airway.intubating) p.run(1);
+    }
+    assert.ok(p.neck.fona, `${technique}: in the trachea`);
+    const gas = p.stomach.gasL;
+    assert.equal(p.airwayRoute, 'neck', `${technique}: the breaths go through the neck now`);
+    p.run(120);
+    assert.ok(p.resp.sao2 > 0.95, `${technique}: re-oxygenated through the neck (${(p.resp.sao2 * 100).toFixed(0)} %)`);
+    assert.ok(p.capno > 25, `${technique}: and the capnograph reads the lung, not the stomach (${p.capno.toFixed(0)} mmHg)`);
+    assert.ok(p.stomach.gasL - gas < 0.01, `${technique}: nothing more is blown into the stomach (${gas.toFixed(2)} -> ${p.stomach.gasL.toFixed(2)} L)`);
+    // what the machine measures no longer follows the stomach: fill it in the model and the reading does not move
+    const crs = mechanics(p).crs, gasWas = p.stomach.gasL; p.stomach.gasL = 3.9;
+    assert.ok(Math.abs(mechanics(p).crs - crs) < 0.5, `${technique}: the machine is measuring a lung, not the stomach (${crs.toFixed(0)} mL/cmH2O)`);
+    p.stomach.gasL = gasWas;
+    assert.ok(p.dispatch({ type: 'exam.chest' }).findings.includes('chest_normal'), `${technique}: the chest moves and the lungs are heard`);
+    let L = 0; for (let i = 0; i <= 40; i++) L = Math.max(L, Math.abs(breathPose(p, i / 40).L));
+    assert.ok(L > 0.01, `${technique}: and it is seen to move (${(L * 100).toFixed(1)} cm)`);
+    // the tube in the mouth is still a tube in the oesophagus: it comes out, and taking it out does not take the neck out
+    assert.ok(p.tube.placed && p.tube.oeso && p.oesoFixedT === null, `${technique}: it is still in him`);
+    if (technique === 'scalpel_bougie') for (const device of ['sga', 'opa', 'chin_lift']) assert.equal(p.dispatch({ type: 'airway.set', device }).ok, false, 'a cuffed tube in the trachea is the airway: nothing is fitted over the top of it');
+    assert.equal(p.dispatch({ type: 'airway.set', device: 'none' }).ok, true, `${technique}: and the learner can take it out`);
+    assert.equal(p.tube.placed, false, `${technique}: out`);
+    assert.ok(p.neck.fona, `${technique}: the surgical airway is untouched`);
+    p.run(60);
+    assert.ok(p.oesoFixedT !== null, `${technique}: and the record says the oesophageal tube is dealt with`);
+    assert.ok(p.resp.sao2 > 0.95, `${technique}: still oxygenating afterwards (${(p.resp.sao2 * 100).toFixed(0)} %)`);
+    assert.equal(p.airwayRoute, 'neck');
+  }
+});
+
+test('a cannula that slips out is no longer the way in: the tube in the oesophagus blocks again', () => {
+  // the engine displaces a narrow cannula in use on its own (REF nap4); here it is forced, to pin what happens next
+  let p = null;
+  for (let seed = 1; seed < 20 && !p?.neck.cannulaOk; seed++) {
+    p = tubed({ oeso: true, seed }); p.run(20);
+    p.dispatch({ type: 'procedure.cricothyroidotomy', technique: 'cannula', approach: 'palpate' });
+    while (p.airway.intubating) p.run(1);
+  }
+  p.run(90);
+  assert.ok(p.resp.sao2 > 0.9 && p.capno > 25, 'ventilated through the cannula, past the tube in the oesophagus');
+  p.neck.fona.displaced = true; p.run(30);
+  assert.equal(p.airwayRoute, 'tube', 'the only route left is the tube, and it is in the oesophagus');
+  assert.ok(p.capno < 7.5, `so the trace goes (${p.capno.toFixed(1)} mmHg)`);
+  const gas = p.stomach.gasL; p.run(60);
+  assert.ok(p.stomach.gasL > gas + 0.1, 'and every breath goes back into the stomach');
+  // he was ventilated on 100 % oxygen through the cannula, so the fall takes minutes, as apnoea after pre-oxygenation does
+  let s = 60; while (s < 420 && p.resp.sao2 >= 0.9) { p.run(30); s += 30; }
+  assert.ok(p.resp.sao2 < 0.9, `nobody is ventilating him, so he desaturates again (${(p.resp.sao2 * 100).toFixed(0)} % after ${s} s)`);
+});
+
+test('the surgical airway is not a button for taking out: only a tube in the mouth answers to that one', () => {
+  let p = null;                                                      // a surgical airway and nothing in the mouth
+  for (let seed = 1; seed < 20 && !p?.neck.tubeOk; seed++) {
+    p = tubed({ oeso: true, seed });
+    p.dispatch({ type: 'airway.set', device: 'none' });               // the tube comes out first, as the guideline asks
+    p.dispatch({ type: 'procedure.cricothyroidotomy', technique: 'scalpel_bougie', approach: 'palpate' });
+    while (p.airway.intubating) p.run(1);
+  }
+  assert.ok(p.neck.tubeOk && !p.tube.placed, 'a tube through the neck, nothing in the mouth');
+  const r = p.dispatch({ type: 'airway.set', device: 'none' });
+  assert.equal(r.ok, false, 'there is nothing left to take out by the mouth');
+  assert.match(r.error, /surgical airway/);
+  assert.ok(p.neck.tubeOk, 'and the neck is still the airway');
+  for (const device of ['sga', 'opa', 'chin_lift']) assert.equal(p.dispatch({ type: 'airway.set', device }).ok, false, `nor can a ${device} replace it`);
+});
+
 test('the chest does not move and the belly does', () => {
   const bad = tubed({ oeso: true }); bad.run(60);
   const good = tubed(); good.run(60);
@@ -208,6 +283,22 @@ test('the case: a patient handed over intubated, with no capnograph on him', () 
   assert.equal(criteria.tubeOutOfOesophagus().eval(fine), null);
   assert.equal(criteria.airwayAfterOeso().eval(fine), null);
   assert.equal(criteria.noGastricAspiration().eval(fine), null);
+});
+
+test('a rescue through the neck replays to the same state, tube in the mouth and all', () => {
+  let p = null, seed = 0;
+  for (seed = 1; seed < 20 && !p?.neck.fona; seed++) {
+    p = tubed({ oeso: true, seed }); p.run(30);
+    p.dispatch({ type: 'exam.chest' });
+    p.dispatch({ type: 'procedure.cricothyroidotomy', technique: 'scalpel_bougie', approach: 'palpate' });
+    while (p.airway.intubating) p.run(1);
+  }
+  p.run(60); p.dispatch({ type: 'exam.chest' }); p.dispatch({ type: 'airway.set', device: 'none' }); p.run(45);
+  const q = replay({ spec: p.spec, seed: seed - 1, scenario: null, log: p.log.map(e => ({ ...e })), until: p.t }, {});
+  assert.equal(q.stateHash(), p.stateHash());
+  assert.equal(q.airwayRoute, 'neck');
+  assert.equal(q.oesoFixedT, p.oesoFixedT);
+  assert.equal(q.neck.fona?.kind, 'tube');
 });
 
 test('a session with a misplaced tube replays to the same state', () => {
