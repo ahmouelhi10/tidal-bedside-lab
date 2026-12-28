@@ -1,6 +1,6 @@
 // The infectiology ward done as the guidelines say (display only, pure, no DOM): the plan of each case and, from the ward's
 // state, the next thing to do. The beginner pointer follows it (dock-hint.js); the scripted expert in the tests runs the same plan.
-// Plans follow each case's objectives (Surviving Sepsis 2021, ATS/IDSA 2019, IDSA/ESCMID 2026, EUCAST v16.1, BALANCE).
+// Plans follow each case's objectives (Surviving Sepsis 2026, ATS/IDSA 2019, IDSA/ESCMID 2026, EUCAST v16.1, BALANCE).
 
 export const WARD_PLANS = Object.freeze({
   inf_pyelo: { samples: ['blood', 'blood', 'urine'], orders: ['labs'], empiric: [['ceftriaxone', 'iv', 'std']], targeted: null, oral: ['ciprofloxacin', 'std'], days: 7 },

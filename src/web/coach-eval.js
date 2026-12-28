@@ -1,8 +1,6 @@
 // Pure part of the in-case help (coach.js): the live checklist read from a case's scoring criteria, the next item to do,
 // and the help a finished session used. No DOM and no engine import, so it runs under node --test.
-import { getLang, CRITERION_FR } from './i18n.js';
-
-const label = (c) => (getLang() === 'fr' && CRITERION_FR[c.id] ? CRITERION_FR[c.id] : c.label);
+import { critName as label } from './i18n.js';
 
 /** Live state of every criterion of the running case: done, partly done, to do, not yet relevant, or 'keep' for an item
  *  already met before the learner did anything ("no vasopressin", "MAP kept within 20 %"): something to watch, not a tick. */

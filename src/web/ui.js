@@ -1,5 +1,5 @@
 // DOM user interface: scenario/patient setup, intervention panels, event log, trends, teaching overlay, debrief. No framework.
-import { t, getLang, setLang, drugName, rhythmName, scenarioText, CRITERION_FR, errText, detailText, resultText } from './i18n.js';
+import { t, getLang, setLang, drugName, rhythmName, scenarioText, critName, errText, detailText, resultText } from './i18n.js';
 import { SPEEDS } from './sim.js';
 import { DRUGS, CALCIUM } from '/engine/drugs.js';
 import { FORCED_AIR_W } from '/engine/thermal.js';
@@ -1661,7 +1661,7 @@ export class UI {
     if (practice) {
       const now = sc?.items.find(i => i.id === practice.focus);
       analysis.append(el('div', { class: 'cal db-practice' }, el('b', { text: t('rt_title', { at: mmss(practice.from) }) }),
-        now && Number.isFinite(practice.points) ? el('p', { text: t('rt_result', { x: this.critName(now), a: practice.points.toFixed(1), b: now.points.toFixed(1), w: now.weight }) }) : null,
+        now && Number.isFinite(practice.points) ? el('p', { text: t('rt_result', { x: critName(now), a: practice.points.toFixed(1), b: now.points.toFixed(1), w: now.weight }) }) : null,
         el('p', { class: 'small muted', text: t('rt_note') }),
         back ? el('button', { class: 'ghost small', type: 'button', onclick: () => { ov.remove(); this.lastDebrief = back; document.body.append(back); }, text: t('rt_back') }) : null));
     }
@@ -1682,7 +1682,7 @@ export class UI {
     analysis.append(momBox);
     const missed = missedOf(sc), slots = new Map();                    // slots: where each missed point's practice button goes once the replay has found its moment
     if (sc) analysis.append(el('h4', { text: t('db_criteria') }), missed.length ? el('p', { class: 'muted small', text: t('why_note') }) : '', el('div', {}, sc.items.map(i => { const f = i.weight ? i.points / i.weight : 0; return el('div', { class: 'crit' },
-      el('span', { class: 'cl', text: this.critName(i) }), el('span', { class: 'cp', text: `${i.points.toFixed(1)} / ${i.weight}` }),
+      el('span', { class: 'cl', text: critName(i) }), el('span', { class: 'cp', text: `${i.points.toFixed(1)} / ${i.weight}` }),
       el('span', { class: 'bar' }, el('i', { class: f >= 0.8 ? '' : f >= 0.4 ? 'mid' : 'low', style: `width:${(f * 100).toFixed(0)}%` })), el('span', { class: 'cd', text: detailText(i.detail) }), missed.includes(i) ? this._whyBox(i, slots) : null); })));
     // replay timeline: rebuilt from the event log by the engine itself, so the curves are exactly what happened
     const tlBox = el('div', { class: 'db-tl' }, el('h4', { text: t('tl_title') }), el('p', { class: 'muted small', text: t('tl_building') }));
@@ -1711,9 +1711,7 @@ export class UI {
     this.lastDebrief?.remove(); this.lastDebrief = ov;        // Finish & score opens it again, with what was typed in it (a stray click on the backdrop does not close it)
     ov.append(box); document.body.append(ov);
   }
-  /** A criterion's name in the current language. */
-  critName(i) { return getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label; }
-  _critNameById(scenarioId, id) { const c = SCENARIOS[scenarioId]?.score?.().find(x => x.id === id); return c ? this.critName(c) : null; }
+  _critNameById(scenarioId, id) { const c = SCENARIOS[scenarioId]?.score?.().find(x => x.id === id); return c ? critName(c) : null; }
   /** Where a rule comes from, in words. */
   sourceText(ref) { const s = sourceOf(REFERENCES, ref); return s.kind === 'own' ? t('why_own') : s.cite ? t('why_' + s.kind, { c: s.cite }) : t('why_general'); }
   /** Under a missed point: why it matters, its source, and room for the practice button. */
@@ -1770,7 +1768,7 @@ export class UI {
     return { app: 'Tidal Bedside Lab', learner: this._learner || '', case: rec.scen?.title || t('free_play'), scenarioId: S.scenarioId, date: new Date().toISOString(),
       patient: ss?.spec, durationS: p ? Math.round(S.playedT ?? p.t) : null, score: sc ? { pct: Math.round(sc.pct), grade: sc.grade, points: sc.total, max: sc.max } : null,
       verified: !!rec.out.server?.verified, sessionRef: ss?.id ? ss.id.slice(0, 8) : null,   // a reference only: the full id is the session's write key, never printed or exported
-      criteria: sc ? sc.items.map(i => ({ label: getLang() === 'fr' && CRITERION_FR[i.id] ? CRITERION_FR[i.id] : i.label, points: +i.points.toFixed(1), weight: i.weight, detail: detailText(i.detail) })) : [],
+      criteria: sc ? sc.items.map(i => ({ label: critName(i), points: +i.points.toFixed(1), weight: i.weight, detail: detailText(i.detail) })) : [],
       keyActionsS: k, selfAssessment: rec.self || null, reflection: rec.notes || {} };
   }
   /** The verifiable record of this case, as the server issues it (the body, the seed, every event and the server's

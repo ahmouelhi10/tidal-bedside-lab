@@ -541,7 +541,7 @@ export const infCriteria = {
     const w = p.ward, d = w.def; if (w.firstAbxH === null) return { frac: 0, detail: 'no antibiotic given' };
     const reg = w.courses.filter(r => r.startH <= w.firstAbxH + 2);
     const active = reg.some(r => fullyActive(w, r)), atyp = d.need !== 'atyp' || reg.some(r => ABX[r.drug].atyp);
-    const mrsa = !d.mrsaRisk && reg.some(r => ABX[r.drug].mrsa), dbl = !d.mdrRisk && reg.filter(r => ABX[r.drug].gn).length >= 2;
+    const mrsa = !d.mrsaRisk && reg.some(r => ABX[r.drug].mrsa), dbl = !d.mdrRisk && reg.filter(r => ABX[r.drug].gn).length >= 2;   // two Gram-negative agents: REF ssc2021, the 2026 page says nothing on them
     const broad = !d.mdrRisk && reg.some(r => ABX[r.drug].broad);                                     // broad Gram-negative agents without MDR risk (REF design weight)
     const frac = (active ? 0.6 : 0) + (atyp ? 0.2 : 0) + 0.2 - (mrsa ? 0.3 : 0) - (dbl ? 0.3 : 0) - (broad ? 0.15 : 0);
     const why = [active ? 'active' : 'NOT active on the isolate', d.need === 'atyp' ? (atyp ? 'atypical cover' : 'no atypical cover') : null, mrsa ? 'unneeded MRSA cover' : null, dbl ? 'unneeded double Gram-negative cover' : null, broad ? 'broader than the risk profile needs' : null].filter(Boolean);
@@ -620,7 +620,7 @@ SCENARIOS.inf_pyelo = {
   },
   init: wardInit, timeline: [],
   score: infScore(1, 'balance2025'),
-  learning: ['Blood cultures and a urine culture before the first dose, then antibiotics within the hour when sepsis is likely (Surviving Sepsis 2021).',
+  learning: ['Blood cultures and a urine culture before the first dose, then antibiotics within the hour when sepsis is likely (Surviving Sepsis 2026).',
     'Read the antibiogram with the EUCAST breakpoints: S = standard dose, I = susceptible at increased exposure (higher dose), R = resistant. Amoxicillin-resistant (penicillinase) E. coli is common.',
     'Once stable and eating, step down to an oral agent the isolate is susceptible to (here a fluoroquinolone; trimethoprim-sulfamethoxazole is R).',
     'Seven days of active therapy are enough for most Gram-negative bloodstream infections in patients who improve (BALANCE trial).'],
@@ -654,7 +654,7 @@ SCENARIOS.inf_sab = {
   },
   init: wardInit, timeline: [],
   score: infScore(3, 'idsa_sab2026', ['lineRemoval', 'followUpCultures', 'echo']),
-  learning: ['Hospital-onset bacteraemia with a central line: MRSA cover (vancomycin, loading dose by actual body weight) until the antibiogram, as the MRSA risk is high (Surviving Sepsis 2021).',
+  learning: ['Hospital-onset bacteraemia with a central line and a high MRSA risk: cover MRSA (vancomycin, loading dose by actual body weight) until the antibiogram. A specific resistant organism is covered when the risk of it is high, not when it is low (Surviving Sepsis 2026).',
     'Cefoxitin MIC <= 4 mg/L: methicillin-susceptible. EUCAST then reports flucloxacillin S and cefazolin I (high dose only for S. aureus). Switch from vancomycin to the beta-lactam.',
     'Remove the infected central line, take follow-up blood cultures 48 h after the first positive set, and do an echocardiogram (IDSA/ESCMID 2026).',
     'Count the 14 days from the first negative blood culture, not from the first dose; the bacteraemia persists while the line stays in.'],
@@ -671,8 +671,8 @@ SCENARIOS.inf_esbl = {
   },
   init: wardInit, timeline: [],
   score: infScore(1, 'balance2025', ['fluids', 'lactate', 'esblAgent']),
-  learning: ['Septic shock: antibiotics within the hour, lactate, and at least 30 mL/kg crystalloid in the first 3 h (Surviving Sepsis 2021); the volume depends on her weight.',
-    'High risk of a multidrug-resistant organism (known ESBL carriage): an empirical agent active against it, e.g. a carbapenem; two Gram-negative agents are only suggested while susceptibilities are unknown.',
+  learning: ['Septic shock: antibiotics within the hour, lactate, and at least 30 mL/kg crystalloid in the first 3 h (Surviving Sepsis 2026); the volume depends on her weight.',
+    'High risk of a multidrug-resistant organism (ESBL E. coli four months ago): an empirical agent active against it, e.g. a carbapenem (Surviving Sepsis 2026). A second Gram-negative agent has a place only while the susceptibilities are unknown.',
     'ESBL producer: third-generation cephalosporins R. Use a carbapenem for the bloodstream infection; piperacillin-tazobactam is not a preferred agent even when the MIC reads S (IDSA AMR guidance). Stop the second Gram-negative agent once the antibiogram is known.',
     'No oral agent is active here (fluoroquinolone and trimethoprim-sulfamethoxazole R): stay intravenous; 7 days are enough once she improves (BALANCE).'],
 };

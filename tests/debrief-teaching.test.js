@@ -24,6 +24,7 @@ test('every criterion has a reason in English and in French, a French name and a
     assert.ok(CRITERION_FR[id], id + ': French name');
   }
   for (const c of criteria) { const s = sourceOf(REFERENCES, c.ref); assert.ok(s.kind === 'own' || c.ref === 'textbook' || (s.cite.length > 10 && s.cite.length < 330), `${c.ref}: ${s.cite}`); }
+  const ids = Object.keys(REFERENCES).filter(x => /[0-9_]/.test(x)); for (const c of criteria) { const s = sourceOf(REFERENCES, c.ref); assert.ok(!ids.some(x => s.cite?.includes(x)), `${c.ref}: shows a name only the code knows: ${s.cite}`); }
   setLang('fr'); assert.equal(whyOf('aspirin'), WHY.aspirin[1]); setLang('en'); assert.equal(whyOf('nope'), null); assert.equal(whyOf('constructor'), null);
 });
 
