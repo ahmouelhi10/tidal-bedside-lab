@@ -8,11 +8,12 @@ import { SCENARIOS, scoreSession } from '../src/engine/scenarios.js';
 import { replay } from '../src/engine/patient.js';
 import { buildTimeline } from '../src/engine/timeline.js';
 import { REFERENCES } from '../src/engine/references.js';
+import { DRUGS } from '../src/engine/drugs.js';
 import { criterionWatcher, missedOf, logBefore, backTo, PASS } from '../src/engine/practice.js';
 import { dueOf, missedIn, missedLast } from '../src/web/progress.js';
 globalThis.document ??= { documentElement: {} };
 const { setLang, CRITERION_FR } = await import('../src/web/i18n.js');
-const { WHY, whyOf, sourceOf } = await import('../src/web/why.js');
+const { WHY, whyOf, sourceOf, shortCite } = await import('../src/web/why.js');
 const { CARDS, cardText, cardsOpened, NOTE } = await import('../src/web/crisis-cards.js');
 
 const criteria = Object.values(SCENARIOS).flatMap(s => s.score());
@@ -24,6 +25,11 @@ test('every criterion has a reason in English and in French, a French name and a
   }
   for (const c of criteria) { const s = sourceOf(REFERENCES, c.ref); assert.ok(s.kind === 'own' || c.ref === 'textbook' || (s.cite.length > 10 && s.cite.length < 330), `${c.ref}: ${s.cite}`); }
   setLang('fr'); assert.equal(whyOf('aspirin'), WHY.aspirin[1]); setLang('en'); assert.equal(whyOf('nope'), null); assert.equal(whyOf('constructor'), null);
+});
+
+test('every drug has a source short enough to read when hovering over it in the drug panel', () => {
+  for (const [k, d] of Object.entries(DRUGS)) { const c = shortCite(REFERENCES[d.ref]?.cite); assert.ok(c.length > 10 && c.length < 330, `${k} (${d.ref}): ${c.length} characters`); }
+  assert.equal(shortCite(undefined), '');
 });
 
 test('a source is never shown as stronger than it is', () => {

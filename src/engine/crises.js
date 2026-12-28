@@ -64,7 +64,8 @@ export class Crises {
     this.ana += (anaTarget - this.ana) * (1 - Math.exp(-m / 1.5));
     o.svr *= 1 - 0.75 * this.ana; o.ven -= 0.5 * this.ana;
     o.leakLpm = 0.10 * this.ana;                                      // up to ~35 % of plasma volume in 10 min in severe cases (REF textbook)
-    // ---- bronchospasm (asthma or anaphylaxis): relieved by salbutamol, epinephrine, magnesium and ketamine (REF gina2024)
+    // ---- bronchospasm (asthma or anaphylaxis): relieved by salbutamol, ipratropium and magnesium (REF gina2026), by epinephrine, which
+    //      GINA keeps for an attack with anaphylaxis (REF rcuk2021_anaph), and by ketamine (REF textbook); sizes REF design
     const drive = Math.max(this.asthma, 0.75 * this.ana);
     const relief = 1 - (1 - 0.8 * hill(ce('salbutamol'), 1.2)) * (1 - 0.7 * hill(epi, 2.0)) * (1 - 0.3 * hill(ce('magnesium'), 0.08, 2)) * (1 - 0.35 * hill(ce('ketamine'), 1.0, 2)) * (1 - 0.35 * hill(ce('ipratropium'), 0.25, 1.5)) * (1 - 0.5 * hill(ctx.volatileMac || 0, 0.7, 2));   // volatile agents are bronchodilators (REF textbook)
     this.br = drive * (1 - relief);

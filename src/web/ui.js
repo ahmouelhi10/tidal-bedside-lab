@@ -26,7 +26,7 @@ import { makeResizable } from './resize.js';
 import { prebrief, pearls, reflect, calibrationCard, momentsList } from './debrief-ui.js';
 import { ANTS_CATEGORIES } from '/engine/debrief.js';
 import { criterionWatcher, missedOf, backTo } from '/engine/practice.js';
-import { whyOf, sourceOf } from './why.js';
+import { whyOf, sourceOf, shortCite } from './why.js';
 import { CARDS, cardOf, cardText, cardsOpened, NOTE as CARD_NOTE } from './crisis-cards.js';
 import { measured, noteWords } from './note-text.js';
 import { LiveConsole } from './live.js';
@@ -1032,7 +1032,7 @@ export class UI {
         row.replaceChildren(...[
           el('span', { class: 'dt-mon' }, el('b', { text: '⏱ ' + t('dt_monitor') }), ' ', r.onsetS != null ? el('span', {}, `≈ ${fmtS(r.onsetS)} · `, el('i', { text: sign })) : el('span', { class: 'muted', text: t('dt_none') })),
           r.peakS != null ? el('span', { class: 'dt-peak small' }, `${t('dt_peak')} ≈ ${fmtS(r.peakS)}`) : null,
-          el('span', { class: 'dt-src small ' + (design ? 'warn' : 'muted'), title: ref?.cite || '', text: design ? t('dt_design') : `${t('dt_model')} ${(ref.cite || '').split(/[.(]/)[0].trim()}` })].filter(Boolean));
+          el('span', { class: 'dt-src small ' + (design ? 'warn' : 'muted'), title: shortCite(ref?.cite), text: design ? t('dt_design') : `${t('dt_model')} ${(ref.cite || '').split(/[.(]/)[0].trim()}` })].filter(Boolean));
       }
       setTimeout(next, 0);
     };

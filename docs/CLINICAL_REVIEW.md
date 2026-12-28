@@ -252,16 +252,18 @@ The engine could not put a tube in the wrong place: `_intubate` either succeeded
 
 ## 5k. Guideline editions refreshed (2026-12-28)
 
-Two cases still pointed at superseded editions. No engine constant and no score changed; what changed is the edition the debrief names. What was read, and what could not be, is in `docs/CLINICAL_REVIEW_NOTES.md`.
+Two cases and two drugs still pointed at superseded editions. No engine constant and no score changed; what changed is the edition that the debrief and the drug panel name. What was read, and what could not be, is in `docs/CLINICAL_REVIEW_NOTES.md`.
 
 - **COPD** (`gold2024` -> `gold2027`): the GOLD 2027 report, released November 2026, now carries `copd_bronchodilator` and `copd_steroid`, ipratropium and prednisolone, and the COPD comment in `respiratory.js`. Its chapter on exacerbations was read on screen (pages 102-118), and both scored treatments are in it.
 - **Hypertensive emergency** (`esc_htn2018` -> `esc_htn2024` on one criterion): the 2024 ESC guideline now carries the time to the IV drug, because its text on starting treatment at once was read. **Its section 10.1 and tables 32-33 could not be read** - the publisher's HTML copy stops inside section 7 and a direct request is answered with a bot check - so the ECG, the arterial line, the 20-25 % target and the 30 % floor still cite the 2018 document.
+- **Asthma** (`gina2024` -> `gina2026`): the GINA 2026 report, released May 2026, now carries salbutamol, magnesium and the bronchospasm comment in `crises.js`. Its pages on acute asthma were read on screen (178-189). No case teaches asthma: bronchospasm comes with anaphylaxis, with the COPD exacerbation, or from the instructor.
 
 | Question for the reviewer | Accept / Change / Remove |
 |---|---|
 | The case scores a MAP lowered by 20-25 % at one hour, a titratable IV drug (labetalol, urapidil or nitrate) within 15 minutes, and an arterial line. These come from the 2018 guideline and its 2019 position document; nobody here has read section 10.1 of the 2024 text. Do those three still match the 2024 guideline, and is the 20-25 % band the one you would teach? | |
 | GOLD 2027 grades an exacerbation mild, moderate or severe by the Rome classification, prefers a nebuliser driven by air to one driven by oxygen, and gives high-flow nasal therapy first when the failure is hypoxaemic only. The case teaches none of the three. Should it? | |
-| GOLD 2024 gave the 88-92 % oxygen target (page 108). The chapter has been rewritten since, and no saturation target was seen in the oxygen pages of GOLD 2026 or in the GOLD 2027 chapter, which ask for controlled oxygen. The case scores the band from the BTS oxygen guideline. Is BTS the right authority for that band in a COPD exacerbation? | |
+| GOLD 2024 gave the 88-92 % oxygen target (page 108). The chapter has been rewritten since, and no saturation target was seen in the oxygen pages of GOLD 2026 or in the GOLD 2027 chapter, which ask for controlled oxygen. The case scores the band from the BTS oxygen guideline of 2017, and BTS plans a new one on this target for 2027. Is BTS the right authority for that band in a COPD exacerbation? | |
+| GINA 2026 gives nebulised ipratropium 0.25 mg in asthma, magnesium 2 g over 20 minutes, and hydrocortisone 200 mg a day in divided doses. The app offers ipratropium 0.5 mg, shows magnesium running for 15 minutes out of arrest although the model receives the whole dose at the start, and gives hydrocortisone 200 mg at once, whatever they are given for. No score depends on these. Keep them? | |
 
 ## 6. Beyond the items above
 

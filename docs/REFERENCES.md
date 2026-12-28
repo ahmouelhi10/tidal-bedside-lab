@@ -8,7 +8,7 @@ Every engine constant that is not a pure convention carries a `REF <id>` tag in 
 - **SECONDARY** - taken from a review, a software library or a teaching page; the primary paper was not read.
 - **UNVERIFIED** - a design value or textbook recollection. A clinician or physiologist must review it before any educational claim relies on it (see VALIDATION.md).
 
-## Verified (88)
+## Verified (89)
 
 Primary source or two concordant independent sources.
 
@@ -17,6 +17,7 @@ Primary source or two concordant independent sources.
 | `mosteller1987` | cited in code/tests | Mosteller RD. Simplified calculation of body-surface area. N Engl J Med 1987;317:1098 |
 | `dubois1916` | cited in code/tests | Du Bois D, Du Bois EF. A formula to estimate the approximate surface area. Arch Intern Med 1916;17:863 |
 | `devine1974` | cited in code/tests | Devine BJ. Gentamicin therapy. Drug Intell Clin Pharm 1974;8:650 |
+| `gina2026` | cited in code/tests | Global Initiative for Asthma (GINA) 2026 strategy report, released May 2026 (section 9, exacerbations in adults, adolescents and children from 6 years, pages 178-189, primary care and emergency department, read on screen in the published PDF on 2026-12-28. Severe attack: nebulised salbutamol 5 mg with ipratropium 0.25 mg, or both by inhaler and spacer, up to three times 20-30 minutes apart; a systemic corticosteroid within the hour, in adults about 50 mg of prednisolone a day, or 200 mg of hydrocortisone a day in divided doses; oxygen titrated to 92-95 %; IV magnesium sulfate, a single 2 g over 20 minutes, not as a routine but when the first treatment fails and hypoxaemia persists; adrenaline when there is anaphylaxis as well, not as a routine for asthma alone; no routine IV beta2-agonist, no aminophylline, no sedatives. Ketamine and volatile agents were not seen on those pages, which leave intensive care out) |
 | `gold2027` | cited in code/tests | Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2027 report, version 1.1, released November 2026 (read on screen in the published PDF on 2026-12-28. Page 20: uneven ventilation and perfusion is the main cause of the abnormal gas exchange, with or without hypercapnia. Chapter 4, management of exacerbations, pages 102-118: a short-acting beta2-agonist, with or without a short-acting anticholinergic, is the first bronchodilator; a systemic corticosteroid in moderate and severe exacerbations, 40 mg of prednisone-equivalent a day for 5 days; nebulise with air rather than oxygen; antibiotics for purulent sputum, an earlier positive culture or a need for ventilation; no methylxanthines; controlled oxygen for a hypoxaemic patient reaching the emergency department; NIV for a PaCO2 of 45 mmHg or more with a pH of 7.35 or less, for tiring respiratory muscles, or when hypoxaemia persists on oxygen; high-flow nasal therapy first when the failure is hypoxaemic only; severity graded mild, moderate or severe by the Rome classification. No saturation target was seen in that chapter, although GOLD 2024 gave 88-92 % on its page 108: the band of the case is cited from beasley2017_o2, the BTS guideline) |
 | `james1976` | cited in code/tests | James WPT. Research on obesity. HMSO 1976 (as printed in Absalom 2009 / arXiv 2309.04787) |
 | `janmahasatian2005` | cited in code/tests | Janmahasatian S et al. Quantification of lean bodyweight. Clin Pharmacokinet 2005;44:1051 |
@@ -103,7 +104,7 @@ Primary source or two concordant independent sources.
 | `barlam2016` | cited in code/tests | Barlam TF et al. Implementing an antibiotic stewardship program: guidelines by IDSA and SHEA. Clin Infect Dis 2016;62:e51 (read: preauthorisation and/or prospective audit and feedback; timely IV-to-oral transition; shortest effective duration; aminoglycoside PK monitoring; selective and cascade reporting) <https://academic.oup.com/cid/article/62/10/e51/2462846> |
 | `idsa_sab2026` | cited in code/tests | IDSA/ESCMID 2026 consensus statements on Staphylococcus aureus bacteremia, part 1 (page read: TTE in all adults with SAB; at least 2 sets of follow-up blood cultures 48 h after the first positive one; prompt removal of central venous catheters; 14 days for low-risk SAB without foci, counted from the day of blood culture clearance) <https://www.idsociety.org/practice-guideline/staphylococcus-aureus-bacteremia/> |
 
-## Secondary (142)
+## Secondary (141)
 
 Primary source not read in this project.
 
@@ -124,7 +125,6 @@ Primary source not read in this project.
 | `haig2006` | cited in code/tests | Haig KM, Sutton S, Whittington J. SBAR: a shared mental model for improving communication between clinicians. Jt Comm J Qual Patient Saf 2006;32:167 (Situation, Background, Assessment, Recommendation) |
 | `rcuk2021_anaph` | cited in code/tests | Resuscitation Council UK. Emergency treatment of anaphylaxis: guidelines for healthcare providers, 2021 (IM adrenaline 0.5 mg in adults, repeat after 5 min; IV fluid; refractory anaphylaxis: adrenaline infusion; antihistamines and corticosteroids no longer routine) |
 | `simons2001` | cited in code/tests | Simons FER, Gu X, Simons KJ. Epinephrine absorption in adults: intramuscular versus subcutaneous injection. J Allergy Clin Immunol 2001;108:871 (IM thigh: peak plasma ~8 +/- 2 min) |
-| `gina2024` | cited in code/tests | Global Initiative for Asthma (GINA) 2024 report (acute severe asthma: inhaled SABA, ipratropium, systemic corticosteroids, IV magnesium sulfate 2 g) |
 | `allon1989` | cited in code/tests | Allon M, Dunlay R, Copkney C. Nebulized albuterol for acute hyperkalemia in patients on hemodialysis. Ann Intern Med 1989;110:426 (10-20 mg nebulised lowers K by ~0.6-1.0 mmol/L) |
 | `hopkins2021` | cited in code/tests | Hopkins PM et al. European Malignant Hyperthermia Group guidelines for investigation of malignant hyperthermia susceptibility / AAGBI MH crisis guideline 2021 (rising EtCO2, tachycardia, hyperthermia, hyperkalaemia; dantrolene 2.5 mg/kg, repeat to 10 mg/kg; cool) |
 | `larach1994` | cited in code/tests | Larach MG et al. A clinical grading scale to predict malignant hyperthermia susceptibility. Anesthesiology 1994;80:771 (PetCO2 > 55 mmHg with controlled ventilation, rapid temperature rise, tachycardia, rigidity) |
