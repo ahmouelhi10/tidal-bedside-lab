@@ -240,6 +240,8 @@ The engine could not put a tube in the wrong place: `_intubate` either succeeded
 | A failed laryngoscopy can leave the tube in the oesophagus only in a scenario written for it, never in the ordinary cases. Should any case with a difficult airway carry that risk? | |
 | With a tube in the oesophagus the machine shows a peak pressure of about 11 cmH2O at first (a lung would give 18) climbing past 20 after three minutes. Is "it felt easy to ventilate" the right trap to teach here? | |
 | The learner can now take any airway device out from the airway panel. Should extubating a patient who is still paralysed warn, or be scored, rather than simply happening? | |
+| The guided confirmation will not tick off until a trace of 7.5 mmHg or more has held over 7 breaths. Those are the guideline's own figures (1 kPa over seven breaths) as reported, but we could not read that section of the paper word for word. Are they right, and is 7.5 mmHg the floor you would hold a learner to? | |
+| In cardiac arrest the step keeps holding and tells the learner to start compressions and read it again, rather than accept the arrest as the reason for a flat trace. In this engine a tracheal tube reads 8-16 mmHg during compressions and 0 without them. Is that the right lesson, and the right behaviour when CPR is already good and the trace still will not rise? | |
 
 ## 6. Beyond the items above
 
