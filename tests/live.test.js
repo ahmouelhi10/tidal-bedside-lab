@@ -225,9 +225,9 @@ test('a change sent while the case is being submitted is refused, not silently r
     const { sess, code, learner } = await liveCase(base);
     const p = new Patient(sess.spec, { seed: sess.seed }); p.run(10);
     const body = JSON.stringify({ log: p.log, until: +p.t.toFixed(3), hash: p.stateHash() });
-    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: `/api/sessions/${sess.id}/submit`, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } });
+    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: `/api/sessions/${sess.id}/submit`, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), expect: '100-continue' } });
     const done = new Promise(r => req.on('response', res => { res.resume(); res.on('end', () => r(res.statusCode)); }));
-    req.flushHeaders(); await new Promise(r => setTimeout(r, 150));                      // the submit has started, its body not yet sent
+    req.flushHeaders(); await new Promise(r => req.once('continue', r));                 // the server has taken the submit and asks for its body: no fixed wait, too short on a busy computer
     assert.equal((await cmdPost(base, code, { what: 'vf' })).status, 409);
     req.end(body); assert.equal(await done, 200);
     learner.close();
