@@ -11,7 +11,7 @@ import { CprMechanics, Defibrillator, ArrestState, CAUSES } from './cpr.js';
 import { RHYTHMS, rhythmLabelKey } from './rhythm.js';
 import { clamp, lag } from './util.js';
 import { Chest, Neck, SITES, fonaPlan } from './surgical.js';
-import { EtTube, SEGMENTS } from './ett.js';
+import { EtTube, SEGMENTS, newCo2Count } from './ett.js';
 import { ABX, SAMPLE_KINDS, WARD_ORDERS } from './infection.js';
 import { Pericardium, ECHO_VIEWS, ECHO_MEASURES, ECHO_REPORT, echoState, measureTruth } from './echo.js';
 import { Electrolytes } from './electrolytes.js';
@@ -49,6 +49,10 @@ const VL_FAIL = 0.6;
  *  Every breath then goes into the stomach: a tenth of it stays (the rest escapes back up around the tube), and once
  *  GASTRIC_REGURG_L has collected the patient regurgitates and aspirates (REF design; the risk itself REF puma2022). */
 const OESO_CO2 = 6, OESO_CO2_WASH = Math.log(1 / 0.45), GASTRIC_KEEP = 0.10, GASTRIC_REGURG_L = 1.5;
+/** Sustained CO2 through a tube. CO2_TRACE: what counts as a waveform (mmHg), 1 kPa above baseline (REF puma2022).
+ *  CO2_LOST_S: how long the trace may drop out before the count of breaths starts again. A pause for breaths in 30:2 takes
+ *  it below CO2_TRACE for about 7 s in this engine and says nothing about the tube, so it has to be longer than that (REF design). */
+const CO2_TRACE = 7.5, CO2_LOST_S = 10;
 export const INJECTS = Object.freeze(['vf', 'pea', 'asystole', 'svt', 'af', 'brady', 'avblock3', 'bleed', 'bleed_stop', 'tension_ptx', 'hyperkalaemia', 'airway_obstruction', 'anaphylaxis', 'bronchospasm', 'mh', 'hypoglycaemia', 'torsades', 'flutter', 'avblock1', 'avblock2', 'wenckebach', 'lbbb', 'rbbb', 'bbb_off', 'seizure', 'ecg_wpw', 'ecg_lvh', 'ecg_lahb', 'ecg_nstemi', 'ecg_pericarditis', 'ecg_wellens', 'ecg_bigeminy', 'ecg_clear', 'ponv', 'high_spinal', 'agitation', 'calm', 'sleep', 'oesophageal', 'marker']);
 
 const NUMERIC_EVENT_PARAMS = ['amount', 'rate', 'volumeL', 'minutes', 'mlPerMin', 'c', 'factor', 'energy', 'mEq', 'target', 'maxWatts', 'fio2', 'seal', 'eff', 'depth', 'needleMm', 'fr', 'depthCm', 'cm', 'quality', 'value', 'hours', 'percent', 'volumeMl'];
@@ -541,10 +545,10 @@ export class Patient {
       p.airway.intubating = false;
       p.neck.attempts.push({ t: p.t, technique, approach, ok, startT: t });
       if (ok && technique === 'scalpel_bougie') {
-        p.neck.fona = { kind: 'tube', t: p.t }; p.airway.device = 'fona'; p.airway.intubated = true; p.airway.patency = 1; p.airway.cannula = null;
+        p.neck.fona = { kind: 'tube', t: p.t, co2: newCo2Count() }; p.airway.device = 'fona'; p.airway.intubated = true; p.airway.patency = 1; p.airway.cannula = null;
         p.notes.push({ t: p.t, text: 'surgical airway: cuffed tube in the trachea' });
       } else if (ok) {
-        p.neck.fona = { kind: 'cannula', t: p.t, displaced: false }; p.airway.cannula = p.neck.fona;
+        p.neck.fona = { kind: 'cannula', t: p.t, displaced: false, co2: newCo2Count() }; p.airway.cannula = p.neck.fona;
         p.notes.push({ t: p.t, text: 'cannula in the trachea (narrow bore: low ventilation efficiency)' });
       } else p.notes.push({ t: p.t, text: `front-of-neck access failed (${technique}, ${approach}): false passage or membrane not found` });
     } });
@@ -787,6 +791,11 @@ export class Patient {
     }
     if (!oesoTube) this.stomach.co2 = 0;
     this.capno = oesoTube ? this.stomach.co2 : this.resp.etco2;
+    // the breaths that show CO2 through the tube in the patient, by the neck or by the mouth: the "sustained" of the guideline,
+    // counted as it happens (REF puma2022). Only the guided confirmation reads it; nothing in the patient depends on it.
+    const co2 = (this.neck.fona ?? (this.tube.placed ? this.tube : null))?.co2;
+    if (co2 && this.flags.capnography && this.capno >= CO2_TRACE) { co2.breaths += this.resp.rr / 60 * dt; co2.lostS = 0; }
+    else if (co2 && ((co2.lostS += dt) > CO2_LOST_S || !this.flags.capnography)) co2.breaths = 0;
     if (oesoTube && this.oesoAt === null) this.oesoAt = t;
     else if (!oesoTube && this.oesoAt !== null && this.oesoFixedT === null) this.oesoFixedT = t;
     // breathing circuit connected: ventilator or bag (leak with a mask), supraglottic airway or tube, or a sealed anaesthetic face mask

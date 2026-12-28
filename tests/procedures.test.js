@@ -43,9 +43,12 @@ test('every guided skill can be played to the end: no event is refused and every
   }
 });
 
-// A tracheal tube is confirmed by a trace that holds, never by one wave (PUMA 2022, REF puma2022): these three hold the
+// A tracheal tube is confirmed by a trace that holds, never by one wave (PUMA 2022, REF puma2022): these tests hold the
 // guided confirmation to that rule, for the tube through the mouth and for the one through the neck.
 const confirmStep = (proc, id = 'confirm') => PROCEDURES.find(x => x.id === proc).steps.find(s => s.id === id);
+/** what the step says about this patient now, or null when it confirms; whatever it says, it says in both languages */
+const says = (s, p) => { const r = s.ready({ p, b: p.body, prm: {} }); if (r) assert.ok(r.en && r.fr && r.fr !== r.en, `in both languages: ${r.en}`); return r; };
+const VENT = { mode: 'ctrl', rate: 12, vt: 500, fio2: 1, peep: 5, seal: 0.97 };
 /** an adult paralysed, intubated and ventilated, as the guided steps before the confirmation leave them */
 function intubated({ oeso = false, arrest = false } = {}) {
   const p = mk({ sex: 'M', age: 45, heightCm: 176, weightKg: 82 }, { seed: 3 });
@@ -93,10 +96,6 @@ test('a flat trace never confirms, whatever the clock does, and the panel says t
   const last = s.ready(beating);
   assert.match(last.en, /take it out and ventilate another way/, last.en);
   assert.match(last.fr, /retirez-la/, last.fr);
-  // the tube through the neck is held to the same rule, with its own advice
-  const neck = confirmStep('fona', 'co2');
-  assert.ok(neck, 'the surgical airway confirms with CO2 too');
-  assert.match(neck.ready(beating).en, /tissues/, 'there the cannula may be in the tissues');
 });
 
 test('cardiac arrest is no excuse for a flat trace: the step holds and asks for compressions', () => {
@@ -113,6 +112,85 @@ test('cardiac arrest is no excuse for a flat trace: the step holds and asks for 
   while (waited < 90 && (ready = s.ready(ctx())) !== null) { p.run(10); waited += 10; }
   assert.equal(ready, null, `compressions bring the trace back (${Math.round(p.capno)} mmHg after ${waited} s)`);
   assert.ok(p.capno >= 7.5, `and it is a real trace, not a rounding: ${p.capno.toFixed(1)} mmHg`);
+});
+
+test('with no tube in the patient there is nothing to confirm, however good the trace is', async () => {
+  const s = confirmStep('rsi'), secure = confirmStep('rsi', 'sedation');
+  const bare = () => { const p = mk({ sex: 'M', age: 45, heightCm: 176, weightKg: 82 }, { seed: 3 }); p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, capnography: true } }); p.dispatch({ type: 'iv.access' }); return p; };
+  const asleep = () => { const p = bare(); p.dispatch({ type: 'drug.bolus', drug: 'propofol', amount: 180 }); p.dispatch({ type: 'drug.bolus', drug: 'rocuronium', amount: 100 }); p.run(70); p.dispatch({ type: 'vent.set', settings: VENT }); return p; };
+  const from = {
+    'awake, breathing through nothing': bare,
+    'asleep, bagged through a mask': () => { const p = asleep(); p.dispatch({ type: 'airway.set', device: 'opa' }); return p; },
+    'on a supraglottic airway': () => { const p = asleep(); p.dispatch({ type: 'airway.set', device: 'sga' }); return p; },
+    'the tube out of the oesophagus, and masked': () => { const p = asleep(); p.dispatch({ type: 'instructor.inject', what: 'oesophageal' }); p.run(30); p.dispatch({ type: 'airway.set', device: 'none' }); return p; },
+  };
+  let p;
+  for (const [what, make] of Object.entries(from)) {
+    p = make(); p.run(60);                                        // far longer than seven breaths
+    assert.ok(p.capno >= 30, `${what}: the trace is a good one (${p.capno.toFixed(0)} mmHg), so this is not an empty check`);
+    assert.match(says(s, p)?.en ?? 'CONFIRMED', /No tracheal tube in the patient/, what);
+    assert.match(secure.check({ p, b: p.body, prm: {} })?.en ?? 'SECURED', /no tube to secure/, `${what}: nor is there one to tie in`);
+  }
+  // the next attempt is confirmed on its own breaths: the capnograph and the ventilator never stopped, and none of that counts
+  const intubate = () => { for (let i = 0; i < 8 && !p.airway.intubated; i++) { p.dispatch({ type: 'airway.intubate' }); while (p.airway.intubating) p.run(1); } assert.ok(p.airway.intubated, 'the tube is in the trachea'); };
+  intubate();
+  assert.match(says(s, p).en, /on 0 of 7 breaths/); p.run(30);
+  assert.match(says(s, p).en, /on 6 of 7 breaths/); p.run(10);
+  assert.equal(says(s, p), null, 'seven breaths through this tube: confirmed');
+  assert.equal(secure.check({ p, b: p.body, prm: {} }), null, 'and there is a tube to tie in');
+  // a saved case is reopened by replaying its log: it comes back at the same breath
+  const { replay } = await import('../src/engine/patient.js');
+  assert.deepEqual(replay({ spec: p.spec, seed: p.seed, scenario: null, log: p.log.map(e => ({ ...e })), until: p.t }).tube.co2, p.tube.co2);
+  p.dispatch({ type: 'airway.set', device: 'none' }); p.run(20);
+  assert.match(says(s, p)?.en ?? 'CONFIRMED', /No tracheal tube/, 'and once it is out again, it is no longer confirmed');
+  intubate();
+  assert.match(says(s, p)?.en ?? 'CONFIRMED', /on 0 of 7 breaths/, 'nor does the tube that replaces it inherit its breaths');
+});
+
+test('the airway through the neck is confirmed on its own breaths, and nothing else answers for it', () => {
+  const s = confirmStep('fona', 'co2'), rsi = confirmStep('rsi');
+  const oral = intubated(); oral.run(60);
+  assert.equal(says(rsi, oral), null, 'a tube through the mouth, confirmed');
+  assert.match(says(s, oral)?.en ?? 'CONFIRMED', /Nothing is in the neck yet/, 'says nothing about a neck that was never cut');
+  for (const technique of ['scalpel_bougie', 'cannula']) {
+    // the case itself: by the time the neck is cut, the capnograph and the ventilator have long been running
+    let p = null;
+    for (let seed = 1; seed < 20 && !p?.neck.fona; seed++) {
+      p = scen('cico', seed); p.dispatch({ type: 'monitor.attach', items: { capnography: true } }); p.dispatch({ type: 'vent.set', settings: VENT }); p.run(60);
+      p.dispatch({ type: 'procedure.cricothyroidotomy', technique, approach: 'palpate' });
+      assert.match(says(s, p).en, /still going in/, technique);
+      while (p.airway.intubating) p.run(1);
+      if (!p.neck.fona) assert.match(says(s, p).en, /Nothing is in the neck yet/, `${technique}: a failed attempt leaves nothing to confirm`);
+    }
+    assert.ok(p.neck.fona, `${technique}: in the trachea`);
+    assert.match(says(s, p).en, /on 0 of 7 breaths/, `${technique}: the first wave confirms nothing`); p.run(30);
+    assert.match(says(s, p).en, /on 6 of 7 breaths/, technique); p.run(10);
+    assert.equal(says(s, p), null, `${technique}: seven breaths, confirmed`);
+    assert.equal(says(rsi, p), null, `${technique}: and it is a tube in the trachea for the intubation steps too`);
+    if (technique !== 'cannula') continue;
+    p.neck.fona.displaced = true; p.run(5);                       // it slips out in use (NAP4): the trace goes, and so does the confirmation
+    assert.match(says(s, p)?.en ?? 'CONFIRMED', /just gone/); p.run(15);
+    assert.match(says(s, p).en, /tissues/, 'there the advice is to look again, not to pull a tube out');
+  }
+});
+
+test('breaths are counted, not seconds: a tube nobody ventilates, or one that lost its trace, starts from the first breath', () => {
+  const s = confirmStep('rsi'), p = intubated(); p.dispatch({ type: 'vent.set', settings: { mode: 'spont' } });
+  p.run(60);                                                      // paralysed: a good tube, and not one breath through it
+  assert.match(says(s, p).en, /No breaths are going in/, 'a flat trace with nobody ventilating is no reason to pull the tube out');
+  p.dispatch({ type: 'vent.set', settings: VENT }); p.run(1);
+  assert.ok(p.capno >= 30, 'the first breath brings a full wave');
+  assert.match(says(s, p).en, /on 0 of 7 breaths/, 'and the minute spent waiting counts for nothing');
+  p.run(24); assert.match(says(s, p).en, /on 5 of 7 breaths/);
+  p.dispatch({ type: 'vent.set', settings: { mode: 'spont' } }); p.run(20); p.dispatch({ type: 'vent.set', settings: VENT }); p.run(11);
+  assert.match(says(s, p).en, /on 2 of 7 breaths/, 'a trace that was lost starts again');
+  p.run(25); assert.equal(says(s, p), null);
+  // thirty compressions, two breaths: the trace dips with every pause, and a dip that short does not start the count again
+  const q = intubated({ arrest: true }); q.dispatch({ type: 'cpr.start', mode: 'auto', opts: { ratio: '30:2' } });
+  let dips = 0, was = false, at = null;
+  for (let t = 0; t < 90 && at === null; t += 0.5) { q.run(0.5); const now = q.capno >= 7.5; if (was && !now) dips++; was = now; if (says(s, q) === null) at = t; }
+  assert.ok(dips >= 1, 'the pauses really did take the trace below 1 kPa');
+  assert.ok(at !== null && at >= 35, `confirmed on seven breaths under compressions, not before and not never (${at} s)`);
 });
 
 test('the new skills leave the patient as the procedure should', () => {

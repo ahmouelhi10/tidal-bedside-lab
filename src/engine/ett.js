@@ -14,11 +14,15 @@
 import { clamp } from './util.js';
 
 export const SEGMENTS = ['trachea', 'R', 'L'];
+/** What the capnograph has shown through one tube: the breaths with CO2, and for how long the trace has now been gone.
+ *  Every tube has its own, so a new one always starts at zero. Counted in patient.js, read by the guided confirmation. */
+export const newCo2Count = () => ({ breaths: 0, lostS: 0 });
 
 export class EtTube {
   constructor(body) {
     this.body = body; this.depth = null;                 // cm at the incisors; null = no tube
     this.oeso = false;                                   // the tip is in the oesophagus, not the trachea
+    this.co2 = newCo2Count();                            // the breaths that have shown CO2 through this tube
     this.secr = { trachea: 0, R: 0, L: 0 };              // 0..1 secretion load per region
     this.scopeIn = false; this.derecruit = 0; this.suctions = 0;
   }
@@ -40,7 +44,7 @@ export class EtTube {
     if (!this.placed || this.oeso) return 1;
     return (this.mainstem ? 0.92 : 1) * (this.high ? 0.85 : 1) * (this.scopeIn ? 0.85 : 1) * (1 - 0.25 * clamp((this.secr.trachea - 0.5) / 0.5, 0, 1));   // REF design
   }
-  place(depthCm, { oeso = false } = {}) { this.depth = depthCm ?? this.optimalDepth; this.oeso = !!oeso; }
+  place(depthCm, { oeso = false } = {}) { this.depth = depthCm ?? this.optimalDepth; this.oeso = !!oeso; this.co2 = newCo2Count(); }
   remove() { this.depth = null; this.scopeIn = false; this.oeso = false; }
   adjust(cm) { if (!this.placed) return null; this.depth = clamp(Math.round((this.depth + cm) * 2) / 2, 12, 32); return this.depth; }
   suction(where) {

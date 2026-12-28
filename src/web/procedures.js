@@ -35,30 +35,33 @@ const NOT_IN = (flag, type, durS, what, about) => ({ p }) => {
 };
 const TUBE_GOING = ({ p }) => (p.airway.intubating ? { en: 'The tube is still going in: wait for the end of the attempt', fr: 'La sonde est en cours de passage : attendez la fin de la tentative' } : null);   // confirming during the attempt would read as a failed one
 /** Sustained exhaled CO2 is what confirms a tracheal tube: a waveform on each of 7 breaths, not one wave that fades
- *  (REF puma2022). Breaths are counted from the moment the patient had both a tube and a capnograph, and the trace must
- *  still be there now. Cardiac arrest is no excuse for a flat trace - the guideline lists that very thought as the
- *  anchoring error that kills these patients - so the step holds there too, and says to start compressions and read it
+ *  (REF puma2022). The engine counts those breaths as they happen, for each tube its own (patient.js, ett.js co2). A trace
+ *  through a mask or a supraglottic airway shows a ventilated patient and confirms no tube, so with no tube in the patient
+ *  the step holds, however good the trace. Cardiac arrest is no excuse for a flat trace either - the guideline lists that
+ *  very thought as the anchoring error that kills these patients - so the step says to start compressions and read it
  *  again. Attenuated by compressions, a tube in the trachea still gives 8-16 mmHg in this engine, which passes. */
-const SUSTAINED = 7, TRACE_MMHG = 7.5;                 // breaths, and the amplitude that counts as a waveform: 1 kPa above baseline (REF puma2022)
-const co2Breaths = (p) => {
-  const rate = p.vent?.mode === 'ctrl' ? (p.vent.rate || 0) : (p.resp?.rr || 0);
-  if (!(rate > 0)) return 0;
-  let tubeT = 0, capnoT = p.flags0?.capnography ? 0 : null;
-  for (const n of p.notes) if (/^(intubated with a|cricothyroidotomy)/.test(n.text)) tubeT = n.t;          // when this tube went in
-  for (const e of p.log) if (e.type === 'monitor.attach' && e.items?.capnography && e.ok !== false) capnoT = e.t;
-  return capnoT === null ? 0 : Math.floor(Math.max(0, p.t - Math.max(tubeT, capnoT)) * rate / 60);
-};
-/** out: a tracheal tube that cannot be confirmed comes out; a surgical airway is looked at again instead. */
-const sustainedCo2 = ({ out }) => ({ p }) => {
+const SUSTAINED = 7;                                   // breaths (REF puma2022)
+/** The tube in the patient, through the neck or the mouth, or null. Anyone at the bedside can see that much; where its tip lies is what the trace is for. */
+const tubeIn = (p) => p.neck?.fona ?? (p.tube?.placed ? p.tube : null);
+/** neck: the step is about the airway through the neck, and a tube through the mouth is no answer to it. */
+const sustainedCo2 = ({ neck = false } = {}) => ({ p }) => {
   const going = TUBE_GOING({ p }); if (going) return going;
+  const cut = !!p.neck?.fona, tube = tubeIn(p), { breaths = 0, lostS = 0 } = tube?.co2 ?? {}, n = Math.floor(breaths + 1e-6), st = p.cpr?.stats;
+  if (neck && !cut) return { en: 'Nothing is in the neck yet: a trace here would come from the mask above. Make the access, with a vertical incision if you cannot feel the membrane',
+    fr: "Rien n'est encore en place dans le cou : une courbe ici viendrait du masque. Réalisez l'abord, avec une incision verticale si la membrane n'est pas palpable" };
+  if (!tube) return { en: 'No tracheal tube in the patient: a trace through a mask or a supraglottic airway shows ventilation, not a tube. Oxygenate, then try again or go to plan B',
+    fr: "Pas de sonde trachéale en place : une courbe au masque ou sur un dispositif supraglottique montre la ventilation, pas une sonde. Oxygénez, puis réessayez ou passez au plan B" };
   if (!p.flags.capnography) return { en: 'No capnograph on the patient yet', fr: 'Pas encore de capnographe sur le patient' };
-  const co2 = p.capno ?? p.resp?.etco2 ?? 0, n = co2Breaths(p), st = p.cpr?.stats;
-  if (!(co2 >= TRACE_MMHG) && p.arrest?.arrested && !(st && st.lastAge < 1.5 && st.rate > 0))
-    return { en: 'No trace, and no circulation to carry CO2 to the lungs: start compressions, then read it again. The arrest does not explain a flat trace',
-      fr: "Pas de courbe, et pas de circulation pour amener le CO2 aux poumons : commencez les compressions, puis relisez. L'arrêt n'explique pas un tracé plat" };
-  if (!(co2 >= TRACE_MMHG)) return out
-    ? { en: 'No trace: nothing here says the tube is in the trachea. Unless you can prove otherwise, take it out and ventilate another way', fr: "Pas de courbe : rien ici ne dit que la sonde est dans la trachée. Sauf preuve du contraire, retirez-la et ventilez autrement" }
-    : { en: 'No trace: the tube may be in the tissues and not the trachea. Look again before you go on', fr: 'Pas de courbe : la canule peut être dans les tissus et non dans la trachée. Revérifiez avant de continuer' };
+  if (!(breaths > 0)) {
+    if (p.arrest?.arrested && !(st && st.lastAge < 1.5 && st.rate > 0))
+      return { en: 'No trace, and no circulation to carry CO2 to the lungs: start compressions, then read it again. The arrest does not explain a flat trace',
+        fr: "Pas de courbe, et pas de circulation pour amener le CO2 aux poumons : commencez les compressions, puis relisez. L'arrêt n'explique pas un tracé plat" };
+    if (!(p.resp?.rr > 0)) return { en: 'No breaths are going in, so there is no trace to read: ventilate through the tube first', fr: "Aucune insufflation, donc aucune courbe à lire : ventilez d'abord par la sonde" };
+    return cut
+      ? { en: 'No trace: the tube may be in the tissues and not the trachea. Look again before you go on', fr: 'Pas de courbe : la canule peut être dans les tissus et non dans la trachée. Revérifiez avant de continuer' }
+      : { en: 'No trace: nothing here says the tube is in the trachea. Unless you can prove otherwise, take it out and ventilate another way', fr: "Pas de courbe : rien ici ne dit que la sonde est dans la trachée. Sauf preuve du contraire, retirez-la et ventilez autrement" };
+  }
+  if (lostS > 0) return { en: 'The trace has just gone: watch the next breaths before you decide', fr: 'La courbe vient de disparaître : regardez les cycles suivants avant de conclure' };
   if (n < SUSTAINED) return { en: `A trace, on ${n} of ${SUSTAINED} breaths: one wave is not a confirmation, wait for it to hold`, fr: `Une courbe, sur ${n} cycle${n > 1 ? 's' : ''} sur ${SUSTAINED} : une onde ne confirme rien, attendez qu'elle tienne` };
   return null;
 };
@@ -107,13 +110,14 @@ export const PROCEDURES = [
       { id: 'confirm', cam: 'chest', en: 'Confirm: a trace that holds over 7 breaths', fr: 'Confirmer : une courbe qui tient sur 7 cycles',
         why: { en: 'Sustained exhaled CO2: a waveform on each of 7 breaths, with bilateral chest rise and breath sounds. A flat trace means the oesophagus until you have proved otherwise, in cardiac arrest as much as anywhere: take the tube out, or exclude the oesophagus with another look, the scope or ultrasound.', fr: "CO2 expiré soutenu : une courbe sur chacun des 7 cycles, avec soulèvement et murmure bilatéraux. Un tracé plat, c'est l'œsophage jusqu'à preuve du contraire, en arrêt cardiaque comme ailleurs : retirez la sonde, ou excluez l'œsophage par un nouveau regard, le fibroscope ou l'échographie." },
         // the step waits for the trace itself: what it can see is CO2 breath after breath, never where the tube is (REF puma2022)
-        ready: sustainedCo2({ out: true }),
+        ready: sustainedCo2(),
         run: () => [{ type: 'monitor.attach', items: { capnography: true } }, { type: 'exam.chest' }] },
       { id: 'vent', cam: 'head', en: 'Ventilate: 6 mL/kg PBW, 14/min, PEEP 5', fr: 'Ventiler : 6 mL/kg poids prédit, 14/min, PEP 5',
         why: { en: 'Protective settings; then titrate FiO2 to SpO2 94-98 %.', fr: 'Réglages protecteurs ; puis adapter la FiO2 pour une SpO2 de 94-98 %.' },
         run: ({ b }) => [{ type: 'vent.set', settings: { mode: 'ctrl', rate: 14, vt: Math.round(6 * b.pbw), fio2: 1, peep: 5, seal: 0.97 } }] },
       { id: 'sedation', cam: 'arm', en: 'Secure tube, start sedation (propofol 3 mg/kg/h)', fr: 'Fixer la sonde, débuter la sédation (propofol 3 mg/kg/h)',
         why: { en: 'Note the depth at the teeth, tie the tube, chest X-ray, and never leave a paralysed patient awake.', fr: 'Noter le repère aux dents, fixer la sonde, radiographie, et ne jamais laisser un patient curarisé conscient.' },
+        check: ({ p }) => (tubeIn(p) ? null : { en: 'There is no tube to secure. Keep the paralysed patient asleep, and keep ventilating by mask or supraglottic airway', fr: "Il n'y a pas de sonde à fixer. Gardez le patient curarisé endormi, et continuez de ventiler au masque ou au dispositif supraglottique" }),
         run: ({ b }) => [{ type: 'drug.infusion', drug: 'propofol', rate: (3 * b.weightKg) / 60 }] },
     ],
   },
@@ -223,7 +227,7 @@ export const PROCEDURES = [
         run: ({ b }) => [{ type: 'monitor.attach', items: { capnography: true } }, { type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: Math.round(6 * b.pbw), fio2: 1, peep: 5, seal: 0.97 } }] },
       { id: 'co2', cam: 'chest', en: 'Confirm: a trace that holds over 7 breaths', fr: 'Confirmer : une courbe qui tient sur 7 cycles',
         why: { en: 'The same rule as any tracheal tube: sustained exhaled CO2, not one wave. A flat trace here means the cannula may be in the tissues (PUMA 2022).', fr: "La même règle que pour toute sonde trachéale : un CO2 expiré soutenu, pas une seule onde. Une courbe plate ici veut dire que la canule peut être dans les tissus (PUMA 2022)." },
-        ready: sustainedCo2({ out: false }),
+        ready: sustainedCo2({ neck: true }),
         run: () => [{ type: 'exam.chest' }] },
     ],
   },
