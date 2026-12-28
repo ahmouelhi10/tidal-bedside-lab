@@ -250,6 +250,19 @@ The engine could not put a tube in the wrong place: `_intubate` either succeeded
 | The tube left in the mouth then stops the stomach filling but keeps counting against the learner until they take it out, and `oeso_out` only stops its clock then. Should cutting the neck count as dealing with the oesophageal tube, or is pulling it still required? | |
 | Taking the device out, with a cuffed tube in the neck, now means taking the tube out of the mouth; nothing else can be fitted over the top of it, and the neck airway cannot be removed from that panel at all. Is that the right set of actions to leave a learner? | |
 
+## 5k. Guideline editions refreshed (2026-12-28)
+
+Two cases still pointed at superseded editions. No engine constant and no score changed; what changed is the edition the debrief names, and one claim that turned out to be wrong rather than merely old. What was read, and what could not be, is in `docs/CLINICAL_REVIEW_NOTES.md`.
+
+- **COPD** (`gold2024` -> `gold2026`): the GOLD 2026 report and pocket guide, released November 2025, now carry `copd_bronchodilator` and `copd_steroid`, ipratropium and prednisolone, and the COPD comment in `respiratory.js`. The pocket guide's "Management of exacerbations" key points were read in full; the report's own chapter was not. The two scored recommendations are unchanged in substance.
+- **Hypertensive emergency** (`esc_htn2018` -> `esc_htn2024` on all five criteria): the 2024 ESC guideline is now named. **Its section 10.1 and tables 32-33 could not be read** - the publisher's HTML copy stops inside section 7 and a direct request is answered with a bot check - so the scored numbers still cite the 2018 document, which is where they were read. The 2024 corrigendum states that the hypertensive-emergency drug table "was taken directly from the 2018 ESC/ESH guidelines document (Table 32 main document)".
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| The case scores a MAP lowered by 20-25 % at one hour, a titratable IV drug (labetalol, urapidil or nitrate) within 15 minutes, and an arterial line. These come from the 2018 guideline and its 2019 position document; nobody here has read section 10.1 of the 2024 text. Do those three still match the 2024 guideline, and is the 20-25 % band the one you would teach? | |
+| GOLD 2026 grades an exacerbation mild, moderate or severe by the Rome proposal, and names high-flow nasal oxygen beside NIV in acute respiratory failure. The app models neither grade nor that pairing. Should the case teach the Rome grades? | |
+| The old GOLD entry claimed the guideline recommends controlled oxygen to SpO2 88-92 %. That target is not in the 2026 report or pocket guide, which say only that a blood gas should be taken at a saturation of 92 % or less. The 88-92 % band the case scores is cited from the BTS oxygen guideline instead. Is BTS the right authority for that band in a COPD exacerbation? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

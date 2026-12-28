@@ -50,7 +50,7 @@ export class Respiratory {
     this.reset(opt);
   }
   /** Chronic obstructive pulmonary disease, severity 0..1: more dead space and V/Q mismatch, chronic CO2 retention with a blunted
-   *  CO2 response and renal compensation, and a hypoxic drive that matters more (REF gold2024, textbook; sizes REF design). Starts
+   *  CO2 response and renal compensation, and a hypoxic drive that matters more (REF gold2026, textbook; sizes REF design). Starts
    *  the patient at the chronic PaCO2. */
   setCopd(sev) { this.copd = clamp(sev || 0, 0, 1); const d = COPD_PACO2_RISE * this.copd; this.paco2 += d; this.pv += d; }
   reset(opt = {}) {
