@@ -308,7 +308,7 @@ export const echoCriteria = {
     }
     return { frac: sum / need.length, detail: det.join(', ') };
   }),
-  interpretation: () => C('echo_interp', 'Report: LV function, RV size, RA pressure from the IVC and pericardium graded with the guideline cut-offs', 25, 'lang2015', p => {
+  interpretation: () => C('echo_interp', 'Report: LV function, RV size, RA pressure from the IVC and pericardium graded with the guideline cut-offs', 25, 'ase_rh2025', p => {
     const r = lastOf(p.echo.reports, () => true); if (!r) return { frac: 0, detail: 'no report' };
     const key = reportTruth(r.state), f = ['lv', 'rv', 'rap', 'peri'], ok = f.filter(k => r[k] === key[k]);
     return { frac: ok.length / f.length, detail: f.map(k => `${k} ${r[k] ?? '-'}${r[k] === key[k] ? '' : ` (expected ${key[k]})`}`).join(', ') };
@@ -320,7 +320,7 @@ export const echoCriteria = {
 };
 const echoScore = (extra) => () => [echoCriteria.views(), echoCriteria.order(), echoCriteria.measures(extra), echoCriteria.interpretation(), echoCriteria.diagnosis()];
 const ECHO_LEARN = ['FoCUS is qualitative or semiquantitative: grade the LV as hyperkinetic, normokinetic, hypokinetic or severely hypokinetic, and look at each target in at least two views (Via 2014).',
-  'IVC (spontaneous breathing): <= 21 mm collapsing > 50 % with a sniff = RA pressure about 3 mmHg; > 21 mm collapsing < 50 % = about 15 mmHg; otherwise 8 mmHg (Rudski 2010). Under positive-pressure ventilation collapse cannot estimate RA pressure.'];
+  'IVC (spontaneous breathing): <= 21 mm collapsing >= 50 % with a sniff = RA pressure about 3 mmHg; > 21 mm collapsing < 50 % = about 15 mmHg; otherwise 8 mmHg (ASE 2025). Under positive-pressure ventilation collapse cannot estimate RA pressure.'];
 const echoInit = (p) => { p.flags.ecgLeads = p.flags.spo2Probe = p.flags.nibp = true; p.nibp = { sbp: p.circ.sbp, dbp: p.circ.dbp, t: 0, valid: true }; };
 
 // ----------------------------------------------------------------------------- scenarios
@@ -518,7 +518,7 @@ SCENARIOS.echo_rv = {
   init(p) { echoInit(p); },
   timeline: [],
   score: echoScore([]),
-  learning: ['Acute RV pressure overload: RV basal diameter > 41 mm (Lang 2015; > 42 mm in Rudski 2010), TAPSE < 17 mm, a flattened septum (D-shaped LV) and an underfilled, hyperdynamic LV.', ...ECHO_LEARN],
+  learning: ['Acute RV pressure overload: RV basal diameter >= 41 mm, TAPSE <= 17 mm (ASE 2025), a flattened septum (D-shaped LV) and an underfilled, hyperdynamic LV.', ...ECHO_LEARN],
 };
 
 // ----------------------------------------------------------------------------- infectiology (kind 'Infectiology'): ward patients over several simulated days

@@ -1,11 +1,12 @@
 // Focused cardiac ultrasound (FoCUS): what a transthoracic echo would show on this patient, derived from the live engine state,
 // plus the guideline cut-offs used to interpret it. Pure functions of the Patient, so they run in the browser, in tests and in replay.
 //
-// Sources (values checked against the primary PDFs; see docs/REFERENCES.md):
+// Sources (values checked against the primary PDFs, jue1992 against its abstract; see docs/REFERENCES.md):
 //   via2014    Via G et al. International evidence-based recommendations for focused cardiac ultrasound. J Am Soc Echocardiogr 2014;27:683.e1
 //              (five standard views, qualitative LV grading, tamponade = RA systolic / RV diastolic collapse, small IVC < 10 mm with hypovolaemia)
-//   lang2015   Lang RM et al. ASE/EACVI chamber quantification. J Am Soc Echocardiogr 2015;28:1 (LVEF ranges and grading, LVEDD, RV size, TAPSE < 17 mm)
-//   rudski2010 Rudski LG et al. Echocardiographic assessment of the right heart. J Am Soc Echocardiogr 2010;23:685 (RA pressure from the IVC, Table 3)
+//   lang2015   Lang RM et al. ASE/EACVI chamber quantification. J Am Soc Echocardiogr 2015;28:1 (LVEF ranges and grading, LVEDD; mean RV size and TAPSE of a healthy adult)
+//   ase_rh2025 Mukherjee M et al. Echocardiographic assessment of the right heart. J Am Soc Echocardiogr 2025;38:141 (limits of TAPSE and RV size, Table 1; RA pressure from the IVC, Table 4)
+//   jue1992    Jue J et al. IVC size and RA pressure under mechanical ventilation. J Am Soc Echocardiogr 1992;5:613
 // What is not in those documents (how a given contractility, preload or effusion volume maps to an image) is a design model,
 // tagged REF design and listed in docs/VALIDATION.md.
 import { clamp } from './util.js';
@@ -18,7 +19,7 @@ export const ECHO_MEASURES = Object.freeze(['lvef', 'lvedd', 'tapse', 'rv_basal'
 export const ECHO_REPORT = Object.freeze({
   lv: ['hyperkinetic', 'normokinetic', 'hypokinetic', 'severely_hypokinetic'],   // REF via2014 (wording of the FoCUS semiquantitative LV grading)
   rv: ['normal', 'dilated'],
-  rap: [3, 8, 15],                                                                // REF rudski2010 (Table 3 midrange values)
+  rap: [3, 8, 15],                                                                // REF ase_rh2025 (Table 4 midrange values)
   peri: ['none', 'effusion', 'tamponade'],
   dx: ['normal', 'hypovolaemia', 'lv_failure', 'tamponade', 'rv_failure'],
 });
@@ -27,10 +28,10 @@ export const ECHO_REPORT = Object.freeze({
 export const ECHO_CUTOFFS = Object.freeze({
   lvef: { M: { normal: [52, 72], mild: [41, 51], moderate: [30, 40], severeBelow: 30 }, F: { normal: [54, 74], mild: [41, 53], moderate: [30, 40], severeBelow: 30 } },   // REF lang2015 (Table 4, 2D biplane)
   lveddMm: { M: [42.0, 58.4], F: [37.8, 52.2] },                                // REF lang2015 (Table 2 normal ranges)
-  tapseAbnormalBelowMm: 17,                                                     // REF lang2015 (TAPSE < 17 mm highly suggestive of RV systolic dysfunction; Rudski 2010 used < 16 mm)
-  rvBasalUpperMm: 41, rvMidUpperMm: 35,                                         // REF lang2015 (RV basal 25-41 mm, mid 19-35 mm; Rudski 2010: > 42 mm basal)
-  ivcUpperMm: 21, sniffCollapsePct: 50, quietCollapsePct: 20,                   // REF rudski2010 (Table 3; < 20 % collapse with quiet inspiration suggests elevated RA pressure)
-  ivcVentSmallMm: 12,                                                           // REF rudski2010 (ventilated: IVC <= 12 mm identifies RA pressure < 10 mmHg)
+  tapseNormalAboveMm: 17,                                                       // REF ase_rh2025 (Table 1: normal > 1.7 cm, so 17 mm itself is already mildly reduced)
+  rvBasalNormalBelowMm: 41, rvMidNormalBelowMm: 35,                             // REF ase_rh2025 (Table 1: normal < 4.1 cm basal, < 3.5 cm mid)
+  ivcUpperMm: 21, sniffCollapsePct: 50, quietCollapsePct: 20,                   // REF ase_rh2025 (Table 4: <= 2.1 cm, >= 50 % collapse with a sniff; < 20 % collapse with quiet breathing suggests elevated RA pressure)
+  ivcVentSmallMm: 12,                                                           // REF jue1992 (ventilated: IVC <= 12 mm went with RA pressure <= 10 mmHg); page 160 of ase_rh2025 cites this study but prints 2.1 cm, see docs/CLINICAL_REVIEW.md 5k
   ivcHypovolaemiaMm: 10,                                                        // REF via2014 (spontaneous breathing: end-expiratory IVC < 10 mm with hypovolaemia)
 });
 
@@ -51,12 +52,13 @@ export function lvefGrade(ef, sex = 'M') {
 export function focusLvClass(ef, sex = 'M') {
   return { above: 'hyperkinetic', normal: 'normokinetic', mild: 'hypokinetic', moderate: 'hypokinetic', severe: 'severely_hypokinetic' }[lvefGrade(ef, sex)];
 }
-/** RA pressure from the IVC (Rudski 2010 Table 3, without secondary indices). Spontaneous breathing only: under positive-pressure
- *  ventilation IVC collapse cannot estimate RA pressure (returns { rap: null, below10 }). REF rudski2010 */
+/** RA pressure from the IVC (ASE 2025 Table 4, without the secondary indices, which need Doppler). Spontaneous breathing only: under
+ *  positive-pressure ventilation IVC collapse cannot estimate RA pressure (returns { rap: null, below10 }). The guideline keeps 20 mmHg for an
+ *  IVC > 25 mm that does not move, with spontaneous contrast or colour reflux: the image draws neither, so it is not offered. REF ase_rh2025, jue1992 */
 export function rapFromIvc(maxMm, sniffCollapsePct, { ventilated = false } = {}) {
   const c = ECHO_CUTOFFS;
   if (ventilated) return { rap: null, below10: maxMm <= c.ivcVentSmallMm };
-  const small = maxMm <= c.ivcUpperMm, collapses = sniffCollapsePct > c.sniffCollapsePct;
+  const small = maxMm <= c.ivcUpperMm, collapses = sniffCollapsePct >= c.sniffCollapsePct;
   return { rap: small && collapses ? 3 : !small && !collapses ? 15 : 8 };
 }
 
@@ -74,8 +76,8 @@ export class Pericardium {
 }
 
 /** IVC from the RA pressure (mmHg): end-expiratory diameter (mm) and collapse (%) with a sniff and with quiet breathing.
- *  The mapping is a design model (REF design) built so that the Rudski 2010 Table 3 category it yields always contains the true
- *  RA pressure: <= 5 mmHg -> 'normal 3', 5-10 -> 'intermediate 8', > 10 -> 'high 15' (tested against REF rudski2010). */
+ *  The mapping is a design model (REF design) built so that the ASE 2025 category it yields always contains the true
+ *  RA pressure: <= 5 mmHg -> 'normal 3', 5-10 -> 'intermediate 8', > 10 -> 'high 15' (tested against REF ase_rh2025). */
 export function ivcModel(rap, ventilated = false) {
   const max = clamp(9 + 1.2 * rap, 4, 28);                                           // 21 mm at RA 10 mmHg
   const sniff = ventilated ? 0 : clamp(50 + 8 * (5 - rap), 3, 92);                   // 50 % at RA 5 mmHg
@@ -125,7 +127,7 @@ export function measureTruth(s, what) {
 /** The correct report for a state (the answer key). Uses only the guideline cut-offs above. */
 export function reportTruth(s) {
   const lv = s.perfusing ? focusLvClass(s.ef, s.sex) : 'severely_hypokinetic';
-  const rv = s.rvBasal > ECHO_CUTOFFS.rvBasalUpperMm || s.tapse < ECHO_CUTOFFS.tapseAbnormalBelowMm ? 'dilated' : 'normal';   // REF via2014 (RV size is part of RV function: a failing RV dilates); cut-offs REF lang2015
+  const rv = s.rvBasal >= ECHO_CUTOFFS.rvBasalNormalBelowMm || s.tapse <= ECHO_CUTOFFS.tapseNormalAboveMm ? 'dilated' : 'normal';   // REF via2014 (RV size is part of RV function: a failing RV dilates); cut-offs REF ase_rh2025
   const rap = s.ventilated ? null : rapFromIvc(s.ivcMax, s.sniffCollapse).rap;
   const peri = s.effusionMm < 1 ? 'none' : s.raCollapse || s.rvCollapse ? 'tamponade' : 'effusion';
   // FoCUS pattern recognition (REF via2014): tamponade > RV failure > LV failure > hypovolaemia (small hyperdynamic LV + small IVC)

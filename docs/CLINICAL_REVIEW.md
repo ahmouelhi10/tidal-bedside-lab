@@ -252,11 +252,12 @@ The engine could not put a tube in the wrong place: `_intubate` either succeeded
 
 ## 5k. Guideline editions refreshed (2026-12-28)
 
-Two cases and two drugs still pointed at superseded editions. No engine constant and no score changed; what changed is the edition that the debrief and the drug panel name. What was read, and what could not be, is in `docs/CLINICAL_REVIEW_NOTES.md`.
+Two cases, two drugs and the echo module still pointed at superseded editions. No number in the engine and no score changed; what changed is the edition that the debrief, the drug panel and the echo window name, and, in the echo module, on which side of a limit an exact value falls. What was read, and what could not be, is in `docs/CLINICAL_REVIEW_NOTES.md`.
 
 - **COPD** (`gold2024` -> `gold2027`): the GOLD 2027 report, released November 2026, now carries `copd_bronchodilator` and `copd_steroid`, ipratropium and prednisolone, and the COPD comment in `respiratory.js`. Its chapter on exacerbations was read on screen (pages 102-118), and both scored treatments are in it.
 - **Hypertensive emergency** (`esc_htn2018` -> `esc_htn2024` on one criterion): the 2024 ESC guideline now carries the time to the IV drug, because its text on starting treatment at once was read. **Its section 10.1 and tables 32-33 could not be read** - the publisher's HTML copy stops inside section 7 and a direct request is answered with a bot check - so the ECG, the arterial line, the 20-25 % target and the 30 % floor still cite the 2018 document.
 - **Asthma** (`gina2024` -> `gina2026`): the GINA 2026 report, released May 2026, now carries salbutamol, magnesium and the bronchospasm comment in `crises.js`. Its pages on acute asthma were read on screen (178-189). No case teaches asthma: bronchospasm comes with anaphylaxis, with the COPD exacerbation, or from the instructor.
+- **Echo** (`rudski2010` -> `ase_rh2025`, `nagueh2016` -> `nagueh2025`): the ASE right-heart guideline of March 2025 now carries the limits of RV size and TAPSE, the RA pressure read from the IVC, and the scored report. The numbers are unchanged, but a value on the limit is now abnormal (RV basal 41 mm, TAPSE 17 mm) and a collapse of exactly 50 % counts. The ASE diastolic guideline of July 2025 is in the source list only: the app draws no Doppler.
 
 | Question for the reviewer | Accept / Change / Remove |
 |---|---|
@@ -264,6 +265,8 @@ Two cases and two drugs still pointed at superseded editions. No engine constant
 | GOLD 2027 grades an exacerbation mild, moderate or severe by the Rome classification, prefers a nebuliser driven by air to one driven by oxygen, and gives high-flow nasal therapy first when the failure is hypoxaemic only. The case teaches none of the three. Should it? | |
 | GOLD 2024 gave the 88-92 % oxygen target (page 108). The chapter has been rewritten since, and no saturation target was seen in the oxygen pages of GOLD 2026 or in the GOLD 2027 chapter, which ask for controlled oxygen. The case scores the band from the BTS oxygen guideline of 2017, and BTS plans a new one on this target for 2027. Is BTS the right authority for that band in a COPD exacerbation? | |
 | GINA 2026 gives nebulised ipratropium 0.25 mg in asthma, magnesium 2 g over 20 minutes, and hydrocortisone 200 mg a day in divided doses. The app offers ipratropium 0.5 mg, shows magnesium running for 15 minutes out of arrest although the model receives the whole dose at the start, and gives hydrocortisone 200 mg at once, whatever they are given for. No score depends on these. Keep them? | |
+| In a ventilated patient the app reads an IVC of 12 mm or less as an RA pressure of 10 mmHg or less, and nothing from a larger one (Jue 1992, 49 patients, abstract read). The ASE guideline of 2025 cites that same study but prints 21 mm on page 160, and its correction notice does not mention it. Is 12 mm the right number? (No echo case is ventilated; the line is in the reference values.) | |
+| The 2025 guideline grades RV size and TAPSE as mildly, moderately or severely abnormal, and gives an RA pressure of 20 mmHg to an IVC above 25 mm that does not move and shows spontaneous contrast or colour reflux. The app asks only for normal or dilated, and for 3, 8 or 15 mmHg. Is that enough for a focused echo? | |
 
 ## 6. Beyond the items above
 
