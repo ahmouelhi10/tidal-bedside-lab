@@ -141,7 +141,7 @@ export class ArrestState {
       return null;
     }
     if (this.key === 'VF' || this.key === 'VT_PULSELESS') {
-      this.vfAmp = clamp(this.vfAmp + (goodCpp ? 0.0006 : -1 / 480) * dt * 1.0, 0, 1);          // coarse VF fades to fine VF over ~8 min without flow (AMSA-type, UNVERIFIED) (REF amsa)
+      this.vfAmp = clamp(this.vfAmp + (goodCpp ? 0.0006 : -1 / 480) * dt * 1.0, 0, 1);          // coarse VF fades to fine VF over ~8 min without flow: the direction AMSA measures, the rate itself REF design (REF amsa)
       if (this.vfAmp < 0.08 && this.tInRhythm > 60) this.setRhythm('ASYSTOLE', ctx.t);
       return null;
     }

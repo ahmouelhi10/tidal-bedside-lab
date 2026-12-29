@@ -48,6 +48,20 @@ test('registry entries are well-formed: status in {VERIFIED, SECONDARY, UNVERIFI
   assert.equal(refStatus('does_not_exist'), null);
 });
 
+test('PubMed ids are well-formed, unique, and only on entries that name a journal article', () => {
+  const withPmid = Object.entries(REFERENCES).filter(([, r]) => r.pmid);
+  assert.ok(withPmid.length >= 140, `only ${withPmid.length} entries carry a PubMed id`);
+  for (const [id, r] of withPmid) {
+    assert.match(r.pmid, /^[1-9][0-9]{0,7}$/, `${id} pmid ${r.pmid}`);
+    assert.match(r.cite, /(19|20)\d{2}/, `${id} cites no year`);
+  }
+  const seen = new Map();
+  for (const [id, r] of withPmid) {
+    assert.ok(!seen.has(r.pmid), `${id} and ${seen.get(r.pmid)} share PubMed id ${r.pmid}`);
+    seen.set(r.pmid, id);
+  }
+});
+
 test('every registry entry is cited in code, tests or docs, or is explicitly flagged role: background', () => {
   const read = d => fs.readdirSync(d).filter(f => /\.(js|md)$/.test(f) && f !== 'references.js' && f !== 'references.test.js').map(f => fs.readFileSync(path.join(d, f), 'utf8')).join('\n');
   const root = path.join(ENGINE, '..', '..');

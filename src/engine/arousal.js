@@ -10,8 +10,9 @@ export const AROUSAL_STATES = Object.freeze(['calm', 'agitated', 'asleep']);
 const ROUSING = new Set(['iv.access', 'airway.set', 'airway.intubate', 'cpr.start', 'cpr.compress', 'defib.shock', 'position.set']);
 
 // Agitation (sympathetic arousal, RASS +2/+3: REF sessler2002_rass) raises heart rate, vascular tone, oxygen consumption and
-// ventilation; natural non-REM sleep lowers heart rate, blood pressure (sympathetic activity, REF somers1993) and ventilation,
-// with PaCO2 3-7 mmHg higher than awake (REF douglas1982). Sizes REF design (docs/VALIDATION.md).
+// ventilation; natural non-REM sleep lowers heart rate, blood pressure (sympathetic activity, REF somers1993) and ventilation
+// (7.66 -> 7.18 L/min awake to non-REM, REF douglas1982), so arterial CO2 rises a little. How far is a design value: the
+// measured rises are small (REF catterall1985) and co2Shift below sits above them. Sizes REF design (docs/VALIDATION.md).
 const AGIT = { hrAdd: 30, svr: 0.15, mapSet: 0.08, vo2: 0.35, co2Shift: -5 };          // REF design
 const SLEEP = { hrAdd: -6, svr: -0.05, mapSet: -0.1, vo2: -0.08, co2Shift: 4.5 };      // REF design
 const TAU_UP = 30, TAU_SETTLE = 120, TAU_SLEEP = 90;                      // seconds to reach a new state (REF design)

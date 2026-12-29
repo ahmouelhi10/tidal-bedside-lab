@@ -311,6 +311,17 @@ Reviewer: an infectious-diseases physician or an intensivist. In the four infect
 | A blood gas at the bedside now reports the chart's lactate (3.9 in the ESBL case) and its saturation, but the pH, the bicarbonate and the PaCO2 are still the resting body's (7.39, 24, 40). The ward course models no acid-base, and deriving one would be an unsourced model, so the gas is internally inconsistent: a raised anion gap beside a normal pH. Should the stay carry a bicarbonate and a PaCO2 of its own, or should a blood gas be removed from the bedside of a ward case? | |
 | A bedside renal panel now reports the chart's creatinine, which is what the antibiotic doses are calculated from, but the urea stays the resting body's 5.0 mmol/L. Is that acceptable, or should the urea follow? | |
 
+## 5n. Citations checked against PubMed (2026-12-29)
+
+Reviewer: any of the above. Every journal citation in `src/engine/references.js` was resolved against PubMed by author, journal, year, volume and first page. 143 of them now carry a `pmid`, so each one opens at `https://pubmed.ncbi.nlm.nih.gov/<pmid>/`; `docs/REFERENCES.md` links them. All 140 that PubMed indexes matched, so no citation in the registry is invented or misattributed as a reference. A PubMed id says the citation is real and written down correctly, not that the number quoted beside it was read: that is still what the status column says.
+
+Five entries whose abstracts were then read moved out of UNVERIFIED (now 5, from 10): the RASS range, the sleep haemodynamics, the droperidol sedation time, the Cockcroft-Gault female factor, and the sleep ventilation figures. One claim was wrong and has been removed: the registry credited Douglas 1982 with "PaCO2 a few mmHg higher than awake", but that paper measured respiratory volumes and timing and reports no arterial CO2 at all. No physiological constant moved; only what is claimed about its source.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Natural sleep raises the apnoeic CO2 threshold by 4.5 mmHg in the engine (a design value). The measured rises are smaller: 1.4 +/- 2.4 Torr in REM hypoxaemic episodes and 2.8 +/- 2.1 Torr during 90 s of voluntary hypoventilation in normal subjects (REF catterall1985, in chronic bronchitis and emphysema rather than normal sleep). Should 4.5 come down, and to what? | |
+| Cockcroft-Gault is implemented as (140 - age) x weight x 0.85 (women) / (72 x creatinine mg/dL), and the ward cases dose antibiotics from it. The abstract confirms the 15%-less-in-females factor and that age and weight belong in the formula, but prints the formula itself only as "see article". Is the implemented form correct as written? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.
