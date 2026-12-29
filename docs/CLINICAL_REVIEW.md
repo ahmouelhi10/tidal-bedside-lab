@@ -290,6 +290,27 @@ Reviewer: an infectious-diseases or respiratory physician. The pneumonia case (`
 | Once the antibiogram shows a pneumococcus and the Legionella antigen is negative, the case teaches to stop the macrolide at once, as SPILF/SPLF 2025 does. The European guideline of 2023 finds 3 to 5 days reasonable. Keep it? | |
 | ATS/IDSA 2019 uses these minor criteria, with clinical judgement, to decide on a higher level of care, and he opens with an SpO2 of 88 % on air. The case is played on the ward, and neither oxygen nor a transfer is among its orders. Is that acceptable in a case about antibiotics, or should the text say where he is and that he is on oxygen? | |
 
+## 5m. The ward patient at the bedside (2026-12-29)
+
+Reviewer: an infectious-diseases physician or an intensivist. In the four infectiology cases the ward chart described a septic patient while everything at the bedside described a well one: the monitor read a heart rate of 72 and a pressure of 135/78 beside a chart saying 119 and 73/44, the figure in the bed breathed calmly, a blood gas came back with a normal lactate, and the debrief drew flat curves. The two clocks are still separate in the engine (the stay runs in hours, the bedside in seconds), but what the learner and the instructor see now reads the chart. No physiology changed: every session hash and every score is the same as before (checked over eight scripted runs).
+
+- **The monitor, the body, the curves, the stethoscope and the teaching panel** show the chart's heart rate, pressure, breathing rate, saturation and temperature, and an end-tidal CO2 mapped from the host response (38 mmHg at rest to about 26 at the worst of it). That slope has no published source and is listed UNVERIFIED in `docs/VALIDATION.md`.
+- **What the learner does at the bedside still shows on top of it**: fluid, bleeding, an arrest, an obstructed airway or oxygen through a mask move the displayed numbers away from the chart, clamped to what a body reaches. An arrest hands the display back to the physiology entirely.
+- **A blood gas and a lactate taken at the bedside** now carry the chart's saturation, PaO2 and lactate.
+- **The debrief** is drawn on the stay's own clock: hours since admission, from the observations recorded on the chart, with the orders marked at the hour they were given, and a table of the moments the guidelines put a clock on (cultures, first antibiotic, lactate, fluids, source control, stopping). A moment needs two consecutive rounds of the chart, which records every 4 h.
+- **What the bedside adds during a stay is debriefed in minutes**: an arrest, an obstructed airway, bleeding or a fast rhythm started at the bedside is raised on the bedside clock and can be practised again, while the stay's own course stays in hours. A sample counts as the bedside's only if it is worse than the chart's own value at that moment, so a stay left alone is never raised twice.
+- **The clinical scores** (NEWS2, qSOFA, CRB-65/CURB-65, GCS) count the chart's confusion as new confusion, so the severe pneumonia now reads CRB-65 4, NEWS2 14 and qSOFA 3 where it read 1, 0 and 0. The heart on the echo image beats at the chart's rate; its ejection fraction is still the resting body's.
+- **The instructor's live console** shows the ward hour, the chart's values and the rhythm named from the chart's heart rate, so the instructor sees what the learner sees.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| End-tidal CO2 falls from 38 to about 26 mmHg across the host response, from the fast breathing alone. Is that range right for a septic ward patient breathing air, and should an acidosis move it further? | |
+| The temperature, heart rate, pressure and breathing rate on the monitor are the chart's hourly observation, held between rounds rather than drifting. Is a monitor that does not move between rounds acceptable, or should it wander by a beat or two? | |
+| A bedside change counts only beyond 3.5 % of the resting value (0.5 saturation points, 0.3 C). Is that band small enough that a treatment you would give on the ward still shows? | |
+| The debrief raises a lactate above 2 mmol/L (the Sepsis-3 cut-off for septic shock) lasting two rounds as a moment to discuss. Is that the right trigger for a ward stay? | |
+| A blood gas at the bedside now reports the chart's lactate (3.9 in the ESBL case) and its saturation, but the pH, the bicarbonate and the PaCO2 are still the resting body's (7.39, 24, 40). The ward course models no acid-base, and deriving one would be an unsourced model, so the gas is internally inconsistent: a raised anion gap beside a normal pH. Should the stay carry a bicarbonate and a PaCO2 of its own, or should a blood gas be removed from the bedside of a ward case? | |
+| A bedside renal panel now reports the chart's creatinine, which is what the antibiotic doses are calculated from, but the urea stays the resting body's 5.0 mmol/L. Is that acceptable, or should the urea follow? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

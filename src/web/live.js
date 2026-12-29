@@ -37,10 +37,15 @@ export class LiveLink {
   _ack(seq, r) { this.acks.push({ seq, ok: r?.ok !== false, error: r?.ok === false ? String(r.error || '') : undefined }); if (this.acks.length > 10) this.acks.shift(); }
   _push(id) {
     const p = this.sim.patient; if (!p || this.sim.session?.id !== id) return;
-    const s = p.snapshot(), m = p.monitor;
+    const s = p.snapshot(), m = p.monitor, b = p.bedside;
     const feed = p.log.filter(e => !SKIP.has(e.type)).slice(-10).map(e => ({ t: e.t, text: this.ui.describe(e) || e.type }));
-    const body = { t: +p.t.toFixed(0), finished: this.sim.finished, speed: this.sim.speed, rhythm: rhythmLabelKey(s.rhythm, s.hr), arrested: s.arrested,
-      truth: { hr: Math.round(s.hr), sbp: Math.round(s.sbp), dbp: Math.round(s.dbp), map: Math.round(s.map), spo2: Math.round(s.spo2True), etco2: Math.round(s.etco2), rr: Math.round(s.rr), temp: s.core, k: s.k, lost: Math.round(s.fractionLost * 100) },
+    // the truth of an infectiology ward case is its own course, not the resting body the bedside engine carries (engine/patient.js
+    // `bedside`): the instructor must see the same patient as the learner, with the ward clock that explains it
+    const truth = b.chart
+      ? { hr: Math.round(b.hr), sbp: Math.round(b.sbp), dbp: Math.round(b.dbp), map: Math.round(b.map), spo2: Math.round(b.sao2 * 100), etco2: Math.round(b.etco2), rr: Math.round(b.rr), temp: +b.temp.toFixed(1), k: s.k, lost: Math.round(s.fractionLost * 100) }
+      : { hr: Math.round(s.hr), sbp: Math.round(s.sbp), dbp: Math.round(s.dbp), map: Math.round(s.map), spo2: Math.round(s.spo2True), etco2: Math.round(s.etco2), rr: Math.round(s.rr), temp: s.core, k: s.k, lost: Math.round(s.fractionLost * 100) };
+    const body = { t: +p.t.toFixed(0), finished: this.sim.finished, speed: this.sim.speed, rhythm: rhythmLabelKey(s.rhythm, truth.hr), arrested: s.arrested,   // named from the rate shown beside it
+      ward: p.ward ? { h: p.ward.h, lactate: p.ward.vitals().lactate } : null, truth,
       shown: { hr: m.hr, sbp: m.sbp, dbp: m.dbp, spo2: m.spo2, etco2: m.etco2, rr: m.rr, temp: m.temp }, feed, acks: this.acks };
     fetch(`/api/live/${id}/state`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => { if (r.status === 404 && this.sim.session?.id === id) this.stop(); }).catch(() => {});   // channel gone (server restarted)
   }
@@ -142,7 +147,10 @@ export class LiveConsole {
     const tile = (label, v, shown, cls = '') => el('div', { class: 'lv-tile ' + cls }, el('i', { text: label }), el('b', { text: v }), el('span', { class: 'small muted', text: shown === undefined ? t('lv_truth_only') : shown == null ? t('lv_not_shown') : t('lv_shown', { v: shown }) }));
     this.d.vit.replaceChildren(
       el('div', { class: 'lv-tile wide ' + (s.arrested ? 'bad' : '') }, el('i', { text: t('lv_rhythm') }), el('b', { text: rhythmName(s.rhythm) + (s.arrested ? ' · ' + t('lv_arrest') : '') }), el('span', { class: 'small muted', text: `${t('lv_time')} ${mmss(s.t)}${s.speed === 0 ? ' · ' + t('paused') : s.speed > 1 ? ` · ${s.speed}×` : ''}${s.finished ? ' · ' + t('lv_finished') : ''}` })),
-      tile('HR', T.hr, S.hr, 'hr'), tile(t('ec_bp'), `${T.sbp}/${T.dbp}`, S.sbp == null ? null : `${S.sbp}/${S.dbp}`, 'co'), tile('SpO₂', T.spo2 + ' %', S.spo2 == null ? null : S.spo2 + ' %', 'sp'),
+      // a ward case moves in days, and the numbers below are that chart's course, not a resting body's
+      ...(s.ward ? [el('div', { class: 'lv-tile wide' }, el('i', { text: t('lv_ward') }), el('b', { text: t('wd_hours', { h: s.ward.h }) }), el('span', { class: 'small muted', text: t('lv_ward_note') })),
+        tile(t('lab_lactate'), s.ward.lactate, undefined)] : []),
+      tile(t('mon_hr'), T.hr, S.hr, 'hr'), tile(t('ec_bp'), `${T.sbp}/${T.dbp}`, S.sbp == null ? null : `${S.sbp}/${S.dbp}`, 'co'), tile('SpO₂', T.spo2 + ' %', S.spo2 == null ? null : S.spo2 + ' %', 'sp'),
       tile('EtCO₂', T.etco2, S.etco2), tile(t('ec_rr'), T.rr, S.rr), tile('T°', T.temp?.toFixed?.(1) ?? T.temp, S.temp),
       tile('K⁺', T.k?.toFixed?.(1) ?? T.k, undefined), tile(t('lv_lost'), (T.lost ?? 0) + ' %', undefined));
     this.d.feed.replaceChildren(...(s.feed || []).slice().reverse().map(f => el('li', {}, el('span', { class: 'muted', text: mmss(f.t) + ' ' }), f.text)));

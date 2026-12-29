@@ -112,7 +112,9 @@ export function echoState(p) {
   const raCollapse = peri > 2 && peri >= 0.45 * Math.max(1, rap);
   const rvCollapse = peri > 5 && peri >= 0.6 * Math.max(1, rap);
   return {
-    perfusing: perf, hr: perf ? c.hr : 0, rhythm: p.arrest.key, ef: +ef.toFixed(1), lvedd: +lvedd.toFixed(1), lvesd: +lvesd.toFixed(1),
+    // the heart on the image beats at the rate the bedside shows (patient.js `bedside`), so a ward patient's heart cannot
+    // beat at 72 beside a monitor reading 119; the ejection fraction above is the physiology's own, as it models it
+    perfusing: perf, hr: perf ? (p.bedside?.chart ? p.bedside.hr : c.hr) : 0, rhythm: p.arrest.key, ef: +ef.toFixed(1), lvedd: +lvedd.toFixed(1), lvesd: +lvesd.toFixed(1),
     tapse: +tapse.toFixed(1), rvBasal: +rvBasal.toFixed(1), rvMid: +rvMid.toFixed(1), rvLv: +rvLv.toFixed(2), dShape,
     ivcMax: +ivcMax.toFixed(1), ivcMinSniff: +(ivcMax * (1 - sniff / 100)).toFixed(1), ivcMinQuiet: +(ivcMax * (1 - quiet / 100)).toFixed(1),
     sniffCollapse: +sniff.toFixed(0), quietCollapse: +quiet.toFixed(0), distension: +distension.toFixed(0), ventilated,

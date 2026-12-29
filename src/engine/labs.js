@@ -3,6 +3,7 @@
 // from electrolytes.js; a blood gas analyser reports them with the gas, as point-of-care analysers do).
 import { coagStatus } from './coag.js';
 import { cardiacValues, renalValues } from './clinical.js';
+import { sevInv } from './respiratory.js';
 // Reading only: ordering a test never changes the physiology, so it cannot shift a trajectory or a replay hash.
 
 export const LAB_KINDS = Object.freeze(['abg', 'lactate', 'chem', 'cbc', 'coag', 'cardiac', 'renal', 'ketones', 'cbg']);
@@ -35,18 +36,25 @@ export function sampleValues(kind, p) {
   // measured sodium falls ~0.3 mmol/L per mmol/L of glucose as water leaves the cells (REF katz1973); osmolality 2 Na + glucose + urea
   const naMeas = e.na - 0.29 * Math.max(0, e.glucose - 5.5);
   const lytes = () => ({ na: +naMeas.toFixed(0), k: +e.k.toFixed(1), glucose: +e.glucose.toFixed(1) });
+  // A sample is drawn from the patient the bedside sees (patient.js `bedside`): in an infectiology ward case that is the
+  // patient of the ward chart, so a gas taken at the bedside can never read a normal lactate next to a chart full of sepsis.
+  // Everywhere else these are the physiology's own values, unchanged.
+  const sat = p.bedside ? p.bedside.sao2 : r.sao2, lac = p.ward ? p.ward.vitals().lactate : r.lactate;
+  const pao2 = p.ward ? Math.round(sevInv(Math.min(0.999, sat))) : +r.pao2.toFixed(0);   // the oxygen tension that goes with that saturation (Severinghaus, respiratory.js)
   if (kind === 'abg') {
     const ph = +r.pH.toFixed(2), hco3 = +r.hco3.toFixed(1);
-    const ag = AG_BASE + Math.max(0, r.lactate - 1.0) + (p.keto ? p.keto.hco3Loss : 0), cl = Math.round(naMeas - r.hco3 - ag);
-    return { ph, paco2: +r.paco2.toFixed(0), pao2: +r.pao2.toFixed(0), hco3, be: +baseExcess(r.hco3, r.pH).toFixed(1), sao2: +(r.sao2 * 100).toFixed(0), lactate: +r.lactate.toFixed(1), ...lytes(), cl, ag: Math.round(+naMeas.toFixed(0) - cl - hco3), ica: +e.ica.toFixed(2), fio2: +(r.fio2Eff ?? 0.21).toFixed(2) };
+    const ag = AG_BASE + Math.max(0, lac - 1.0) + (p.keto ? p.keto.hco3Loss : 0), cl = Math.round(naMeas - r.hco3 - ag);
+    return { ph, paco2: +r.paco2.toFixed(0), pao2, hco3, be: +baseExcess(r.hco3, r.pH).toFixed(1), sao2: +(sat * 100).toFixed(0), lactate: +lac.toFixed(1), ...lytes(), cl, ag: Math.round(+naMeas.toFixed(0) - cl - hco3), ica: +e.ica.toFixed(2), fio2: +(r.fio2Eff ?? 0.21).toFixed(2) };
   }
-  if (kind === 'lactate') return { lactate: +r.lactate.toFixed(1) };
+  if (kind === 'lactate') return { lactate: +lac.toFixed(1) };
   if (kind === 'chem') return { ...lytes(), mg: +e.mg.toFixed(2), osm: Math.round(2 * naMeas + e.glucose + renalValues(p).urea) };
   if (kind === 'cbg') return { glucose: +e.glucose.toFixed(1) };
   if (kind === 'ketones') return { ketones: +(p.keto ? p.keto.ketones : 0.1).toFixed(1) };                     // central laboratory: Na+, K+, glucose
   if (kind === 'cbc') return { hb: +v.hb.toFixed(1), hct: +v.hct.toFixed(2), plt: Math.round(v.pltAmt / v.bloodVolume) };
   if (kind === 'cardiac') return cardiacValues(p);
-  if (kind === 'renal') return renalValues(p);
+  // the kidney of a ward patient is the chart's: its creatinine drives the antibiotic doses that case teaches, so a
+  // bedside panel must not report a second, normal one. The urea stays the engine's: the ward course models none.
+  if (kind === 'renal') return p.ward ? { ...renalValues(p), creat: Math.round(p.ward.labPanel().creat) } : renalValues(p);
   if (kind === 'coag') { const c = coagStatus(v); return { inr: +c.inr.toFixed(1), aptt: Math.round(c.aptt * p.crises.heparinEffect(p.drugs).apttMult), fib: +c.fib.toFixed(1), plt: Math.round(c.plt) }; }   // measured at 37 C: cold and acidosis do not show
   return null;
 }

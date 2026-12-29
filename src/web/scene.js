@@ -823,12 +823,15 @@ export class Scene {
       const H = Math.max(1, this.ch), goalY = clamp(((this.inset.b || 0) - (this.inset.t || 0)) / H, -0.7, 0.7); this.shiftY += (goalY - this.shiftY) * (1 - Math.exp(-realDt * 5)); r.shiftY = this.shiftY; }
 
     // ---------------- physiology -> appearance
-    const sao2 = p.resp.sao2, arrested = p.arrest.arrested, perf = p.circ.mapArt;
+    // the body on screen reads the same bedside description as the monitor (engine/patient.js `bedside`): in an infectiology
+    // ward case that is the patient of the ward chart, so the figure in the bed is as unwell as the chart says
+    const bs = p.bedside ?? { sao2: p.resp.sao2, map: p.circ.mapArt, rr: p.resp.rr, temp: p.therm.tc };
+    const sao2 = bs.sao2, arrested = p.arrest.arrested, perf = bs.map;
     const sk = this.skinAnim.update(realDt, p, this._skinT == null ? 0 : p.t - this._skinT); this._skinT = p.t;   // sweat, mottling, cyanosis, hives, neck veins (skin.js)
     const cyan = clamp((0.85 - sao2) / 0.3, 0, 1), pallor = clamp((p.vol.fractionLost - 0.1) / 0.3, 0, 1) * 0.9 + (perf < 55 ? 0.3 : 0) + (arrested ? 0.4 : 0);
-    const skin = skinColor(SKIN_TONES[this.tone] || SKIN_TONES[2], { cyanosis: cyan, pallor: clamp(pallor, 0, 1), flush: Math.max(clamp((p.therm.tc - 37.8) / 2, 0, 1), sk.flush) });
-    // breathing: from the engine respiratory rate and tidal volume; ventilated chest rise during BVM / vent
-    const rrNow = p.resp.rr;
+    const skin = skinColor(SKIN_TONES[this.tone] || SKIN_TONES[2], { cyanosis: cyan, pallor: clamp(pallor, 0, 1), flush: Math.max(clamp((bs.temp - 37.8) / 2, 0, 1), sk.flush) });
+    // breathing: from the bedside respiratory rate and the engine's tidal volume; ventilated chest rise during BVM / vent
+    const rrNow = bs.rr;
     this.breathPh += realDt * (rrNow / 60) * Math.PI * 2; const cycles = this.breathPh / (Math.PI * 2);
     const cprOn = !!(p.cpr?.mode && p.cpr.mode !== 'off'), awd = p.airway?.device;
     if ((cprOn || p.arrest?.arrested) && !this._rescP) this.loadRescuers();   // first CPR or arrest: the rescuers arrive a moment later

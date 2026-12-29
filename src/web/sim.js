@@ -97,7 +97,8 @@ export class Sim extends EventTarget {
     const p = this.patient;
     if (p.t - this._trendT >= 2) {
       this._trendT = p.t;
-      this.trend.push({ t: p.t, hr: p.circ.hr, map: p.circ.mapArt, spo2: p.resp.spo2, etco2: p.resp.etco2, ce: p.drugs.ce('propofol') });
+      const b = p.bedside;                                 // the curves follow the same patient as the monitor (engine/patient.js `bedside`)
+      this.trend.push({ t: p.t, hr: b.hr, map: b.map, spo2: b.spo2, etco2: b.etco2, ce: p.drugs.ce('propofol') });
       if (this.trend.length > 400) this.trend.shift();
     }
     // surface engine notes and arrest events once

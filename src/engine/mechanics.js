@@ -53,9 +53,10 @@ function tauOf(p, vtL, extra = narrowing(p)) {
  *  number the ventilator's own curves use), how much of that is due to a narrowed airway (slow, s) and the share of the breath
  *  that is dead space (vdFrac). null when no gas is moving. Display only, like the rest of this file. */
 export function breathShape(p) {
-  if (!(p.resp.rr > 0.5)) return null;
+  const rr = p.bedside?.rr ?? p.resp.rr;                       // the rate the bedside sees (patient.js `bedside`): a ward case breathes at the rate on its chart
+  if (!(rr > 0.5)) return null;
   const vt = Math.max(50, p.resp.vt), tau = tauOf(p, vt / 1000);
-  return { tTot: 60 / p.resp.rr, tau, slow: tau - tauOf(p, vt / 1000, 0), vdFrac: clamp(p.resp.vd / vt, 0.05, 0.9) };
+  return { tTot: 60 / rr, tau, slow: tau - tauOf(p, vt / 1000, 0), vdFrac: clamp(p.resp.vd / vt, 0.05, 0.9) };
 }
 
 /** Mechanics of the current controlled breath, or null when the patient is not on controlled ventilation. */

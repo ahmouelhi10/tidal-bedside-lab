@@ -316,7 +316,7 @@ export class EchoLab {
     const p = this.sim.patient; if (!p || this.sim.finished) { this.stop(); return; }
     const s = echoState(p), run = this.sim.speed > 0;
     if (!this.frozen) {
-      if (run) { this.ph = (this.ph + dt * Math.max(0.05, s.hr) / 60 * Math.min(this.sim.speed, 2)) % 1; this.rph = (this.rph + dt * Math.max(4, p.resp.rr || 12) / 60 * Math.min(this.sim.speed, 2)) % 1; }
+      if (run) { this.ph = (this.ph + dt * Math.max(0.05, s.hr) / 60 * Math.min(this.sim.speed, 2)) % 1; this.rph = (this.rph + dt * Math.max(4, p.bedside?.rr || p.resp.rr || 12) / 60 * Math.min(this.sim.speed, 2)) % 1; }
       this.tick++;
       const a = this.acquire(), view = a.view, depth = view ? DEPTH[view] : 160;
       const insp = this.rph < 0.38 ? Math.sin(this.rph / 0.38 * Math.PI) : 0, sn = clamp(1 - Math.abs(now / 1000 - this.sniffT - 0.6) / 0.6, 0, 1);

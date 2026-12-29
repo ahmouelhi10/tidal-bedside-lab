@@ -440,11 +440,15 @@ Object.assign(FR, { lab_title: 'Biologie', lab_abg: 'Gaz du sang artériel', lab
 Object.assign(EN, { tl_title: 'Case timeline', tl_building: 'Replaying the case…', tl_note: 'True values replayed from your actions by the engine (the monitor showed only what was connected). Purple lines are your actions; red ones were refused.', tl_hover: 'Hover over the curves to read the values and actions at each moment.',
   rec_proof: 'Save replay file', rec_proof_t: 'The whole case in one file: the body, the seed and every action, with the server\'s verdict. Anyone can replay it to check the score. It does not prove who played.',
   rec_print: 'Print the competency record', rec_export: 'Export (JSON)', rec_title: 'Competency record — Tidal Bedside Lab', rec_learner: 'Learner', rec_case: 'Case', rec_patient: 'Patient', rec_date: 'Date', rec_duration: 'Duration', rec_score: 'Score', rec_verified: 'Verification', rec_not_verified: 'not verified by the server', rec_session: 'Session', rec_criteria: 'Criteria', rec_criterion: 'Criterion', rec_detail: 'Detail', rec_times: 'Time to key actions', rec_years: 'y',
-  rec_k_monitoring: 'Monitoring connected', rec_k_ivAccess: 'IV access', rec_k_oxygen: 'Oxygen / ventilation', rec_k_firstDrug: 'First drug', rec_k_airwaySecured: 'Airway secured', rec_k_cprStart: 'CPR started', rec_k_firstShock: 'First shock', rec_k_firstLab: 'First laboratory test' });
+  rec_k_monitoring: 'Monitoring connected', rec_k_ivAccess: 'IV access', rec_k_oxygen: 'Oxygen / ventilation', rec_k_firstDrug: 'First drug', rec_k_airwaySecured: 'Airway secured', rec_k_cprStart: 'CPR started', rec_k_firstShock: 'First shock', rec_k_firstLab: 'First laboratory test',
+  rec_w_cultures: 'Blood cultures taken', rec_w_firstAbx: 'First antibiotic', rec_w_lactate: 'Lactate measured', rec_w_fluids: 'Fluid bolus', rec_w_source: 'Source control', rec_w_stopped: 'Antibiotic stopped or narrowed',
+  tl_ward_note: 'The course of the stay, as it was recorded on the ward chart every 4 h. Purple marks: what you ordered, at the hour you ordered it.' });
 Object.assign(FR, { tl_title: 'Chronologie du cas', tl_building: 'Rejeu du cas…', tl_note: "Valeurs réelles rejouées à partir de vos actions par le moteur (le scope n'affichait que ce qui était branché). Traits violets : vos actions ; rouges : refusées.", tl_hover: 'Survolez les courbes pour lire les valeurs et les actions à chaque instant.',
   rec_proof: 'Fichier à rejouer', rec_proof_t: "Tout le cas dans un fichier : le patient, la graine et chaque action, avec le verdict du serveur. N'importe qui peut le rejouer pour vérifier le score. Il ne prouve pas qui a joué.",
   rec_print: 'Imprimer le relevé de compétences', rec_export: 'Exporter (JSON)', rec_title: 'Relevé de compétences — Tidal Bedside Lab', rec_learner: 'Apprenant', rec_case: 'Cas', rec_patient: 'Patient', rec_date: 'Date', rec_duration: 'Durée', rec_score: 'Score', rec_verified: 'Vérification', rec_not_verified: 'non vérifié par le serveur', rec_session: 'Session', rec_criteria: 'Critères', rec_criterion: 'Critère', rec_detail: 'Détail', rec_times: 'Délais des actions clés', rec_years: 'ans',
-  rec_k_monitoring: 'Scope branché', rec_k_ivAccess: 'Voie veineuse', rec_k_oxygen: 'Oxygène / ventilation', rec_k_firstDrug: 'Premier médicament', rec_k_airwaySecured: 'Voies aériennes sécurisées', rec_k_cprStart: 'RCP débutée', rec_k_firstShock: 'Premier choc', rec_k_firstLab: 'Premier examen biologique' });
+  rec_k_monitoring: 'Scope branché', rec_k_ivAccess: 'Voie veineuse', rec_k_oxygen: 'Oxygène / ventilation', rec_k_firstDrug: 'Premier médicament', rec_k_airwaySecured: 'Voies aériennes sécurisées', rec_k_cprStart: 'RCP débutée', rec_k_firstShock: 'Premier choc', rec_k_firstLab: 'Premier examen biologique',
+  rec_w_cultures: 'Hémocultures prélevées', rec_w_firstAbx: 'Première antibiothérapie', rec_w_lactate: 'Lactate mesuré', rec_w_fluids: 'Remplissage vasculaire', rec_w_source: 'Contrôle de la source', rec_w_stopped: 'Antibiotique arrêté ou désescaladé',
+  tl_ward_note: "L'évolution du séjour, telle qu'elle a été notée dans le dossier toutes les 4 h. Traits violets : vos prescriptions, à l'heure où vous les avez faites." });
 
 Object.assign(EN, {
   pb_title: 'Pre-brief', pb_go: 'I am ready: start the case', pb_skip: 'Do not show the pre-brief again',
@@ -473,6 +477,8 @@ Object.assign(EN, {
   db_q_hypoxaemia: 'I noticed the saturation stayed low for {dur}, and I was worried about the brain and the heart. How were you reading the situation at that point?',
   db_q_hypotension: 'I noticed the pressure stayed under 65 for {dur}; below that the organs are poorly perfused. What was your plan for the circulation then?',
   db_q_tachycardia: 'The heart rate stayed very fast for {dur}. What did you think was driving it?', db_q_bradycardia: 'The heart rate was very slow for {dur}. What did you consider doing about it?',
+  db_h: 'hour {h}', db_m_lactate: 'Lactate above 2 mmol/L from {t} for {dur} (peak {v}).',
+  db_q_lactate: 'I noticed the lactate stayed above 2 for {dur}, which can mean the tissues are short of blood flow. What were you watching to tell whether your treatment was working?',
   db_q_no_monitoring: 'Without a monitor, how were you following how the patient was doing?', db_q_late_monitoring: 'What made you wait before connecting the monitor?',
   db_q_rejected: 'Some actions were not possible at that moment. What were you trying to achieve?',
 });
@@ -503,6 +509,8 @@ Object.assign(FR, {
   db_q_hypoxaemia: "J'ai remarqué que la saturation est restée basse pendant {dur}, et je m'inquiétais pour le cerveau et le cœur. Comment lisiez-vous la situation à ce moment-là ?",
   db_q_hypotension: "J'ai remarqué que la pression est restée sous 65 pendant {dur} ; en dessous, les organes sont mal perfusés. Quel était votre plan pour la circulation ?",
   db_q_tachycardia: 'La fréquence cardiaque est restée très rapide pendant {dur}. Selon vous, qu’est-ce qui l’entretenait ?', db_q_bradycardia: 'La fréquence cardiaque a été très lente pendant {dur}. Qu’avez-vous envisagé de faire ?',
+  db_h: 'H{h}', db_m_lactate: 'Lactate au-dessus de 2 mmol/L à partir de {t} pendant {dur} (maximum {v}).',
+  db_q_lactate: "J'ai remarqué que le lactate est resté au-dessus de 2 pendant {dur}, ce qui peut traduire une mauvaise perfusion des tissus. Que surveilliez-vous pour savoir si votre traitement agissait ?",
   db_q_no_monitoring: 'Sans scope, comment suiviez-vous l’état du patient ?', db_q_late_monitoring: "Qu'est-ce qui vous a fait attendre avant de brancher le scope ?",
   db_q_rejected: "Certaines actions n'étaient pas possibles à ce moment-là. Que cherchiez-vous à faire ?",
 });
@@ -514,6 +522,7 @@ Object.assign(EN, {
   lv_ptx: 'Tension pneumothorax', lv_side: 'Side', lv_right: 'Right', lv_left: 'Left', lv_hyperk: 'Hyperkalaemia', lv_airway: 'Airway obstruction',
   lv_marker: 'Debrief marker', lv_marker_t: 'Notes appear on the learner’s replay timeline; the learner does not see them during the case.', lv_marker_ph: 'e.g. no pulse check after the shock', lv_send: 'Mark', lv_token: 'Instructor token', lv_ack_wait: 'waiting for the learner', lv_ack_ok: 'applied', lv_ack_no: 'refused: {why}', lv_code_empty: 'Type the code shown at the top of the learner’s screen.', lv_token_t: 'This server accepts changes only with the instructor token (API_TOKEN). Kept for this page only.',
   lv_sent: 'Sent', lv_feed: 'Learner actions', lv_nofeed: 'No action yet.', lv_time: 'Time', lv_arrest: 'cardiac arrest', lv_finished: 'case finished', lv_lost: 'Blood lost', lv_anon: 'anonymous learner',
+  lv_ward: 'Ward course', lv_ward_note: 'These values follow this ward chart\u2019s own course.',
   lv_shown: 'monitor: {v}', lv_not_shown: 'not on the monitor', lv_truth_only: 'true value (lab)', lv_by: 'Instructor',
   lv_w_vf: 'VF', lv_w_pea: 'PEA', lv_w_asystole: 'asystole', lv_w_svt: 'SVT', lv_w_af: 'AF', lv_w_bleed: 'bleeding', lv_w_bleed_stop: 'bleeding stopped', lv_w_tension_ptx: 'tension pneumothorax', lv_w_hyperkalaemia: 'hyperkalaemia', lv_w_airway_obstruction: 'airway obstruction', lv_w_marker: 'marker',
 });
@@ -525,6 +534,7 @@ Object.assign(FR, {
   lv_ptx: 'Pneumothorax compressif', lv_side: 'Côté', lv_right: 'Droit', lv_left: 'Gauche', lv_hyperk: 'Hyperkaliémie', lv_airway: 'Obstruction des voies aériennes',
   lv_marker: 'Repère de débriefing', lv_marker_t: "Les repères apparaissent sur la chronologie rejouée de l'apprenant ; il ne les voit pas pendant le cas.", lv_marker_ph: 'ex. pas de contrôle du pouls après le choc', lv_send: 'Marquer', lv_token: 'Jeton formateur', lv_ack_wait: "en attente de l'apprenant", lv_ack_ok: 'appliqué', lv_ack_no: 'refusé : {why}', lv_code_empty: "Saisissez le code affiché en haut de l'écran de l'apprenant.", lv_token_t: "Ce serveur n'accepte les changements qu'avec le jeton formateur (API_TOKEN). Gardé pour cette page uniquement.",
   lv_sent: 'Envoyé', lv_feed: "Actions de l'apprenant", lv_nofeed: 'Aucune action pour le moment.', lv_time: 'Temps', lv_arrest: 'arrêt cardiaque', lv_finished: 'cas terminé', lv_lost: 'Sang perdu', lv_anon: 'apprenant anonyme',
+  lv_ward: 'Séjour en service', lv_ward_note: 'Ces valeurs suivent le dossier de ce séjour.',
   lv_shown: 'scope : {v}', lv_not_shown: 'pas sur le scope', lv_truth_only: 'valeur réelle (biologie)', lv_by: 'Formateur',
   lv_w_vf: 'FV', lv_w_pea: 'AESP', lv_w_asystole: 'asystolie', lv_w_svt: 'TSV', lv_w_af: 'FA', lv_w_bleed: 'hémorragie', lv_w_bleed_stop: 'hémorragie arrêtée', lv_w_tension_ptx: 'pneumothorax compressif', lv_w_hyperkalaemia: 'hyperkaliémie', lv_w_airway_obstruction: 'obstruction des voies aériennes', lv_w_marker: 'repère',
 });
@@ -563,7 +573,7 @@ Object.assign(EN, {
   sc_apfel: 'Apfel (PONV)', sc_block: 'Block', sg_nausea: 'Nauseated', sg_vomit: 'Vomiting', sg_shiver: 'Shivering', sg_breath: 'Hands tingling, short of breath',
   lv_ponv: 'Nausea / vomiting', lv_w_ponv: 'nausea and vomiting', lv_high_spinal: 'Total spinal', lv_w_high_spinal: 'total spinal',
   ca_rule: 'elemental calcium · {ml} mL of the 10 % solution ({c} mmol/mL)',
-  lvl_advanced: 'Advanced', mon_apnea: 'APNEA', tp_core: 'Core temp', tp_lost: 'Blood lost', aria_stage: '3D patient bedside view', aria_monitor: 'Patient monitor',
+  lvl_advanced: 'Advanced', mon_apnea: 'APNEA', tp_core: 'Core temp', tp_lost: 'Blood lost', tp_crcl: 'CrCl', aria_stage: '3D patient bedside view', aria_monitor: 'Patient monitor',
   lvl_title: 'Your level', lvl_q: 'Choose your level: it sets how much help you get during the case.', lvl_change: 'Change', lvl_beginner: 'Beginner', lvl_intermediate: 'Intermediate', lvl_expert: 'Expert',
   lvl_beginner_d: 'A coach shows what to do next, a checklist of the case that ticks as you go, and the key points. Guided procedures explain each step.',
   lvl_intermediate_d: 'A senior doctor gives a hint when you ask (3 per case) and speaks up if nothing happens for 2 minutes.',
@@ -613,7 +623,7 @@ Object.assign(FR, {
   sc_apfel: 'Apfel (NVPO)', sc_block: 'Bloc', sg_nausea: 'Nauséeuse', sg_vomit: 'Vomissements', sg_shiver: 'Frissons', sg_breath: 'Fourmillements des mains, dyspnée',
   lv_ponv: 'Nausées / vomissements', lv_w_ponv: 'nausées et vomissements', lv_high_spinal: 'Rachianesthésie totale', lv_w_high_spinal: 'rachianesthésie totale',
   ca_rule: 'calcium élément · {ml} mL de solution à 10 % ({c} mmol/mL)',
-  lvl_advanced: 'Avancé', mon_apnea: 'APNÉE', tp_core: 'Temp centrale', tp_lost: 'Sang perdu', aria_stage: 'Vue 3D du patient au lit', aria_monitor: 'Moniteur du patient',
+  lvl_advanced: 'Avancé', mon_apnea: 'APNÉE', tp_core: 'Temp centrale', tp_lost: 'Sang perdu', tp_crcl: 'ClCr', aria_stage: 'Vue 3D du patient au lit', aria_monitor: 'Moniteur du patient',
   lvl_title: 'Votre niveau', lvl_q: "Choisissez votre niveau : il règle l'aide que vous recevez pendant le cas.", lvl_change: 'Changer', lvl_beginner: 'Débutant', lvl_intermediate: 'Intermédiaire', lvl_expert: 'Expert',
   lvl_beginner_d: 'Un coach indique quoi faire ensuite, une liste du cas qui se coche au fur et à mesure, et les points clés. Les gestes guidés expliquent chaque étape.',
   lvl_intermediate_d: 'Un médecin senior donne un indice quand vous le demandez (3 par cas) et intervient si rien ne se passe pendant 2 minutes.',

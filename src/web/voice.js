@@ -113,10 +113,11 @@ export class Speaker {
  *  wheeze (0..1), crackles (0..1), heart: { hr, amp (0..1) } | null }. findings: the engine's exam.chest result. */
 export function auscultation(p, findings = []) {
   const f = new Set(findings), side = (s) => (f.has('breath_sounds_absent_' + s) ? 0 : f.has('breath_sounds_reduced_' + s) ? 0.35 : 1);
-  const vented = p.vent?.mode === 'ctrl', rr = vented ? (p.vent.rate || 0) : (p.resp?.rr || 0);
+  // the chest is listened to at the bedside, so it breathes and beats at the bedside's own rates (engine/patient.js `bedside`)
+  const b = p.bedside, vented = p.vent?.mode === 'ctrl', rr = vented ? (p.vent.rate || 0) : (b?.rr ?? p.resp?.rr ?? 0);
   const moving = rr >= 1 && (vented || !p.arrest?.arrested);
   const T = rr > 0 ? 60 / rr : 0;
-  const hr = p.monitor?.hr ?? p.circ?.hr ?? 0, perf = !p.arrest?.arrested && hr > 20;
+  const hr = p.monitor?.hr ?? b?.hr ?? p.circ?.hr ?? 0, perf = !p.arrest?.arrested && hr > 20;
   const lobar = { R: f.has('crackles_R') ? 0.6 : 0, L: f.has('crackles_L') ? 0.6 : 0 }, oed = (p.oedema ?? 0) > 0.04 ? 1 : 0;
   return {
     breath: moving ? { R: side('R'), L: side('L') } : { R: 0, L: 0 }, rr: moving ? rr : 0, ti: moving ? clamp(T * 0.38, 0.6, 2.2) : 0,

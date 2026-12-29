@@ -15,7 +15,8 @@ export function pupilTargets(p) {
   const arrested = !!p.arrest?.arrested;
   let eff = {}; try { eff = p.drugs?.effects?.({ inArrest: arrested }) || {}; } catch { eff = {}; }
   const age = p.spec?.age ?? p.body?.age ?? 40, H = eff.hyp ?? 0, opioid = clamp(eff.analgesia ?? 0, 0, 1);
-  const sao2 = p.resp?.sao2 ?? 0.97, map = p.circ?.mapArt ?? 85, tc = p.therm?.tc ?? 37;
+  const b = p.bedside;                                                             // what the bedside shows (engine/patient.js): a ward case follows its own chart
+  const sao2 = b?.sao2 ?? p.resp?.sao2 ?? 0.97, map = b?.map ?? p.circ?.mapArt ?? 85, tc = b?.temp ?? p.therm?.tc ?? 37;
   const awake = !arrested && !eff.loc ? clamp(1 - H / 0.3, 0, 1) : 0;
   let mm = clamp(4.6 - 0.02 * (age - 30), 3.2, 4.8);                                     // baseline, smaller with age
   mm -= 2.6 * opioid;                                                                       // opioid miosis

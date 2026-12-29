@@ -95,11 +95,13 @@ export function momentsList(tl, keyTimes, describe, onGoto, retryBtn = null) {
   const m = debriefMoments(tl, keyTimes);
   if (!m.length) return el('p', { class: 'muted', text: t('db_none') });
   return el('ol', { class: 'moments' }, ...m.map(x => {
-    const vars = { t: mmss(x.t), dur: mmss(x.dur || 0), v: x.value ?? '' };
-    const act = x.kind === 'no_monitoring' || x.kind === 'late_monitoring' ? null : x.action ? t('db_act', { a: describe(x.action.ev) || x.action.type, at: mmss(x.action.t) }) : x.kind === 'rejected' ? null : t('db_noact');
+    // a ward stay is charted in hours since admission, not in minutes at the bedside, and cannot be replayed from an hour
+    const when = (s) => (x.ward ? t('db_h', { h: Math.round(s) }) : mmss(s));
+    const vars = { t: when(x.t), dur: x.ward ? `${Math.round(x.dur || 0)} h` : mmss(x.dur || 0), v: x.value ?? '' };
+    const act = x.kind === 'no_monitoring' || x.kind === 'late_monitoring' ? null : x.action ? t('db_act', { a: describe(x.action.ev) || x.action.type, at: when(x.action.t) }) : x.kind === 'rejected' ? null : t('db_noact');
     return el('li', { class: 'mo sev' + x.severity },
-      el('div', { class: 'mo-head' }, el('b', { text: t('db_m_' + x.kind, vars) }), x.t > 0 ? el('button', { class: 'ghost mo-go', type: 'button', onclick: () => onGoto(x.t), text: '⟶ ' + mmss(x.t) }) : null),
+      el('div', { class: 'mo-head' }, el('b', { text: t('db_m_' + x.kind, vars) }), x.t > 0 ? el('button', { class: 'ghost mo-go', type: 'button', onclick: () => onGoto(x.t), text: '⟶ ' + when(x.t) }) : null),
       act ? el('span', { class: 'small muted', text: act }) : null,
-      el('p', { class: 'mo-q', text: t('db_q_' + x.kind, vars) }), x.t > 0 && retryBtn ? retryBtn(x.t) : null);
+      el('p', { class: 'mo-q', text: t('db_q_' + x.kind, vars) }), x.t > 0 && retryBtn && !x.ward ? retryBtn(x.t) : null);
   }));
 }

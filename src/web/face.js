@@ -19,7 +19,8 @@ export function faceTargets(p, { painful = false, side = 0 } = {}) {
   const H = eff.hyp ?? 0, loc = !!eff.loc, para = !!eff.paralyzed, analg = eff.analgesia ?? 0, arrested = !!p.arrest?.arrested;
   const ar = p.arousal?.eff ?? 0, sleep = clamp(-ar, 0, 1), agit = clamp(ar, 0, 1);   // natural sleep / agitation (engine arousal.js)
   const awake = !arrested && !loc ? clamp(1 - H / 0.3, 0, 1) * (1 - sleep) : 0;     // 1 = fully awake, 0 = unconscious or asleep
-  const sao2 = p.resp?.sao2 ?? 0.97, rr = p.resp?.rr ?? 14, dev = p.airway?.device;
+  const b = p.bedside;                                                             // what the bedside shows (engine/patient.js): a ward case follows its own chart
+  const sao2 = b?.sao2 ?? p.resp?.sao2 ?? 0.97, rr = b?.rr ?? p.resp?.rr ?? 14, dev = p.airway?.device;
   const dyspnoea = awake > 0.3 && !para ? clamp((0.9 - sao2) / 0.12, 0, 1) * 0.7 + clamp((rr - 24) / 14, 0, 1) * 0.5 : 0;
   // eyelids: 0 = open, 1 = closed
   let lid = arrested ? 0.55 : loc || para ? 0.97 : 0.04 + 0.5 * (1 - awake);

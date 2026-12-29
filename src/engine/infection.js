@@ -230,6 +230,10 @@ export class Ward {
       alert: s < 0.7, eating: s < 0.4, lactate: +Math.max(0.6, lactate).toFixed(1) };
   }
   stable() { return isStable(this.vitals()); }
+  /** What a capnograph would read at the nose, for the bedside monitor (the chart itself carries no capnography): a septic
+   *  patient breathing fast blows CO2 off, so end-tidal CO2 falls as the host response rises - 38 mmHg at rest down to about
+   *  26 at the worst of it. REF design (the slope has no published source; listed UNVERIFIED in docs/VALIDATION.md). */
+  etco2() { return 38 - 12 * this.s; }
   labPanel() {
     const v = this.vitals();
     return { h: this.h, wbc: +(6.5 + 13 * this.s).toFixed(1), crp: Math.round(this.crp), pct: +this.pct.toFixed(2), lactate: v.lactate, creat: Math.round(this.creat), crcl: Math.round(cockcroftGault(this.spec, this.creat)) };

@@ -4,6 +4,7 @@ import { Patient, replay, EVENT_TYPES } from '../src/engine/patient.js';
 import { SCENARIOS, scoreSession } from '../src/engine/scenarios.js';
 import { BREAKPOINTS, ABX, interpret, categorize, antibiogram, cockcroftGault, doseFor, fluidVolumeMl, isStable, EUCAST_VERSION } from '../src/engine/infection.js';
 import { describeBody } from '../src/engine/anthropometrics.js';
+import { scores, curb65 } from '../src/engine/clinical.js';
 import { scen, mk } from './helpers/bots.js';
 import { wardExpert } from './helpers/ward.js';
 
@@ -207,4 +208,117 @@ test('clinical stability uses all seven criteria', () => {
   const ok = { temp: 37.5, hr: 90, rr: 20, sbp: 110, spo2: 95, alert: true, eating: true };
   assert.equal(isStable(ok), true);
   for (const [k, v] of [['temp', 37.9], ['hr', 101], ['rr', 25], ['sbp', 89], ['spo2', 89], ['alert', false], ['eating', false]]) assert.equal(isStable({ ...ok, [k]: v }), false, k);
+});
+
+// --------------------------------------------------------- what the ward patient shows at the bedside (patient.js `bedside`)
+// The ward chart and the bedside used to describe two different people: the chart a septic patient, the monitor a well one.
+// These pin the agreement, and that a bedside change still shows on top of the chart.
+test('the monitor reads the ward chart, in every infectiology case', () => {
+  for (const id of INF) {
+    const p = scen(id);
+    p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, capnography: true, tempProbe: true } });
+    p.dispatch({ type: 'nibp.cycle' }); p.run(50);
+    const v = p.ward.vitals(), m = p.monitor;
+    assert.equal(m.hr, v.hr, `${id}: heart rate`);
+    assert.equal(m.spo2, v.spo2, `${id}: saturation`);
+    assert.equal(m.rr, v.rr, `${id}: breathing rate`);
+    assert.equal(m.temp, v.temp, `${id}: temperature`);
+    assert.ok(Math.abs(m.sbp - v.sbp) <= 10 && Math.abs(m.dbp - v.dbp) <= 8, `${id}: cuff ${m.sbp}/${m.dbp} vs chart ${v.sbp}/${v.dbp}`);
+    assert.ok(m.etco2 >= 24 && m.etco2 <= 38, `${id}: end-tidal CO2 ${m.etco2}`);                 // 38 at rest down to about 26 at the worst (REF design)
+  }
+});
+
+test('a ward day that goes by while the case is paused moves the monitor at once', () => {
+  const p = scen('inf_esbl');
+  p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true } });
+  p.run(30);
+  const before = { hr: p.monitor.hr, n: p.n };
+  p.dispatch({ type: 'ward.rx.start', drug: 'meropenem', route: 'iv', dose: 'std' });
+  p.dispatch({ type: 'ward.advance', hours: 48 });
+  assert.equal(p.n, before.n, 'no bedside time passed');
+  assert.equal(p.ward.h, 48);
+  assert.equal(p.monitor.hr, p.ward.vitals().hr, 'the monitor followed the chart with no tick');
+  assert.ok(p.monitor.hr < before.hr - 10, `treated: ${before.hr} -> ${p.monitor.hr}`);
+});
+
+test('a blood gas taken at the bedside of a ward patient reports the chart, not a resting body', () => {
+  const p = scen('inf_esbl');
+  p.dispatch({ type: 'lab.order', kind: 'abg' }); p.dispatch({ type: 'lab.order', kind: 'lactate' }); p.run(200);
+  const r = Object.fromEntries(p.labResults().map(l => [l.kind, l.values])), v = p.ward.vitals();
+  assert.equal(r.abg.lactate, v.lactate);
+  assert.equal(r.lactate.lactate, v.lactate);
+  assert.equal(r.abg.sao2, v.spo2);
+  assert.ok(r.abg.pao2 < 80, `a saturation of ${v.spo2} % cannot sit beside a normal PaO2 (${r.abg.pao2})`);
+});
+
+test('a bedside renal panel reports the kidney the antibiotic doses are calculated from', () => {
+  const p = scen('inf_esbl');
+  p.dispatch({ type: 'ward.advance', hours: 12 });
+  p.dispatch({ type: 'lab.order', kind: 'renal' }); p.run(2800);
+  const r = p.labResults().find(l => l.kind === 'renal');
+  assert.equal(r.values.creat, Math.round(p.ward.labPanel().creat));
+  assert.ok(r.values.creat > 110, `the stay has damaged this kidney: ${r.values.creat}`);
+  const q = scen('dka');                                           // no ward course: the body's own kidney, as before
+  q.dispatch({ type: 'lab.order', kind: 'renal' }); q.run(2800);
+  assert.ok(q.labResults().find(l => l.kind === 'renal').values.creat < 110);
+});
+
+test('what the learner does at the bedside still shows on top of the ward chart', () => {
+  const p = scen('inf_cap');
+  p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, capnography: true } });
+  p.run(50);
+  const base = { spo2: p.monitor.spo2, hr: p.monitor.hr };
+  assert.notEqual(p.dispatch({ type: 'o2.mask', fio2: 0.6 }).ok, false); p.run(300);
+  assert.ok(p.monitor.spo2 > base.spo2, `oxygen: ${base.spo2} -> ${p.monitor.spo2}`);
+  assert.notEqual(p.dispatch({ type: 'instructor.inject', what: 'bleed', mlPerMin: 150 }).ok, false); p.run(600);   // 1.5 L in 10 min: the tachycardic phase, not exsanguination
+  assert.ok(p.monitor.hr > base.hr, `a bleed on top of the stay: ${base.hr} -> ${p.monitor.hr}`);
+  assert.ok(p.monitor.hr <= 210 && p.monitor.rr <= 60, `still a body: HR ${p.monitor.hr}, RR ${p.monitor.rr}`);
+  assert.ok(p.monitor.sbp < p.ward.vitals().sbp, 'the pressure fell below the chart');
+});
+
+test('an arrest hands the bedside back to the physiology, and the cuff keeps a pressure the learner saw', () => {
+  const p = scen('inf_pyelo');
+  p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true } });
+  p.run(50);
+  const chartSbp = p.ward.vitals().sbp;
+  p.dispatch({ type: 'nibp.cycle' });
+  assert.notEqual(p.dispatch({ type: 'instructor.inject', what: 'vf' }).ok, false); p.run(100);
+  assert.equal(p.bedside.chart, false, 'no chart values while the heart is not perfusing');
+  assert.equal(p.monitor.rhythm, 'VF');
+  assert.ok(Math.abs(p.monitor.sbp - chartSbp) <= 10, `the last cuff reading is the chart's (${p.monitor.sbp} vs ${chartSbp})`);
+});
+
+test('a case with no ward course is untouched: the bedside is the physiology itself', () => {
+  for (const id of ['hemorrhage', 'stemi_vf', 'dka']) {
+    const p = scen(id); p.run(100);
+    const b = p.bedside;
+    assert.equal(b.chart, false);
+    assert.equal(b.hr, p.circ.hr); assert.equal(b.sbp, p.circ.sbp); assert.equal(b.rr, p.resp.rr);
+    assert.equal(b.sao2, p.resp.sao2); assert.equal(b.etco2, p.capno); assert.equal(b.temp, p.therm.tc);
+  }
+});
+
+test('the clinical scores count the patient on the chart, confusion included', () => {
+  const p = scen('inf_cap');
+  p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, capnography: true, tempProbe: true } });
+  p.dispatch({ type: 'nibp.cycle' }); p.run(30);
+  assert.equal(p.ward.vitals().alert, false, 'the chart says confused');
+  const s = scores(p), c = curb65(p);
+  assert.equal(s.gcs, 14, 'new confusion');
+  assert.ok(s.news2 >= 7, `NEWS2 ${s.news2}: an urgent response (REF rcp2017)`);
+  assert.ok(s.qsofa >= 2, `qSOFA ${s.qsofa}: positive (REF singer2016)`);
+  assert.ok(c.crb65 >= 3, `CRB-65 ${c.crb65}: severe pneumonia (REF lim2003)`);
+  const q = scen('dka');                                           // no ward course: the body's own consciousness, as before
+  q.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, tempProbe: true } });
+  q.dispatch({ type: 'nibp.cycle' }); q.run(30);
+  assert.equal(q.ward, null, 'the DKA case has no ward course');
+  assert.equal(scores(q).gcs, 15);
+});
+
+test('the heart on the echo beats at the rate the bedside shows', async () => {
+  const { echoState } = await import('../src/engine/echo.js');
+  const p = scen('inf_esbl'); p.run(20);
+  assert.equal(Math.round(echoState(p).hr), p.ward.vitals().hr);
+  const q = scen('echo_tamponade'); q.run(20);
+  assert.equal(Math.round(echoState(q).hr), Math.round(q.circ.hr));
 });

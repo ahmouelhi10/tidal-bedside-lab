@@ -74,3 +74,9 @@ test('real engine: rocuronium stops all movement', () => {
   assert.equal(wakeDrive(p).motor < 0.1, true, `motor ${wakeDrive(p).motor}`);
   assert.ok(wakeDrive(mk().run(5)).motor > 0.99);
 });
+
+test('an awake patient short of oxygen is restless, from the saturation the bedside shows', () => {
+  const calm = wakeDrive(pt()).activity, low = wakeDrive(pt({}, { resp: { sao2: 0.75 } })).activity;
+  assert.ok(low > calm + 0.3, `${calm} -> ${low}`);
+  assert.equal(wakeDrive(pt({}, { bedside: { sao2: 0.75 } })).activity, low, 'a ward patient follows the chart');
+});

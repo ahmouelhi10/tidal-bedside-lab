@@ -15,6 +15,9 @@
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+/** The rate the chest is breathing at: what the bedside shows (engine/patient.js `bedside`), so that in an infectiology
+ *  ward case the chest moves at the rate written on the chart and not at the one the untouched body happens to have. */
+const bedsideRr = (p) => p.bedside?.rr ?? p.resp?.rr ?? 0;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /** volume fraction 0..1 at cycle position u (0..1). ti = inspiratory fraction, k = expiratory decay, ppv = ventilator-shaped. */
@@ -35,13 +38,13 @@ export function breathWave(u, ti, k, ppv) {
  *  set. Acutely ill adults breathing for themselves take 0.40-0.46 of the breath to breathe in (REF askanazi1979), less with a
  *  narrowed airway (REF tobin1983; by how much is design). br = bronchospasm 0..1, distress 0..1. */
 export function breathTiming(p) {
-  const ppv = p.vent?.mode === 'ctrl', br = clamp(p.crises?.br || 0, 0, 1), distress = ppv ? 0 : clamp(((p.resp?.rr || 0) - 22) / 14, 0, 1);
+  const ppv = p.vent?.mode === 'ctrl', br = clamp(p.crises?.br || 0, 0, 1), distress = ppv ? 0 : clamp((bedsideRr(p) - 22) / 14, 0, 1);
   return { ppv, br, distress, ti: ppv ? 1 / 3 : clamp(0.4 + 0.05 * distress - 0.14 * br, 0.24, 0.46) };
 }
 
 /** Pose of the breathing wall for this frame. cycles = breath phase in cycles (integer part = breath number). */
 export function breathPose(p, cycles) {
-  const rr = p.resp?.rr || 0, vt = p.resp?.vt || 0, none = { L: 0, R: 0, A: 0 };
+  const rr = bedsideRr(p), vt = p.resp?.vt || 0, none = { L: 0, R: 0, A: 0 };
   // static hyperexpansion of a tension pneumothorax shows even without breaths
   const ch = p.chest || {}, tens = clamp(ch.tension || 0, 0, 1), bulge = 0.006 * tens;
   const stat = { L: ch.side === 'L' ? bulge : 0, R: ch.side === 'R' ? bulge : 0, A: 0 };

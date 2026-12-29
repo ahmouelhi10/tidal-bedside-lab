@@ -9,7 +9,7 @@ import { createServer } from '../src/server/server.js';
 import { validateCommand, validCode, newCode } from '../src/server/live.js';
 import { Patient, replay, INJECTS } from '../src/engine/patient.js';
 import { SCENARIOS } from '../src/engine/scenarios.js';
-import { mk } from './helpers/bots.js';
+import { mk, scen } from './helpers/bots.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tbl-live-'));
 async function withServer(fn) {
@@ -121,16 +121,20 @@ test('a delivered instructor change is kept on the session: the honest log verif
   });
 });
 
-test('the learner applies each instructor change once, however often the stream delivers it', async () => {
+/** The client's live.js under node: written for the browser, so it is loaded with a bare page and its imports pointed at the files on disk. */
+async function loadLive() {
   globalThis.window ??= {}; window.addEventListener ??= () => {};
   globalThis.document ??= {}; document.createElement ??= () => ({ className: '', textContent: '', style: {}, append() {}, setAttribute() {}, classList: { add() {}, remove() {}, toggle() {} } });
-  // the client module is written for the browser (it imports /engine/...), so it is loaded here with its imports pointed at the files on disk
   const web = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'web');
   const url = (f) => JSON.stringify(pathToFileURL(f).href);
   const src = fs.readFileSync(path.join(web, 'live.js'), 'utf8')
     .replace(/from '\/engine\/([^']+)'/g, (m, f) => `from ${url(path.join(web, '..', 'engine', f))}`)
     .replace(/from '\.\/([^']+)'/g, (m, f) => `from ${url(path.join(web, f))}`);
-  const { LiveLink } = await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(src));
+  return import('data:text/javascript;charset=utf-8,' + encodeURIComponent(src));
+}
+
+test('the learner applies each instructor change once, however often the stream delivers it', async () => {
+  const { LiveLink } = await loadLive();
   const applied = [];
   const sim = () => ({ patient: {}, finished: false, act: (e) => { applied.push(e); return { ok: true }; } });
   const link = new LiveLink({ sim: sim(), ui: { dom: {} } });
@@ -142,6 +146,27 @@ test('the learner applies each instructor change once, however often the stream 
   link.stop(); link.sim = sim();                                    // a new case starts counting again
   link._apply({ seq: 1, what: 'vf' });
   assert.equal(applied.length, 3);
+});
+
+test('the instructor is sent the patient the learner sees: in a ward case the chart, its rhythm and its hour', async () => {
+  const { LiveLink } = await loadLive(), real = globalThis.fetch, sent = [];
+  globalThis.fetch = async (url, o) => { sent.push(JSON.parse(o.body)); return { status: 200 }; };
+  try {
+    const push = (id) => {
+      const p = scen(id);
+      p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, capnography: true, tempProbe: true } }); p.dispatch({ type: 'nibp.cycle' });
+      if (p.ward) p.dispatch({ type: 'ward.advance', hours: 4 }); p.run(20);
+      new LiveLink({ sim: { patient: p, session: { id: 's' }, finished: false, speed: 1 }, ui: { dom: {}, describe: (e) => e.type } })._push('s');
+      return { p, s: sent.at(-1) };
+    };
+    const { p, s } = push('inf_cap'), v = p.ward.vitals();
+    assert.deepEqual([s.truth.hr, s.truth.sbp, s.truth.dbp, s.truth.spo2, s.truth.rr, s.truth.temp], [v.hr, v.sbp, v.dbp, v.spo2, v.rr, v.temp]);
+    assert.deepEqual([s.shown.hr, s.shown.sbp, s.shown.spo2], [v.hr, v.sbp, v.spo2], 'and the learner is shown the same');
+    assert.deepEqual(s.ward, { h: 4, lactate: v.lactate });
+    assert.ok(v.hr > 100); assert.equal(s.rhythm, 'SINUS_TACH'); assert.equal(s.rhythm, p.monitor.rhythm, 'the rhythm is named as on the learner\'s monitor');
+    const h = push('hemorrhage');                                  // no ward course: the physiology itself, as before
+    assert.equal(h.s.ward, null); assert.equal(h.s.truth.hr, Math.round(h.p.circ.hr)); assert.equal(h.s.truth.map, Math.round(h.p.circ.mapArt));
+  } finally { globalThis.fetch = real; }
 });
 
 test('a session with instructor changes replays to the same hash, and the changes act on the physiology', () => {

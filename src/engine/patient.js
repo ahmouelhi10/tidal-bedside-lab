@@ -57,6 +57,21 @@ export const INJECTS = Object.freeze(['vf', 'pea', 'asystole', 'svt', 'af', 'bra
 
 const NUMERIC_EVENT_PARAMS = ['amount', 'rate', 'volumeL', 'minutes', 'mlPerMin', 'c', 'factor', 'energy', 'mEq', 'target', 'maxWatts', 'fio2', 'seal', 'eff', 'depth', 'needleMm', 'fr', 'depthCm', 'cm', 'quality', 'value', 'hours', 'percent', 'volumeMl'];
 
+/** `bedside` below carries whatever has been done at the bedside onto a ward case's own course. A value that has not moved
+ *  further than this from its resting value counts as unchanged: an untouched ward patient drifts under 1.5 % of its
+ *  resting heart rate, pressure, rate of breathing and end-tidal CO2 in an hour, and under 0.2 C (measured over the four
+ *  ward cases at three seeds), so a band of 3.5 % (0.5 saturation points, 0.3 C) hides the drift and nothing else. REF design */
+const BEDSIDE_BAND = 0.035, BEDSIDE_SAT_BAND = 0.5, BEDSIDE_TEMP_BAND = 0.3;
+const SINUS = new Set(['NSR', 'SINUS_BRADY', 'SINUS_TACH']);
+/** How far a value has moved from its resting value, as a factor (1 = unchanged); 0 stays 0, so an apnoea still reads 0. */
+const relMove = (now, rest, band = BEDSIDE_BAND) => {
+  if (!(rest > 0) || !(now >= 0)) return 1;
+  const lo = rest * (1 - band), hi = rest * (1 + band);
+  return now < lo ? now / lo : now > hi ? now / hi : 1;
+};
+/** The same for a value that is an offset, not a ratio (a saturation, a temperature): how far it has moved, beyond the band. */
+const absMove = (now, rest, band) => { if (!(rest != null) || !(now != null)) return 0; const d = now - rest; return Math.abs(d) <= band ? 0 : d - Math.sign(d) * band; };
+
 /** The physical envelope of the amounts an event may carry (REF design). Wide enough for any overdose a learner can make with
  *  the dose buttons (an overdose is something to learn from), narrow enough to rule out a sign error or an impossible amount:
  *  without it a negative dose would cancel a real one, and a hand-made log would still replay, verify and be scored.
@@ -276,6 +291,40 @@ export class Patient {
     this.flags0 = { ...this.flags };                   // what the scenario had already in place at t = 0 (scoring credits it; not part of the state hash)
     if (scenario?.timeline) this.timeline = scenario.timeline.map(x => ({ ...x, done: false }));
     this._warm(30 + (scenario?.preRunS ?? 0));
+    // where this body rests at t = 0, so `bedside` can tell what the learner has since changed from what the patient was
+    // given. Display only, like `bedside` itself: not in stateHash(), read by nothing in the physiology.
+    this.rest = { hr: this.circ.hr, sbp: this.circ.sbp, dbp: this.circ.dbp, sao2: this.resp.sao2, spo2: this.resp.spo2, rr: this.resp.rr, etco2: this.capno, temp: this.therm.tc };
+  }
+  /** What this patient shows at the bedside: the monitor, the body on screen, the curves and the bedside tests all read it,
+   *  so they can never describe two different patients.
+   *
+   *  In nearly every case that is the physiology itself. An infectiology ward case is the exception: there the patient's own
+   *  course is the ward chart (infection.js), which moves in hours while the bedside engine runs in seconds and knows nothing
+   *  of the infection, so without this the monitor showed a healthy patient next to a chart full of sepsis. Those cases read
+   *  the chart instead, and whatever was done at the bedside since (a drug, a bleed, an instructor's change) is carried over
+   *  as the change of the physiology from its resting values, so an arrest, an apnoea or a haemorrhage still shows on top of
+   *  the chart. A rhythm that is no longer sinus, and an arrest, come from the physiology, which is what models them.
+   *
+   *  Display only: this changes no physiology, is in no hash and is read by no scoring criterion. REF design */
+  get bedside() {
+    const c = this.circ, r = this.resp;
+    const phys = { hr: c.hr, sbp: c.sbp, dbp: c.dbp, map: c.mapArt, sao2: r.sao2, spo2: r.spo2, rr: r.rr, etco2: this.capno, temp: this.therm.tc, chart: false };
+    const w = this.ward, b = this.rest;
+    if (!w || !b || !this.arrest.info.perfusing) return phys;
+    const v = w.vitals();
+    // every value stays inside what a body can reach and a monitor can show, so that carrying a large bedside change onto a
+    // chart that is already abnormal (a haemorrhage on a heart rate of 119) cannot leave an impossible number on the screen
+    const sbp = clamp(v.sbp * relMove(c.sbp, b.sbp), 0, 300), dbp = clamp(v.dbp * relMove(c.dbp, b.dbp), 0, sbp);
+    return {
+      hr: SINUS.has(this.arrest.key) ? clamp(v.hr * relMove(c.hr, b.hr), 0, 210) : c.hr,   // 210: the ceiling of the circulation itself (cardio.js)
+      sbp, dbp, map: dbp + (sbp - dbp) / 3,
+      sao2: clamp((v.spo2 + absMove(r.sao2 * 100, b.sao2 * 100, BEDSIDE_SAT_BAND)) / 100, 0, 1),
+      spo2: clamp(v.spo2 + absMove(r.spo2, b.spo2, BEDSIDE_SAT_BAND), 0, 100),
+      rr: clamp(v.rr * relMove(r.rr, b.rr), 0, 60),
+      etco2: clamp(w.etco2() * relMove(this.capno, b.etco2), 0, 150),
+      temp: clamp(v.temp + absMove(this.therm.tc, b.temp, BEDSIDE_TEMP_BAND), 25, 44),
+      chart: true,
+    };
   }
   get t() { return this.n * this.dt; }
   _warm(seconds) { this.warming = true; const steps = Math.round(seconds / this.dt); for (let i = 0; i < steps; i++) this._physio(); this.warming = false; this.n = 0; this.cpr.totalElapsedS = 0; this.cpr.windowLog = []; this.resp.timeS = 0; this.resp.spoBuf = [[0, this.resp.sao2 * 100]]; this.drugs.log = []; }
@@ -369,7 +418,10 @@ export class Patient {
       case 'monitor.attach': Object.assign(this.flags, ev.items); return { ok: true };
       case 'iv.access': this.flags.ivAccess = true; return { ok: true };
       // the cuff's noise has its own stream (rngM): taking a blood pressure must not change the patient's fate (audit run 5)
-      case 'nibp.cycle': this.nibp = { sbp: this.circ.sbp + this.rngM.normal() * 3, dbp: this.circ.dbp + this.rngM.normal() * 2, t, valid: this.arrest.info.perfusing && this.circ.sbp > 50 }; return { ok: true };
+      // the cuff reads the patient the bedside sees (`bedside`), so a reading it keeps is one the learner was actually shown
+      case 'nibp.cycle': { const b = this.bedside;
+        this.nibp = { sbp: b.sbp + this.rngM.normal() * 3, dbp: b.dbp + this.rngM.normal() * 2, t, valid: this.arrest.info.perfusing && this.circ.sbp > 50 };
+        return { ok: true }; }
       case 'cpr.start': this.cpr.start(ev.mode || 'auto', t, ev.opts || {}); this.cpr.surface = ev.surface || this.cpr.surface; if (ev.ventilation === 'bvm') { this.airway.device = this.airway.device === 'none' ? 'none' : this.airway.device; } return { ok: true };
       case 'cpr.stop': this.cpr.stop(); return { ok: true };
       case 'cpr.compress': this.cpr.compress(t, ev.depth ?? 5.5, ev.recoil ?? true); return { ok: true };
@@ -488,6 +540,11 @@ export class Patient {
   /** Infectiology ward course (only in cases that define one): the ward has its own clock in hours. */
   _ward(ev) {
     const w = this.ward; if (!w) return { ok: false, error: 'no ward course in this case' };
+    const r = this._wardAct(w, ev);
+    if (r.ok !== false) this._monNumbers();   // hours have gone by for the patient: the monitor follows at once, even with the case paused
+    return r;
+  }
+  _wardAct(w, ev) {
     switch (ev.type) {
       case 'ward.advance': return w.advance(ev.hours);
       case 'ward.sample': return w.sample(ev.kind);
@@ -866,25 +923,33 @@ export class Patient {
     if (!this.warming && this.scenario?.track) this.scenario.track(this);
     this.n++;
   }
-  _monitor() {
-    const m = this.monitor, info = this.arrest.info, dt = this.dt;
-    // no pulse, but the electrodes still see something: fibrillation reads as a fast nonsense rate, torsades and pulseless ventricular
-    // tachycardia at their own rate (VT 100-250/min, usually fast when it leaves no pulse), electrical activity at the rate of its complexes,
-    // asystole at none (REF erc2025; the exact numbers REF design)
-    const hrE = info.perfusing ? this.circ.hr : (this.arrest.key === 'VF' ? 300 : this.arrest.key === 'TORSADES' ? 240 : this.arrest.key === 'VT_PULSELESS' ? 180 : this.arrest.key === 'PEA' ? 55 : 0);
-    this.hrSmooth = lag(this.hrSmooth, hrE, dt, 3);
+  /** The rate the electrodes see. No pulse, but they still see something: fibrillation reads as a fast nonsense rate, torsades
+   *  and pulseless ventricular tachycardia at their own rate (VT 100-250/min, usually fast when it leaves no pulse), electrical
+   *  activity at the rate of its complexes, asystole at none (REF erc2025; the exact numbers REF design). */
+  _hrElectrical() {
+    return this.arrest.info.perfusing ? this.circ.hr
+      : (this.arrest.key === 'VF' ? 300 : this.arrest.key === 'TORSADES' ? 240 : this.arrest.key === 'VT_PULSELESS' ? 180 : this.arrest.key === 'PEA' ? 55 : 0);
+  }
+  _monitor() { this.hrSmooth = lag(this.hrSmooth, this._hrElectrical(), this.dt, 3); this._monNumbers(); }
+  /** The numbers on the screen, from what the bedside shows (`bedside`). Kept apart from the averaging above so that an event
+   *  which changes the patient without time passing - a ward day going by while the case is paused - shows at once. */
+  _monNumbers() {
+    const m = this.monitor, f = this.flags, b = this.bedside, hrE = this._hrElectrical();
     // the number in the box is an average of the last beats, as on a real monitor, and so lags a change of rhythm by a few seconds;
-    // the trace is not an average of anything, so it is drawn at the rate the heart has now (hrNow, display only, like hr)
-    m.hr = this.flags.ecgLeads ? Math.round(this.hrSmooth) : null;
-    m.hrNow = this.flags.ecgLeads ? Math.round(hrE) : null;
-    m.rhythm = this.flags.ecgLeads ? rhythmLabelKey(this.arrest.key, m.hr) : null;   // display only: the rhythm key itself is unchanged
-    m.spo2 = this.flags.spo2Probe && this.circ.co > 0.8 ? clamp(Math.round(this.resp.spo2), 0, 100) : null;
-    m.sbp = this.flags.aline ? Math.round(this.circ.sbp) : (this.nibp.sbp !== null ? Math.round(this.nibp.sbp) : null);
-    m.dbp = this.flags.aline ? Math.round(this.circ.dbp) : (this.nibp.dbp !== null ? Math.round(this.nibp.dbp) : null);
+    // the trace is not an average of anything, so it is drawn at the rate the heart has now (hrNow, display only, like hr).
+    // A ward chart's rate is already a nursing observation, averaged and written down, so it is shown as it stands.
+    const chartHr = b.chart && SINUS.has(this.arrest.key);
+    m.hr = f.ecgLeads ? Math.round(chartHr ? b.hr : this.hrSmooth) : null;
+    m.hrNow = f.ecgLeads ? Math.round(chartHr ? b.hr : hrE) : null;
+    m.rhythm = f.ecgLeads ? rhythmLabelKey(this.arrest.key, m.hr) : null;   // display only: the rhythm key itself is unchanged
+    m.spo2 = f.spo2Probe && this.circ.co > 0.8 ? clamp(Math.round(b.spo2), 0, 100) : null;
+    // the cuff keeps the reading it took; a ward case's pressure is the chart's own, from the moment one was taken
+    m.sbp = f.aline ? Math.round(b.sbp) : (this.nibp.sbp !== null ? Math.round(b.chart ? b.sbp : this.nibp.sbp) : null);
+    m.dbp = f.aline ? Math.round(b.dbp) : (this.nibp.dbp !== null ? Math.round(b.chart ? b.dbp : this.nibp.dbp) : null);
     m.map = m.sbp !== null ? Math.round(m.dbp + (m.sbp - m.dbp) / 3) : null;
-    m.etco2 = this.flags.capnography ? Math.round(this.capno) : null;
-    m.rr = this.flags.capnography ? Math.round(this.resp.rr) : null;
-    m.temp = this.flags.tempProbe ? +this.therm.tc.toFixed(1) : null;
+    m.etco2 = f.capnography ? Math.round(b.etco2) : null;
+    m.rr = f.capnography ? Math.round(b.rr) : null;
+    m.temp = f.tempProbe ? +b.temp.toFixed(1) : null;
   }
   /** Laboratory results released by now (the learner sees nothing before the turnaround). */
   labResults() { return this.labs.filter(l => l.readyAt <= this.t + 1e-9); }

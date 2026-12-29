@@ -21,7 +21,7 @@ import { REFERENCES } from '/engine/references.js';
 import { mechanics, waveAt } from '/engine/mechanics.js';
 import { LAB_KINDS, RANGES as LAB_RANGES } from '/engine/labs.js';
 import { SCENARIOS } from '/engine/scenarios.js';
-import { buildTimeline, keyActionTimes } from '/engine/timeline.js';
+import { buildTimeline, keyActionTimes, wardKeyTimes } from '/engine/timeline.js';
 import { makeResizable } from './resize.js';
 import { prebrief, pearls, reflect, calibrationCard, momentsList } from './debrief-ui.js';
 import { ANTS_CATEGORIES } from '/engine/debrief.js';
@@ -1595,9 +1595,15 @@ export class UI {
     }
     // teaching overlay
     if (this.teach) {
-      const s = p.snapshot(), rows = [['SaO2', fmt(s.spo2True) + ' %'], ['PaO2', fmt(s.pao2, 0) + ' mmHg'], ['PaCO2', fmt(s.paco2, 0) + ' mmHg'], ['pH', fmt(s.ph, 2)], ['HCO3', fmt(s.hco3, 0)], [t('mon_hr'), fmt(s.hr, 0)], ['CO', fmt(s.co, 1) + ' L/min'], ['MAP', fmt(s.map, 0)], ['SVR', fmt(s.svr, 0)], ['CPP', fmt(s.cpp, 0)],
-        [t('lab_lactate'), fmt(s.lactate, 1)], ['Hb', fmt(s.hb, 1)], [t('tp_lost'), fmt(s.fractionLost * 100, 0) + ' %'], [t('tp_core'), fmt(s.core, 1)], ['BIS', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).bis, 0)], ['NMB', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).nmb * 100, 0) + ' %'],
-        ...Object.keys(p.drugs.pk).filter(k => p.drugs.ce(k) > 0.001).map(k => ['Ce ' + k, fmt(p.drugs.ce(k), 2)])];
+      const s = p.snapshot(), w = p.ward, b = p.bedside, lab = w?.labPanel();
+      // in a ward case the patient's own course is the ward chart (engine/infection.js), so the hidden numbers are that
+      // course's: the body the bedside engine carries is at rest and would read normal beside a chart full of sepsis
+      const rows = b.chart
+        ? [['SaO2', fmt(b.sao2 * 100, 0) + ' %'], [t('mon_hr'), fmt(b.hr, 0)], ['MAP', fmt(b.map, 0)], [t('mon_rr'), fmt(b.rr, 0)], [t('tp_core'), fmt(b.temp, 1)],
+          [t('lab_lactate'), fmt(w.vitals().lactate, 1)], ['WBC', fmt(lab.wbc, 1)], ['CRP', fmt(lab.crp, 0)], ['PCT', fmt(lab.pct, 2)], [t('tp_crcl'), fmt(lab.crcl, 0)]]
+        : [['SaO2', fmt(s.spo2True) + ' %'], ['PaO2', fmt(s.pao2, 0) + ' mmHg'], ['PaCO2', fmt(s.paco2, 0) + ' mmHg'], ['pH', fmt(s.ph, 2)], ['HCO3', fmt(s.hco3, 0)], [t('mon_hr'), fmt(s.hr, 0)], ['CO', fmt(s.co, 1) + ' L/min'], ['MAP', fmt(s.map, 0)], ['SVR', fmt(s.svr, 0)], ['CPP', fmt(s.cpp, 0)],
+          [t('lab_lactate'), fmt(s.lactate, 1)], ['Hb', fmt(s.hb, 1)], [t('tp_lost'), fmt(s.fractionLost * 100, 0) + ' %'], [t('tp_core'), fmt(s.core, 1)], ['BIS', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).bis, 0)], ['NMB', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).nmb * 100, 0) + ' %'],
+          ...Object.keys(p.drugs.pk).filter(k => p.drugs.ce(k) > 0.001).map(k => ['Ce ' + k, fmt(p.drugs.ce(k), 2)])];
       this.dom.teach.replaceChildren(el('h3', { text: t('teach_title') }), el('dl', {}, rows.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]).flat()));
     }
     this.drawTrend();
@@ -1665,7 +1671,7 @@ export class UI {
         el('p', { class: 'small muted', text: t('rt_note') }),
         back ? el('button', { class: 'ghost small', type: 'button', onclick: () => { ov.remove(); this.lastDebrief = back; document.body.append(back); }, text: t('rt_back') }) : null));
     }
-    if (out.playedOutS > 0) analysis.append(el('p', { class: 'muted', text: t('db_played_out', { at: mmss(S.playedT ?? 0), rest: mmss(out.playedOutS) }) }));
+    if (out.playedOutS > 0 && !S.patient?.ward) analysis.append(el('p', { class: 'muted', text: t('db_played_out', { at: mmss(S.playedT ?? 0), rest: mmss(out.playedOutS) }) }));
     if (sc) {
       const pct = Math.max(0, Math.min(100, sc.pct)), C = 2 * Math.PI * 54, col = pct >= 80 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)';
       const ring = el('div', { class: 'ring', style: `--ring:${col}` });
@@ -1704,7 +1710,11 @@ export class UI {
       try { rec.tl = buildTimeline({ spec: ss.spec, seed: ss.seed, scenario: S.scenarioId, log: p.log, until: p.t }, SCENARIOS, 5, w && ((q) => w.sample(q))); }
       catch (e) { tlBox.lastChild.textContent = String(e.message || e); return; }
       const mark = this.drawTimeline(tlBox, rec.tl), k = keyActionTimes(rec.tl.events);
-      keyBox.replaceChildren(el('table', { class: 'rec-crit' }, ...Object.entries(k).map(([n, s]) => el('tr', {}, el('td', { text: t('rec_k_' + n) }), el('td', { text: s == null ? '—' : mmss(s) })))));
+      // a ward stay's key moments are hours of the stay, not minutes at the bedside: cultures, the first antibiotic, the lactate
+      const kw = rec.tl.ward ? wardKeyTimes(rec.tl.events) : null;
+      keyBox.replaceChildren(el('table', { class: 'rec-crit' },
+        ...(kw ? Object.entries(kw).map(([n, h]) => el('tr', {}, el('td', { text: t('rec_w_' + n) }), el('td', { text: h == null ? '—' : t('wd_hours', { h }) }))) : []),
+        ...Object.entries(k).filter(([, s]) => !kw || s != null).map(([n, s]) => el('tr', {}, el('td', { text: t('rec_k_' + n) }), el('td', { text: s == null ? '—' : mmss(s) })))));
       momBox.lastChild.replaceWith(momentsList(rec.tl, k, (ev) => this.describe(ev), (s) => { P.show('analysis'); mark(s); }, S.scenarioId ? (s) => retryBtn(backTo(s, end)) : null));
       if (w) for (const [i, slot] of slots) slot.append(retryBtn(w.backTo(i.id, end), { focus: i.id, points: i.points }));
     }, 30);
@@ -1727,39 +1737,52 @@ export class UI {
   }
   /** Debrief timeline: true HR/MAP, SpO2, EtCO2/RR lanes with every learner action marked; hover reads the values. */
   drawTimeline(box, tl) {
-    const W = 920, H = 260, PADL = 44, PADR = 10, T = tl.end || 1, X = (s) => PADL + (s / T) * (W - PADL - PADR);
+    // a ward stay is drawn on its own clock: hours since admission, from the observations recorded on the chart, because its
+    // 48 hours would otherwise be squeezed into the few minutes the learner spent at the bedside
+    const wd = tl.ward && tl.ward.obs.length > 1 ? tl.ward : null;
+    const src = wd ? { t: wd.obs.map(o => o.h), hr: wd.obs.map(o => o.hr), map: wd.obs.map(o => Math.round(o.dbp + (o.sbp - o.dbp) / 3)), spo2: wd.obs.map(o => o.spo2), rr: wd.obs.map(o => o.rr), temp: wd.obs.map(o => o.temp), lactate: wd.obs.map(o => o.lactate), events: tl.events.filter(e => e.h != null).map(e => ({ ...e, t: e.h })) } : tl;
+    // the chart keeps its last 200 rounds, so a long stay starts at the first hour still recorded, not at admission
+    const T0 = wd ? src.t[0] : 0, T = (wd ? Math.max(T0 + 1, wd.h) : tl.end) || 1, SPAN = Math.max(1e-6, T - T0);
+    const W = 920, H = 260, PADL = 44, PADR = 10, X = (s) => PADL + ((s - T0) / SPAN) * (W - PADL - PADR);
     const cv = el('canvas', { class: 'tl-canvas', width: W, height: H }), read = el('div', { class: 'tl-read small' }, t('tl_hover'));
-    const lanes = [{ keys: [['hr', '#3ee08f', t('vl_hr')], ['map', '#ff5d6c', t('vl_map')]], max: 200 }, { keys: [['spo2', '#4cc3ff', 'SpO₂']], max: 100 }, { keys: [['etco2', '#ffc23d', 'EtCO₂'], ['rr', '#e6e6e6', t('vl_rr')]], max: 60 }];
+    // each lane has its own range, so a temperature of 38.6 and a lactate of 3.9 are both readable instead of flat lines
+    const lanes = wd
+      ? [{ keys: [['hr', '#3ee08f', t('vl_hr')], ['map', '#ff5d6c', t('vl_map')]], max: 160 }, { keys: [['spo2', '#4cc3ff', 'SpO₂'], ['rr', '#e6e6e6', t('vl_rr')]], min: 10, max: 100 },
+        { keys: [['temp', '#ffc23d', 'T°']], min: 35, max: 41 }, { keys: [['lactate', '#b07cff', t('lab_lactate')]], max: 6 }]
+      : [{ keys: [['hr', '#3ee08f', t('vl_hr')], ['map', '#ff5d6c', t('vl_map')]], max: 200 }, { keys: [['spo2', '#4cc3ff', 'SpO₂']], max: 100 }, { keys: [['etco2', '#ffc23d', 'EtCO₂'], ['rr', '#e6e6e6', t('vl_rr')]], max: 60 }];
     const g = cv.getContext('2d'), lh = (H - 24) / lanes.length;
     let markT = null;                                                    // a moment chosen in the debrief list
     const draw = (hx) => {
       g.clearRect(0, 0, W, H); g.font = '11px system-ui';
       lanes.forEach((ln, i) => {
-        const y0 = i * lh + 4, y1 = y0 + lh - 8, Y = (v) => y1 - (Math.max(0, Math.min(ln.max, v)) / ln.max) * (y1 - y0);
+        const lo = ln.min ?? 0, y0 = i * lh + 4, y1 = y0 + lh - 8, Y = (v) => y1 - ((Math.max(lo, Math.min(ln.max, v)) - lo) / (ln.max - lo)) * (y1 - y0);
         g.strokeStyle = 'rgba(255,255,255,.1)'; g.strokeRect(PADL, y0, W - PADL - PADR, y1 - y0);
-        g.fillStyle = 'rgba(255,255,255,.5)'; g.fillText(String(ln.max), 4, y0 + 9); g.fillText('0', 4, y1);
+        g.fillStyle = 'rgba(255,255,255,.5)'; g.fillText(String(ln.max), 4, y0 + 9); g.fillText(String(lo), 4, y1);
         ln.keys.forEach(([k, col, lab], j) => {
           g.strokeStyle = col; g.lineWidth = 1.8; g.beginPath();
-          tl.t.forEach((tt, n) => { const xx = X(tt), yy = Y(tl[k][n]); if (n) g.lineTo(xx, yy); else g.moveTo(xx, yy); });
+          src.t.forEach((tt, n) => { const xx = X(tt), yy = Y(src[k][n]); if (n) g.lineTo(xx, yy); else g.moveTo(xx, yy); });
           g.stroke(); g.fillStyle = col; g.fillText(lab, PADL + 6 + j * 60, y0 + 11);
         });
       });
       g.fillStyle = 'rgba(255,255,255,.5)';
-      for (let m = 0; m <= T / 60; m += Math.max(1, Math.round(T / 60 / 8))) g.fillText(`${m}′`, X(m * 60) - 4, H - 4);
-      for (const e of tl.events) { g.strokeStyle = e.type === 'instructor.inject' ? 'rgba(255,160,60,.95)' : e.ok ? 'rgba(176,124,255,.75)' : 'rgba(255,93,108,.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(e.t), 2); g.lineTo(X(e.t), H - 16); g.stroke(); }
+      if (wd) for (let h = T0; h <= T; h += Math.max(1, Math.round(SPAN / 8))) g.fillText(`${h} h`, X(h) - 6, H - 4);
+      else for (let m = 0; m <= T / 60; m += Math.max(1, Math.round(T / 60 / 8))) g.fillText(`${m}′`, X(m * 60) - 4, H - 4);
+      for (const e of src.events) { if (e.t < T0) continue; g.strokeStyle = e.type === 'instructor.inject' ? 'rgba(255,160,60,.95)' : e.ok ? 'rgba(176,124,255,.75)' : 'rgba(255,93,108,.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(e.t), 2); g.lineTo(X(e.t), H - 16); g.stroke(); }
       if (markT != null) { g.fillStyle = 'rgba(255,211,77,.18)'; g.fillRect(X(markT) - 3, 2, 6, H - 18); g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(markT), 2); g.lineTo(X(markT), H - 16); g.stroke(); }
       if (hx != null) { g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, 2); g.lineTo(hx, H - 16); g.stroke(); }
     };
     draw(null);
     cv.addEventListener('pointermove', (ev) => {
-      const r = cv.getBoundingClientRect(), hx = (ev.clientX - r.left) * (W / r.width), s = Math.max(0, Math.min(T, ((hx - PADL) / (W - PADL - PADR)) * T));
-      let n = 0; while (n < tl.t.length - 1 && tl.t[n + 1] <= s) n++;
-      const near = tl.events.filter(e => Math.abs(e.t - s) < T / 60).map(e => this.describe(e.ev) || e.type);
-      read.textContent = `${mmss(s)} · ${t('vl_hr')} ${Math.round(tl.hr[n])} · ${t('vl_map')} ${Math.round(tl.map[n])} · SpO₂ ${Math.round(tl.spo2[n])} · EtCO₂ ${Math.round(tl.etco2[n])} · ${t('vl_rr')} ${Math.round(tl.rr[n])}${near.length ? ' — ' + near.join(', ') : ''}`;
+      const r = cv.getBoundingClientRect(), hx = (ev.clientX - r.left) * (W / r.width), s = Math.max(T0, Math.min(T, T0 + ((hx - PADL) / (W - PADL - PADR)) * SPAN));
+      let n = 0; while (n < src.t.length - 1 && src.t[n + 1] <= s) n++;
+      const near = src.events.filter(e => Math.abs(e.t - s) < SPAN / 60).map(e => this.describe(e.ev) || e.type);
+      const head = wd ? t('db_h', { h: Math.round(s) }) : mmss(s);
+      const tail = wd ? `T° ${src.temp[n].toFixed(1)} · ${t('lab_lactate')} ${src.lactate[n].toFixed(1)}` : `EtCO₂ ${Math.round(src.etco2[n])}`;
+      read.textContent = `${head} · ${t('vl_hr')} ${Math.round(src.hr[n])} · ${t('vl_map')} ${Math.round(src.map[n])} · SpO₂ ${Math.round(src.spo2[n])} · ${t('vl_rr')} ${Math.round(src.rr[n])} · ${tail}${near.length ? ' — ' + near.join(', ') : ''}`;
       draw(hx);
     });
     cv.addEventListener('pointerleave', () => { draw(null); read.textContent = t('tl_hover'); });
-    box.replaceChildren(el('h4', { text: t('tl_title') }), el('p', { class: 'muted small', text: t('tl_note') }), cv, read);
+    box.replaceChildren(el('h4', { text: t('tl_title') }), el('p', { class: 'muted small', text: wd ? t('tl_ward_note') : t('tl_note') }), cv, read);
     return (s) => { markT = s; draw(null); cv.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   }
   /** Competency record of the finished session (learner pseudonym, case, body, verified score, criteria, key action times). */
@@ -1769,7 +1792,8 @@ export class UI {
       patient: ss?.spec, durationS: p ? Math.round(S.playedT ?? p.t) : null, score: sc ? { pct: Math.round(sc.pct), grade: sc.grade, points: sc.total, max: sc.max } : null,
       verified: !!rec.out.server?.verified, sessionRef: ss?.id ? ss.id.slice(0, 8) : null,   // a reference only: the full id is the session's write key, never printed or exported
       criteria: sc ? sc.items.map(i => ({ label: critName(i), points: +i.points.toFixed(1), weight: i.weight, detail: detailText(i.detail) })) : [],
-      keyActionsS: k, selfAssessment: rec.self || null, reflection: rec.notes || {} };
+      keyActionsS: k, wardKeyH: rec.tl?.ward ? wardKeyTimes(rec.tl.events) : null, wardH: rec.tl?.ward?.h ?? null,   // an infectiology stay is counted in hours since admission, not in minutes at the bedside
+      selfAssessment: rec.self || null, reflection: rec.notes || {} };
   }
   /** The verifiable record of this case, as the server issues it (the body, the seed, every event and the server's
    *  verdict, signed when the server has a key). It keeps the score checkable if this server later loses the session. */
@@ -1792,7 +1816,9 @@ export class UI {
       el('h2', { text: t('rec_criteria') }),
       el('table', { class: 'rec-crit' }, el('tr', {}, el('th', { text: t('rec_criterion') }), el('th', { text: t('points') }), el('th', { text: t('rec_detail') })), ...d.criteria.map(c => el('tr', {}, el('td', { text: c.label }), el('td', { text: `${c.points} / ${c.weight}` }), el('td', { text: c.detail || '' })))),
       el('h2', { text: t('rec_times') }),
-      el('table', { class: 'rec-crit' }, ...Object.entries(d.keyActionsS || {}).map(([k, v]) => el('tr', {}, el('td', { text: t('rec_k_' + k) }), el('td', { text: fmtT(v) })))),
+      el('table', { class: 'rec-crit' },
+        ...Object.entries(d.wardKeyH || {}).map(([k, h]) => el('tr', {}, el('td', { text: t('rec_w_' + k) }), el('td', { text: h == null ? '—' : t('wd_hours', { h }) }))),
+        ...Object.entries(d.keyActionsS || {}).filter(([, v]) => !d.wardKeyH || v != null).map(([k, v]) => el('tr', {}, el('td', { text: t('rec_k_' + k) }), el('td', { text: fmtT(v) })))),
       d.selfAssessment ? el('h2', { text: t('db_self_title') }) : null,
       d.selfAssessment ? el('p', { text: `${t('db_self_pct')}: ${d.selfAssessment.pct} % · ` + ANTS_CATEGORIES.map(k => `${t('db_a_' + k)} ${d.selfAssessment.ants?.[k] ?? '—'}/4`).join(' · ') }) : null,
       ...['reactions', 'description', 'takeaways'].filter(k => d.reflection?.[k]).map(k => el('p', {}, el('b', { text: t('db_rec_' + k) + ': ' }), d.reflection[k])),

@@ -12,10 +12,13 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /** Instant targets (pure): every value 0..1. */
 export function skinTargets(p) {
-  const arrested = !!p.arrest?.arrested, map = p.circ?.mapArt ?? 85, co = p.circ?.co ?? 5, rap = p.circ?.rap ?? 6, sao2 = p.resp?.sao2 ?? 0.97;
+  // the pressure, the saturation and the temperature are the ones the bedside shows (engine/patient.js `bedside`), so that
+  // in a ward case the skin is as mottled and as blue as that chart's patient; the rest comes from the body itself
+  const b = p.bedside;
+  const arrested = !!p.arrest?.arrested, map = b?.map ?? p.circ?.mapArt ?? 85, co = p.circ?.co ?? 5, rap = p.circ?.rap ?? 6, sao2 = b?.sao2 ?? p.resp?.sao2 ?? 0.97;
   let eff = {}; try { eff = p.drugs?.effects?.({ inArrest: arrested }) || {}; } catch { eff = {}; }
   const conscious = !arrested && !eff.loc;
-  const lost = p.vol?.fractionLost ?? 0, glucose = p.lytes?.glucose ?? 5.5, mh = p.crises?.mh ?? 0, tc = p.therm?.tc ?? 37;
+  const lost = p.vol?.fractionLost ?? 0, glucose = p.lytes?.glucose ?? 5.5, mh = p.crises?.mh ?? 0, tc = b?.temp ?? p.therm?.tc ?? 37;
   const shock = clamp((70 - map) / 20, 0, 1), bleed = clamp((lost - 0.15) / 0.2, 0, 1);
   const sweat = clamp(Math.max(conscious ? Math.max(shock, bleed) * 0.9 : 0.4 * Math.max(shock, bleed), clamp((3.4 - glucose) / 1.2, 0, 1), mh, clamp((tc - 38.6) / 1.2, 0, 1) * 0.6), 0, 1);
   const mottle = arrested ? 0.75 : clamp(Math.max((62 - map) / 22, (lost - 0.25) / 0.2, (2.2 - co) / 1.4), 0, 1);

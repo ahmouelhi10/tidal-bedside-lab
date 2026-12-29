@@ -26,7 +26,7 @@ export function wakeDrive(p) {
   const ar = p.arousal?.eff ?? 0, agitation = clamp(ar, 0, 1);                      // engine arousal.js: < 0 asleep, > 0 agitated
   const awake = !arrested && !eff.loc ? clamp(1 - H / 0.3, 0, 1) * (1 - clamp(-ar, 0, 1)) : 0, tube = p.airway?.device === 'ett';
   const emergence = tube && !arrested ? clamp(1 - Math.abs(H - 0.22) / 0.2, 0, 1) : 0;   // light but not awake, a tube in the throat
-  const distress = awake * clamp((0.88 - (p.resp?.sao2 ?? 0.97)) / 0.15, 0, 1);
+  const distress = awake * clamp((0.88 - (p.bedside?.sao2 ?? p.resp?.sao2 ?? 0.97)) / 0.15, 0, 1);   // short of oxygen, as the monitor beside them shows it (engine/patient.js `bedside`)
   const activity = motor * Math.max(emergence, 0.35 * awake, distress, 0.95 * agitation * awake);   // agitation: restless, frequent movement
   return { H, motor, awake, emergence, agitation: agitation * awake, tube, activity, analgesia: eff.analgesia ?? 0, arrested };
 }

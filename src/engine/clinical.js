@@ -18,7 +18,7 @@ export function ecg12(p) {
   const key = p.arrest.key, m = { ...p.lytes.ecg() }, terr = TERRITORY[p.stTerritory || 'anterior'];
   const st = Object.fromEntries(LEADS.map(l => [l, 0]));
   // a beat that comes down from the atria shows the potassium, the QT and the patterns below; one that starts in the ventricles (tachycardia, escape, pacer) is wide and hides them (REF surawicz2009)
-  const rate = Math.round(p.monitor.hrNow ?? p.monitor.hr ?? p.circ.hr), pace = p.crises?.pacing(rate) ?? null, paced = !!pace?.captured;   // the rate the complexes are drawn and measured at: what the heart does now, not the averaged number in the box
+  const rate = Math.round(p.monitor.hrNow ?? p.monitor.hr ?? p.bedside?.hr ?? p.circ.hr), pace = p.crises?.pacing(rate) ?? null, paced = !!pace?.captured;   // the rate the complexes are drawn and measured at: what the heart does now, not the averaged number in the box (with no electrodes on, what the bedside would show)
   const supra = !['VT_PULSE', 'VT_PULSELESS', 'VF', 'TORSADES', 'PEA', 'ASYSTOLE'].includes(key), conducted = supra && !paced && key !== 'AV_BLOCK3', sine = (m.sine || 0) > 0.3, stemi = p.stElevation && supra;
   if (stemi) { for (const l of terr.up) st[l] = l === 'V2' || l === 'V3' ? 3.5 : 2.5; for (const l of terr.down) st[l] = -1.0; }
   if (key === 'AV_BLOCK1') m.prS = (m.prS || 0) + 0.14;   // PR ~300 ms (> 200 ms)
@@ -75,6 +75,9 @@ export function scores(p) {
   if (p.lytes.glucose < 2.2) gcs = Math.min(gcs, 8); else if (p.lytes.glucose < 3) gcs = Math.min(gcs, 13);
   const na = p.lytes.na;                                              // sodium: confusion, then coma (REF spasovski2014; mapping REF design)
   if (na < 116 || na > 168) gcs = Math.min(gcs, 8); else if (na < 121 || na > 162) gcs = Math.min(gcs, 11); else if (na < 126 || na > 156) gcs = Math.min(gcs, 13);
+  // the consciousness of an infectiology ward patient is the one on the chart (infection.js): confusion written there is
+  // new confusion here, which is exactly what NEWS2, qSOFA and CURB-65 count. Read-only, like the rest of this file.
+  if (p.ward && !p.ward.vitals().alert) gcs = Math.min(gcs, 14);
   const assessable = !eff.paralyzed;
   const alert = assessable && gcs === 15;
   // NEWS2 (REF rcp2017)
