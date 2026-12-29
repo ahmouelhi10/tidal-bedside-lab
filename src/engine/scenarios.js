@@ -7,7 +7,7 @@
 import { TEAM_CRITERION } from './team.js';
 import { clamp } from './util.js';
 import { DEMARCHE, scoreDemarche } from './demarche.js';
-import { Ward, ABX, categorize } from './infection.js';
+import { Ward, ABX, BETA, categorize } from './infection.js';
 import { ECHO_VIEWS, reportTruth } from './echo.js';
 
 // ----------------------------------------------------------------------------- helpers over the log
@@ -537,14 +537,15 @@ export const infCriteria = {
     const h = p.ward.firstAbxH; if (h === null) return { frac: 0, detail: 'no antibiotic given' };
     return { frac: lerpScore(h, targetH, targetH * 4), detail: `at ${h} h` };
   }),
-  empiric: () => C('inf_empiric', 'Empirical regimen active against the pathogen, without cover the risk profile does not call for (MRSA, double Gram-negative)', 14, 'ssc2026', p => {
+  empiric: (ref = 'ssc2026') => C('inf_empiric', 'Empirical regimen active against the pathogen, without cover the risk profile does not call for (MRSA, double Gram-negative)', 14, ref, p => {
     const w = p.ward, d = w.def; if (w.firstAbxH === null) return { frac: 0, detail: 'no antibiotic given' };
     const reg = w.courses.filter(r => r.startH <= w.firstAbxH + 2);
-    const active = reg.some(r => fullyActive(w, r)), atyp = d.need !== 'atyp' || reg.some(r => ABX[r.drug].atyp);
-    const mrsa = !d.mrsaRisk && reg.some(r => ABX[r.drug].mrsa), dbl = !d.mdrRisk && reg.filter(r => ABX[r.drug].gn).length >= 2;   // two Gram-negative agents: REF ssc2021, the 2026 page says nothing on them
+    const duo = d.need === 'atyp', active = reg.some(r => fullyActive(w, r)), atyp = !duo || reg.some(r => ABX[r.drug].atyp);
+    const beta = !duo || reg.some(r => BETA.has(ABX[r.drug].cls) && fullyActive(w, r));               // severe CAP: a beta-lactam that acts on the germ, with a macrolide or a respiratory fluoroquinolone; the fluoroquinolone alone is for allergy (REF metlay2019, dinh2025_cap). Each half weighs the same (REF design)
+    const mrsa = !d.mrsaRisk && reg.some(r => ABX[r.drug].mrsa), dbl = !d.mdrRisk && reg.filter(r => ABX[r.drug].gn && !(duo && ABX[r.drug].atyp)).length >= 2;   // two Gram-negative agents: REF ssc2021, the 2026 page says nothing on them. The atypical half of the pneumonia regimen is not one of them
     const broad = !d.mdrRisk && reg.some(r => ABX[r.drug].broad);                                     // broad Gram-negative agents without MDR risk (REF design weight)
-    const frac = (active ? 0.6 : 0) + (atyp ? 0.2 : 0) + 0.2 - (mrsa ? 0.3 : 0) - (dbl ? 0.3 : 0) - (broad ? 0.15 : 0);
-    const why = [active ? 'active' : 'NOT active on the isolate', d.need === 'atyp' ? (atyp ? 'atypical cover' : 'no atypical cover') : null, mrsa ? 'unneeded MRSA cover' : null, dbl ? 'unneeded double Gram-negative cover' : null, broad ? 'broader than the risk profile needs' : null].filter(Boolean);
+    const frac = (active ? 0.6 : 0) + (atyp ? 0.2 : 0) + (beta ? 0.2 : 0) - (mrsa ? 0.3 : 0) - (dbl ? 0.3 : 0) - (broad ? 0.15 : 0);
+    const why = [active ? 'active' : 'NOT active on the isolate', duo ? (atyp ? 'atypical cover' : 'no atypical cover') : null, beta ? null : 'no active beta-lactam', mrsa ? 'unneeded MRSA cover' : null, dbl ? 'unneeded double Gram-negative cover' : null, broad ? 'broader than the risk profile needs' : null].filter(Boolean);
     return { frac, detail: `${reg.map(r => r.drug + ' ' + r.route).join(' + ')}: ${why.join(', ')}` };
   }),
   deescalate: () => C('inf_deesc', 'Regimen narrowed to a targeted active agent within 24 h of the antibiogram', 16, 'ssc2026', p => {
@@ -606,11 +607,11 @@ export const infCriteria = {
   }),
 };
 const wardInit = (p) => { p.ward = new Ward(p.scenario.ward, { body: p.body, spec: p.spec, seed: p.seed }); };
-const infScore = (timingH, durRef, extra = []) => () => [infCriteria.cultures(), infCriteria.timing(timingH), infCriteria.empiric(), infCriteria.deescalate(), infCriteria.oralSwitch(), infCriteria.duration(durRef), infCriteria.outcome(), ...extra.map(k => infCriteria[k]())];
+const infScore = (timingH, durRef, extra = [], empiricRef) => () => [infCriteria.cultures(), infCriteria.timing(timingH), infCriteria.empiric(empiricRef), infCriteria.deescalate(), infCriteria.oralSwitch(), infCriteria.duration(durRef), infCriteria.outcome(), ...extra.map(k => infCriteria[k]())];
 
 SCENARIOS.inf_pyelo = {
   id: 'inf_pyelo', title: 'Pyelonephritis with bacteraemia', difficulty: 'beginner', durationS: 3600, kind: 'Infectiology',
-  summary: 'A 46-year-old woman with two days of burning micturition, now 39 C, rigors and right flank pain. Tachycardic, blood pressure low-normal. Sample, treat, read the antibiogram and decide how long.',
+  summary: 'A 46-year-old woman with two days of burning micturition, now 38.5 C, rigors and right flank pain. Tachycardic, blood pressure low-normal. Sample, treat, read the antibiogram and decide how long.',
   spec: { sex: 'F', age: 46, heightCm: 165, weightKg: 68, causes: [] },
   ward: {
     source: 'urine', bacteraemic: true, ttpH: 10, b0: 1, s0: 0.7, sbp0: 124, creat0: 70, mrsaRisk: false, mdrRisk: false, oral: true,
@@ -632,19 +633,21 @@ SCENARIOS.inf_cap = {
   ward: {
     source: 'sputum', bacteraemic: false, ttpH: 14, b0: 1, s0: 0.74, sbp0: 132, lung: true, creat0: 95, need: 'atyp', mrsaRisk: false, mdrRisk: false, oral: true,
     targeted: ['amoxicillin', 'ceftriaxone', 'cefotaxime'],
-    duration: { lo: 5, hi: 7, zeroAfter: 5 }, cxr: 'cxr_rll',
+    duration: { lo: 5, hi: 7, zeroAfter: 5 }, cxr: 'cxr_rll_rml',   // at least 5 days in severe CAP (REF ats_cap2025), more than 7 only for a complication (REF dinh2025_cap); two lobes: the third minor criterion of severe CAP, with the breathing rate and the confusion (REF metlay2019)
     isolate: { name: 'Streptococcus pneumoniae', group: 'S_pneumoniae', mic: { benzylpenicillin: 0.03, ampicillin: 0.03, amoxicillin_po: 0.03, cefuroxime_iv: 0.06, cefotaxime: 0.03, ceftriaxone: 0.03, cefepime: 0.06, ertapenem: 0.03, meropenem: 0.016, levofloxacin: 1, moxifloxacin: 0.125, clarithromycin: 8, vancomycin: 0.25 } },
   },
   init: wardInit, timeline: [],
-  score: infScore(1, 'metlay2019'),
-  learning: ['Severe CAP: blood and sputum cultures before treatment; a beta-lactam plus a macrolide (or plus a respiratory fluoroquinolone) covers the pneumococcus and atypical organisms (ATS/IDSA 2019).',
+  score: infScore(1, 'ats_cap2025', [], 'metlay2019'),
+  learning: ['Severe CAP: blood and sputum cultures before treatment; a beta-lactam plus a macrolide (or plus a respiratory fluoroquinolone) covers the pneumococcus and atypical organisms (ATS/IDSA 2019). A fluoroquinolone alone is only for allergy (SPILF/SPLF 2025).',
+    'Severe means one major criterion (septic shock on a vasopressor, or mechanical ventilation) or at least 3 minor ones (ATS/IDSA 2019). He has 3: breathing rate 30, confusion, and more than one lobe on the X-ray.',
+    'Severity also decides the corticosteroid. In severe CAP, ATS 2025 suggests one and SPILF/SPLF 2025 recommends hydrocortisone 200 mg a day, started within 24 h, in critical care. None in influenza, and none when CAP is not severe. This case does not score it.',
     'Penicillin MIC <= 0.06 mg/L is the EUCAST screen: every beta-lactam with a breakpoint is then reported S, so plain amoxicillin is enough.',
     'Levofloxacin is only I against the pneumococcus (S <= 0.001): it needs the high dose. The macrolide is R here and the Legionella antigen is negative: stop it.',
-    'Treat for at least 5 days and until clinically stable; switch to oral once stable and eating.'],
+    'Severe CAP: at least 5 days and until clinically stable (ATS 2025). When it is not severe, 3 days can be enough if the patient is stable by then. Switch to oral once stable and eating.'],
 };
 SCENARIOS.inf_sab = {
   id: 'inf_sab', title: 'Central-line Staphylococcus aureus bacteraemia', difficulty: 'advanced', durationS: 3600, kind: 'Infectiology',
-  summary: 'A 61-year-old man on day 5 after bowel surgery, fed through a central line, has rigors and 38.9 C; the line exit site is red. Sample, cover, find the source and manage the bacteraemia properly.',
+  summary: 'A 61-year-old man on day 5 after bowel surgery, fed through a central line, has rigors and 38.3 C; the line exit site is red. Sample, cover, find the source and manage the bacteraemia properly.',
   spec: { sex: 'M', age: 61, heightCm: 178, weightKg: 95, causes: [] },
   ward: {
     source: null, bacteraemic: true, line: true, lineFloor: 0.4, ttpH: 12, b0: 0.9, s0: 0.62, sbp0: 134, creat0: 85, mrsaRisk: true, mdrRisk: false, oral: false,
@@ -661,7 +664,7 @@ SCENARIOS.inf_sab = {
 };
 SCENARIOS.inf_esbl = {
   id: 'inf_esbl', title: 'Urosepsis with shock: ESBL-producing E. coli', difficulty: 'advanced', durationS: 3600, kind: 'Infectiology',
-  summary: 'A 78-year-old woman (52 kg) from a nursing home, long-term urinary catheter, ESBL E. coli in a urine culture four months ago. Fever, confusion, BP 75/45, cold peripheries. Resuscitate, cover the resistant organism, then target.',
+  summary: 'A 78-year-old woman (52 kg) from a nursing home, long-term urinary catheter, ESBL E. coli in a urine culture four months ago. Fever, confusion, BP 73/44, cold peripheries. Resuscitate, cover the resistant organism, then target.',
   spec: { sex: 'F', age: 78, heightCm: 158, weightKg: 52, causes: [] },
   ward: {
     source: 'urine', bacteraemic: true, ttpH: 9, b0: 1.05, s0: 0.9, sbp0: 122, creat0: 130, mrsaRisk: false, mdrRisk: true, oral: false,

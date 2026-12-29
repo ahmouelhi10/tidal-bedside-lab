@@ -138,7 +138,7 @@ Reviewer: an infectious-diseases physician or clinical microbiologist, ideally w
 - **INF-1 Breakpoints**: compare `BREAKPOINTS` in `src/engine/infection.js` with EUCAST v16.1 (Enterobacterales, S. aureus, S. pneumoniae rows used) and the inference rules in `categorize()` (cefoxitin for staphylococcal beta-lactams with MSSA cephalosporins reported I, pneumococcal penicillin screen, "-" reported R).
 - **INF-2 Doses**: the `ABX` catalogue shows the EUCAST v16.1 standard/high dosages, gentamicin 6-7 mg/kg and amikacin 25-30 mg/kg of actual weight, vancomycin loading 25 mg/kg (max 3 g). Decide whether an adjusted body weight should be shown in obesity and whether renal dose adjustment must be modelled.
 - **INF-3 Cases**: the four isolates' MICs are invented. Check that each antibiogram is plausible and that the expected management is what you would teach (pyelonephritis with bacteraemia, severe CAP, line-related MSSA bacteraemia, ESBL urosepsis with shock).
-- **INF-4 Scoring**: criteria in `infCriteria` (`src/engine/scenarios.js`): cultures before antibiotics, time to first dose (1 h / 3 h), empirical activity and unneeded MRSA / double Gram-negative cover, narrowing within 24 h of the antibiogram, oral switch once stable, duration bands (7 days BALANCE, >= 5 days CAP, 14 days from clearance for SAB), line removal, follow-up cultures, TTE, 30 mL/kg fluids (actual weight, or adjusted body weight above BMI 30), lactate, carbapenem for ESBL bacteraemia.
+- **INF-4 Scoring**: criteria in `infCriteria` (`src/engine/scenarios.js`): cultures before antibiotics, time to first dose (1 h / 3 h), empirical activity, both halves of the regimen in severe CAP, unneeded MRSA / double Gram-negative cover, narrowing within 24 h of the antibiogram, oral switch once stable, duration bands (7 days BALANCE, >= 5 days CAP, 14 days from clearance for SAB), line removal, follow-up cultures, TTE, 30 mL/kg fluids (actual weight, or adjusted body weight above BMI 30), lactate, carbapenem for ESBL bacteraemia.
 - **INF-5 Course model**: the host-course constants listed in VALIDATION section 2 (stability within 1-4 days on active therapy, ICU within 3 days untreated, relapse after 3 days of therapy).
 - **INF-6 Not covered**: AWaRe categories (source not retrievable), allergy, drug toxicity and levels, C. difficile, local resistance rates.
 
@@ -271,6 +271,24 @@ Two cases, two drugs and the echo module still pointed at superseded editions. N
 | The 2025 guideline grades RV size and TAPSE as mildly, moderately or severely abnormal, and gives an RA pressure of 20 mmHg to an IVC above 25 mm that does not move and shows spontaneous contrast or colour reflux. The app asks only for normal or dilated, and for 3, 8 or 15 mmHg. Is that enough for a focused echo? | |
 | Without a risk of multidrug resistance, the app takes marks off for a second Gram-negative agent; with that risk (the ESBL case) the senior plan adds amikacin to meropenem until the susceptibilities are known. Both rest on the 2021 sepsis guideline. The 2026 recommendations page says nothing on two Gram-negative agents. Keep both? | |
 | The line-infection case takes the MRSA risk as high (hospital onset, central line, day 5 after bowel surgery) and teaches vancomycin until the antibiogram. The 2026 page lists colonisation, previous infection, long broad-spectrum treatment and a long stay where the organism is common as the risk factors, and the case mentions none of them. Is vancomycin first the right lesson here, or should the case say why the risk is high? | |
+
+## 5l. Severe pneumonia brought to the 2025 guidelines (2026-12-29)
+
+Reviewer: an infectious-diseases or respiratory physician. The pneumonia case (`inf_cap`) cited ATS/IDSA 2019 alone. Two guidelines have appeared since: the ATS update of 2025 (`ats_cap2025`, known here through its abstract and three other public texts, not read itself) and the French one by SPILF and SPLF (`dinh2025_cap`, read). **This time a score and a number on the screen did change.** What was read is in `docs/CLINICAL_REVIEW_NOTES.md`.
+
+- **Severity.** The chart opens at 30 breaths a minute (it was 27, beside a text that said 30) and the X-ray shows two lobes (it was one). With the confusion, that makes the three minor criteria of severe CAP. The slope of the breathing rate is a design value; the time to clinical stability did not move.
+- **Empirical regimen (`inf_empiric`, this case only).** A beta-lactam with a macrolide or with a respiratory fluoroquinolone scores in full: ceftriaxone plus levofloxacin used to lose marks as a second Gram-negative agent. Either half alone keeps 80 % of the criterion: a fluoroquinolone alone used to score in full. The beta-lactam must act on the pneumococcus (cefazolin and ceftazidime do not count). The criterion now cites `metlay2019`.
+- **Duration (`inf_duration`).** The band is still 5 to 7 days. The lower limit now rests on ATS 2025, the upper one on SPILF/SPLF 2025.
+- **Corticosteroid.** In the key points only: no order, no score.
+- **Clinical stability.** Same limits, now credited to the 2007 IDSA/ATS guideline, which gives them.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| ATS 2025 suggests a systemic corticosteroid in severe CAP on low-quality evidence, SPILF/SPLF 2025 recommends hydrocortisone 200 mg a day within 24 h in critical care, and the European guideline of 2023 keeps it for shock. The case explains this and neither offers nor scores it. Should hydrocortisone be an order here, and should it count? | |
+| A beta-lactam alone, or a fluoroquinolone alone, keeps 80 % of the criterion in severe CAP. Is that too mild? | |
+| ATS/IDSA 2019 accepts a macrolide or a respiratory fluoroquinolone beside the beta-lactam; SPILF/SPLF 2025 wants the macrolide and keeps levofloxacin for allergy, and the European guideline of 2023 also suggests the macrolide. The app gives both full marks. Is that right for your learners? | |
+| Once the antibiogram shows a pneumococcus and the Legionella antigen is negative, the case teaches to stop the macrolide at once, as SPILF/SPLF 2025 does. The European guideline of 2023 finds 3 to 5 days reasonable. Keep it? | |
+| ATS/IDSA 2019 uses these minor criteria, with clinical judgement, to decide on a higher level of care, and he opens with an SpO2 of 88 % on air. The case is played on the ward, and neither oxygen nor a transfer is among its orders. Is that acceptable in a case about antibiotics, or should the text say where he is and that he is on oxygen? | |
 
 ## 6. Beyond the items above
 

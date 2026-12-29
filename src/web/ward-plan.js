@@ -1,12 +1,13 @@
 // The infectiology ward done as the guidelines say (display only, pure, no DOM): the plan of each case and, from the ward's
 // state, the next thing to do. The beginner pointer follows it (dock-hint.js); the scripted expert in the tests runs the same plan.
-// Plans follow each case's objectives (Surviving Sepsis 2026, ATS/IDSA 2019, IDSA/ESCMID 2026, EUCAST v16.1, BALANCE).
+// Plans follow each case's objectives (Surviving Sepsis 2026, ATS/IDSA 2019 with ATS 2025, IDSA/ESCMID 2026, EUCAST v16.1, BALANCE).
+// or: the drugs that do the job of a drug in the plan. Once the learner's treatment is active on the germ, the pointer does not ask for a second one.
 
 export const WARD_PLANS = Object.freeze({
-  inf_pyelo: { samples: ['blood', 'blood', 'urine'], orders: ['labs'], empiric: [['ceftriaxone', 'iv', 'std']], targeted: null, oral: ['ciprofloxacin', 'std'], days: 7 },
-  inf_cap: { samples: ['blood', 'blood', 'sputum', 'uag'], orders: ['labs', 'cxr'], empiric: [['ceftriaxone', 'iv', 'std'], ['clarithromycin', 'iv', 'std']], targeted: [['amoxicillin', 'iv', 'high']], oral: ['amoxicillin', 'high'], days: 5 },
+  inf_pyelo: { samples: ['blood', 'blood', 'urine'], orders: ['labs'], empiric: [['ceftriaxone', 'iv', 'std']], or: { ceftriaxone: ['amoxiclav', 'piptazo', 'cefazolin', 'cefuroxime', 'cefotaxime', 'ceftazidime', 'cefepime', 'ertapenem', 'meropenem', 'ciprofloxacin', 'levofloxacin', 'gentamicin', 'amikacin'] }, targeted: null, oral: ['ciprofloxacin', 'std'], days: 7 },
+  inf_cap: { samples: ['blood', 'blood', 'sputum', 'uag'], orders: ['labs', 'cxr'], empiric: [['ceftriaxone', 'iv', 'std'], ['clarithromycin', 'iv', 'std']], or: { ceftriaxone: ['amoxicillin', 'amoxiclav', 'piptazo', 'cefuroxime', 'cefotaxime', 'cefepime', 'ertapenem', 'meropenem'], clarithromycin: ['levofloxacin', 'moxifloxacin'] }, targeted: [['amoxicillin', 'iv', 'high']], oral: ['amoxicillin', 'high'], days: 5 },
   inf_sab: { samples: ['blood', 'blood'], orders: ['labs'], empiric: [['vancomycin', 'iv', 'std']], targeted: [['flucloxacillin', 'iv', 'std']], oral: null, days: 14, fromClearance: true, line: true },
-  inf_esbl: { samples: ['blood', 'blood', 'urine'], orders: ['lactate', 'fluids30'], empiric: [['meropenem', 'iv', 'std'], ['amikacin', 'iv', 'std']], targeted: [['meropenem', 'iv', 'std']], oral: null, days: 7 },
+  inf_esbl: { samples: ['blood', 'blood', 'urine'], orders: ['lactate', 'fluids30'], empiric: [['meropenem', 'iv', 'std'], ['amikacin', 'iv', 'std']], or: { amikacin: ['gentamicin'] }, targeted: [['meropenem', 'iv', 'std']], oral: null, days: 7 },
 });
 export const OBSERVE_H = 72;              // after the last dose: watch for a relapse before ending the case
 export const STEP_H = 4;                  // time moves on in steps of this many hours while nothing is due
@@ -24,7 +25,8 @@ export function wardStep(w, id) {
     return w.h >= stopAt + OBSERVE_H ? { act: { type: 'ward.finish' }, why: 'dh_w_end' } : { act: { type: 'ward.advance', hours: STEP_H }, why: 'dh_w_wait' };
   }
   const rx = (d) => ({ type: 'ward.rx.start', drug: d[0], route: d[1], dose: d[2] });
-  if (!m.ast || !plan.targeted) for (const d of plan.empiric) if (!w.courses.some(c => c.drug === d[0]) && !(m.ast && plan.targeted)) return { act: rx(d), why: 'dh_w_empiric' };
+  const given = (d) => w.courses.some(c => c.drug === d[0] || (w.firstActiveH !== null && plan.or?.[d[0]]?.includes(c.drug)));
+  if (!m.ast || !plan.targeted) for (const d of plan.empiric) if (!given(d)) return { act: rx(d), why: 'dh_w_empiric' };
   if (plan.line && m.gram !== null && w.lineIn) return { act: { type: 'ward.order', what: 'remove_line' }, why: 'dh_w_line' };
   if (plan.line && m.gram !== null && !ordered.includes('tte')) return { act: { type: 'ward.order', what: 'tte' }, why: 'dh_w_tte' };
   if (plan.line && m.firstPosSampleH !== null && w.h >= m.firstPosSampleH + 48 && w.samples.filter(x => x.kind === 'blood' && x.h >= m.firstPosSampleH + 48).length < 2)

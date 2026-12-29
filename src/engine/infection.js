@@ -110,7 +110,7 @@ export const ABX = {
                    bp: { Enterobacterales: '-', S_pneumoniae: 'clarithromycin', S_aureus: null }, atyp: true },
 };
 export const ABX_KEYS = Object.keys(ABX);
-const BETA = new Set(['penicillin', 'cephalosporin', 'carbapenem']);
+export const BETA = new Set(['penicillin', 'cephalosporin', 'carbapenem']);   // the beta-lactam classes
 
 /** EUCAST category of an MIC against a breakpoint row. */
 export function interpret(mic, row) {
@@ -199,7 +199,7 @@ const HOST_TAU_H = 24;                      // host response lags the burden (RE
 const ERADICATE = 0.002;                    // burden below which stopping therapy does not relapse (REF design)
 const ORAL_UNSTABLE = 0.6;                  // oral activity when the patient is too sick to absorb reliably (REF design)
 
-/** Clinical stability: temperature <= 37.8 C, HR <= 100, RR <= 24, SBP >= 90, SpO2 >= 90 %, normal mentation, eating. REF metlay2019 */
+/** Clinical stability: temperature <= 37.8 C, HR <= 100, RR <= 24, SBP >= 90, SpO2 >= 90 %, normal mentation, eating. REF mandell2007, dinh2025_cap (the ATS/IDSA text of 2019 asks for stability and gives no limits) */
 export function isStable(v) { return v.temp <= 37.8 && v.hr <= 100 && v.rr <= 24 && v.sbp >= 90 && v.spo2 >= 90 && v.alert && v.eating; }
 
 export class Ward {
@@ -223,7 +223,7 @@ export class Ward {
     const temp = 36.9 + 2.5 * s + 0.2 * Math.sin((this.h - 6) / 24 * 2 * Math.PI) * s;   // evening peak (REF design)
     const hr = 76 + 48 * s;
     const sbp = (d.sbp0 ?? 128) - 58 * s ** 1.6 + 14 * fl;
-    const rr = 15 + 13 * s * (d.lung ? 1.25 : 1);
+    const rr = 15 + 13 * s * (d.lung ? 1.6 : 1);                                      // pneumonia: 30/min at the start, the limit of severe CAP (REF metlay2019; the slope REF design)
     const spo2 = 97 - (d.lung ? 12 : 3) * s;
     const lactate = 1.0 + 3.6 * Math.max(0, s - 0.45) / 0.55 - 0.6 * fl * (s > 0.45 ? 1 : 0);
     return { temp: +temp.toFixed(1), hr: Math.round(hr), sbp: Math.round(sbp), dbp: Math.round(0.6 * sbp), rr: Math.round(rr), spo2: Math.round(Math.min(99, spo2)),

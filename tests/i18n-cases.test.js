@@ -5,6 +5,7 @@ import fs from 'node:fs';
 globalThis.document ??= { documentElement: {} };                 // setLang() sets the page language
 const { setLang, scenarioText, critName, CRITERION_FR, errText, t } = await import('../src/web/i18n.js');
 const { SCENARIOS, scenarioList } = await import('../src/engine/scenarios.js');
+const { Patient } = await import('../src/engine/patient.js');
 
 test('every case has a French summary and as many French objectives as English ones', () => {
   setLang('fr');
@@ -59,6 +60,21 @@ test('a French learner reads the same numbers as an English one, in every case t
   }
   setLang('en');
   assert.ok(n > 400, `only ${n} pairs compared`); assert.deepEqual(bad, []);   // doses were once corrected in English only: lipid over 2-3 min, adrenaline "within 5 min"
+});
+
+test("a ward patient's text gives the numbers that their chart opens with", () => {
+  const READ = { temp: /(\d+(?:[.,]\d+)?) °?C\b/, rr: /\b(?:RR|FR) (\d+)/, spo2: /SpO2 (\d+) %/, bp: /\b(?:BP|PA) (\d+\/\d+)/ }; let n = 0;
+  for (const lang of ['en', 'fr']) {
+    setLang(lang);
+    for (const [id, sc] of Object.entries(SCENARIOS)) if (sc.ward) for (const seed of [1, 2, 3]) {
+      const text = scenarioText({ id, title: sc.title, summary: sc.summary, learning: sc.learning }).summary, v = new Patient({ ...sc.spec }, { seed, scenario: sc }).ward.vitals();
+      const chart = { ...v, bp: `${v.sbp}/${v.dbp}` };
+      for (const [k, re] of Object.entries(READ)) { const m = text.match(re); if (m) { n++; assert.equal(m[1].replace(',', '.'), String(chart[k]), `${id}, ${lang}: ${k}`); } }
+    }
+  }
+  assert.ok(n >= 30, `only ${n} numbers compared`);                    // the pneumonia text said 30 breaths a minute beside a chart that showed 27
+  for (const [lang, lobes] of [['en', /lower and middle lobe/], ['fr', /lobes inférieur et moyen/]]) { setLang(lang); assert.match(t('wd_f_' + SCENARIOS.inf_cap.ward.cxr), lobes); }
+  setLang('en');
 });
 
 test('a score line whose target changes from case to case changes in French too', () => {

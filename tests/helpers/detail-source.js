@@ -67,7 +67,7 @@ export const JOINED = [
   '5/5: plax, psax, a4c, subcostal, ivc', '2/5: plax, ivc', 'plax > psax > a4c > subcostal > ivc',
   'lvef 15 (14.8), tapse 20 (20.1), ivc_max 18 (18.3), ivc_min 13 (13.2)', 'lvef -, tapse -, ivc_max -, ivc_min -, effusion -', 'lvef 83 (83), tapse -, ivc_max 19 (18.8), ivc_min 14 (14.2), effusion 13 (13.1)',
   'lv hyperkinetic, rv normal, rap 8, peri tamponade', 'lv severely_hypokinetic (expected hyperkinetic), rv dilated (expected normal), rap na (expected 3), peri effusion (expected none)', 'lv - (expected normokinetic), rv - (expected dilated), rap - (expected 15), peri - (expected tamponade)',
-  'ceftriaxone iv + clarithromycin iv: active, atypical cover', 'piptazo iv: NOT active on the isolate, no atypical cover, unneeded MRSA cover, unneeded double Gram-negative cover, broader than the risk profile needs',
+  'ceftriaxone iv + clarithromycin iv: active, atypical cover', 'levofloxacin iv: active, atypical cover, no active beta-lactam', 'piptazo iv: NOT active on the isolate, no atypical cover, unneeded MRSA cover, unneeded double Gram-negative cover, broader than the risk profile needs',
   'epinephrine 500 30 s after onset, 0.5 mg IM', 'epinephrine 200 30 s after onset, 200 mcg IM (0.5 mg is the dose)', 'epinephrine 50 30 s after onset, 50 mcg IV titrated', 'epinephrine 1000 30 s after onset, 1000 mcg IV in one bolus (titrate 20-50 mcg, or give 0.5 mg IM)',
   'lipid 83 21 s after onset (1.5 mL/kg)', 'phenylephrine 15 s after the fall', 'cpap at 1 min', 'glucose 20 at 2 min', 'glucagon 1 at 3 min', 'calciumGluconate 6.6 mmol at 1 min', '1 doses',
   'missed: IV access before induction; Pre-oxygenation FiO2 >= 0.9 for 3 min before induction (40%); Capnography to confirm the tube',

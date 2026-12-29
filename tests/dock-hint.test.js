@@ -215,3 +215,29 @@ test('the infectiology ward: following the pointer plan step by step (ward-plan.
     assert.ok(end, id + ': reaches the end'); assert.equal(Math.round(scoreSession(p).pct), 100, id);
   }
 });
+
+test('the infectiology ward: the pointer asks for an antibiotic only when the treatment still lacks something, whatever the learner chose first', async () => {
+  const { wardStep } = await import('../src/web/ward-plan.js'), { scoreSession } = await import('../src/engine/scenarios.js'), { ABX } = await import('../src/engine/infection.js');
+  const LACKS = /NOT active|no atypical cover|no active beta-lactam/, empiric = p => scoreSession(p).items.find(i => i.id === 'inf_empiric'), seen = { complete: 0, completed: 0 };
+  const follow = (id, mine) => {                                         // the learner starts these, then does what the pointer says, to the end of the stay
+    const p = scen(id, 7), asked = []; let own = null;
+    for (let n = 0; n < 2000; n++) {
+      const { act, why } = wardStep(p.ward, id);
+      if (act.type === 'ward.finish') return { p, own, asked, after: empiric(p) };
+      if (act.type === 'ward.rx.start' && !own) { for (const [drug, dose] of mine) assert.ok(p.dispatch({ type: 'ward.rx.start', drug, route: 'iv', dose }).ok); own = empiric(p); continue; }
+      if (why === 'dh_w_empiric') asked.push(act.drug);
+      assert.notEqual(p.dispatch(act).ok, false, `${id}: ${JSON.stringify(act)}`);
+    }
+    assert.fail(`${id}, ${JSON.stringify(mine)}: the pointer never ends the case`);
+  };
+  for (const id of ['inf_pyelo', 'inf_cap', 'inf_sab', 'inf_esbl']) for (const [drug, a] of Object.entries(ABX)) for (const dose of ['std', 'high']) if (a.dose.iv?.[dose]) {
+    for (const second of id === 'inf_cap' && !a.atyp ? [null, ['clarithromycin', 'std'], ['levofloxacin', 'high']] : [null]) {
+      const { p, own, asked, after } = follow(id, [[drug, dose], ...(second ? [second] : [])]), who = `${id}, ${drug} ${dose}${second ? ' + ' + second[0] : ''} (${own.detail}), then ${asked}`;
+      if (!LACKS.test(own.detail)) { assert.ok(after.frac >= own.frac - 1e-9, who + ': the pointer cost marks'); if (id === 'inf_pyelo' || id === 'inf_cap') assert.deepEqual(asked, [], who); seen.complete++; }   // it used to add ceftriaxone to cefotaxime, and a macrolide to levofloxacin
+      else { assert.ok(asked.length > 0 && !LACKS.test(after.detail), who); seen.completed++; }
+      assert.ok(asked.filter(d => ABX[d].cls === 'aminoglycoside').length + (a.cls === 'aminoglycoside') <= 1, who + ': a second aminoglycoside');
+      const s = p.ward.summary(); assert.ok(s.cured && !s.relapse && !s.icu, who + ': ' + JSON.stringify(s));
+    }
+  }
+  assert.ok(seen.complete >= 80 && seen.completed >= 60, JSON.stringify(seen));
+});

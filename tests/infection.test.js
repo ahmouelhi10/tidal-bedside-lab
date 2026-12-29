@@ -151,6 +151,24 @@ test('stewardship scoring separates good from poor practice', () => {
   const s = scoreSession(noLine); assert.equal(item(s, 'inf_line').frac, 0); assert.ok(s.pct < 75, String(s.pct));
 });
 
+test('the pneumonia is severe by the definition that decides its treatment, and the regimens recommended for it score in full', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {                                  // at least 3 minor criteria (REF metlay2019, Table 1), and they are on the screen
+    const p = scen('inf_cap', seed), v = p.ward.vitals(), lobes = new Set(D(p, { type: 'ward.order', what: 'cxr' }).finding.split('_').slice(1));
+    assert.ok(v.rr >= 30 && !v.alert && lobes.size > 1, JSON.stringify([v, [...lobes]]));
+  }
+  const run = (opts) => { const p = scen('inf_cap', 1); wardExpert(p, 'inf_cap', opts); const s = scoreSession(p); return k => s.items.find(i => i.id === k).frac; };
+  const empiric = (...drugs) => run({ empiric: drugs })('inf_empiric');
+  const cro = ['ceftriaxone', 'iv', 'std'], cla = ['clarithromycin', 'iv', 'std'], lev = ['levofloxacin', 'iv', 'high'], mox = ['moxifloxacin', 'iv', 'std'];
+  for (const second of [cla, lev, mox]) assert.equal(empiric(cro, second), 1, 'ceftriaxone + ' + second[0]);        // a beta-lactam with a macrolide or a respiratory fluoroquinolone
+  for (const one of [cro, lev, mox]) { const f = empiric(one); assert.ok(f >= 0.5 && f <= 0.8, one[0] + ' alone: ' + f); }   // half of it
+  assert.ok(empiric(cla) <= 0.3, 'a macrolide alone, resistant here');
+  assert.ok(empiric(['cefazolin', 'iv', 'high'], lev) <= 0.8, 'cefazolin does not act on the pneumococcus: it is not the beta-lactam half');
+  assert.ok(empiric(cro, cla, ['gentamicin', 'iv', 'std']) <= 0.7, 'a second Gram-negative agent still costs');
+  assert.ok(empiric(cro, lev, ['gentamicin', 'iv', 'std']) <= 0.7, 'also beside a fluoroquinolone');
+  for (const days of [5, 6, 7]) assert.equal(run({ days })('inf_duration'), 1, days + ' days');                      // severe: at least 5 days (REF ats_cap2025), more than 7 only for a complication (REF dinh2025_cap)
+  for (const days of [3, 14]) assert.ok(run({ days })('inf_duration') <= 0.1, days + ' days');
+});
+
 test('every infectiology criterion cites a registry entry and only applies once it can be judged', () => {
   const p = scen('inf_pyelo', 1);
   const ids = scoreSession(p).items.map(i => i.id);
