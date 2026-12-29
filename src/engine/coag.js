@@ -31,7 +31,11 @@ export const inrOf = (factors) => Math.pow(clamp(factors, 0.03, 1.5), -0.42);
 /** aPTT (s), normal ~30 s. REF textbook, design */
 export const apttOf = (factors) => 30 * Math.pow(clamp(factors, 0.03, 1.5), -0.35);
 
-/** In-vivo enzyme activity: ~10 % lower per degree C below 37 (REF wolberg2004); at pH 7.2 about half (REF meng2003). */
+/** In-vivo haemostasis against cold and acid. Cold: between 33 and 37 C the measured defect is platelet aggregation and
+ *  adhesion, not enzyme activity, which only falls significantly below 33 C (REF wolberg2004); acid: a pH of 7.0 cuts
+ *  factor VIIa activity by over 90% and VIIa with tissue factor by over 60% (REF meng2003). This function lumps both into
+ *  one number, and its sizes (10 % per degree C, half at pH 7.2) are design values, not figures either paper reports:
+ *  REF design, listed in docs/VALIDATION.md and put to a reviewer in docs/CLINICAL_REVIEW.md 5o. */
 export function triadFactor(coreC, ph) {
   const cold = 1 - 0.10 * Math.max(0, 37 - coreC);
   const acid = 1 - 0.5 * clamp((7.4 - ph) / 0.2, 0, 1.4);

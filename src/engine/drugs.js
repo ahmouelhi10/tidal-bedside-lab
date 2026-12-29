@@ -117,7 +117,7 @@ export const DRUGS = {
   remifentanil:   { name: 'Remifentanil', unit: 'mcg', concUnit: 'ng/mL', ref: 'minto1997', kind: 'opioid', c50: 2.0, gamma: 2, ventC50: 0.92, ventGamma: 2, ventEmax: 0.98, brady: 0.25, svrDrop: 0.10 },
   fentanyl:       { name: 'Fentanyl', unit: 'mcg', concUnit: 'ng/mL', ref: 'opentiva', kind: 'opioid', c50: 2.0, gamma: 2, ventC50: 1.3, ventGamma: 2, ventEmax: 0.98, brady: 0.15, svrDrop: 0.05 },
   rocuronium:     { name: 'Rocuronium', unit: 'mg', concUnit: 'ug/mL', ref: 'opentiva', kind: 'nmb', c50: 1.05, gamma: 4 },   // calibrated (REF design): 0.6 mg/kg ~98 % block in ~2 min, 25 % recovery ~34 min; 1.2 mg/kg > 92 % in ~47 s, ~56 min (label: 31 and 73 min)
-  succinylcholine:{ name: 'Succinylcholine', unit: 'mg', concUnit: 'ug/mL', ref: 'label_succ', kind: 'nmb', c50: 0.7, gamma: 3.0, fasc: true },   // calibrated (REF design): 1 mg/kg ~96 % block, > 90 % at ~45 s, 25 % recovery in ~7 min (REF naguib2003)
+  succinylcholine:{ name: 'Succinylcholine', unit: 'mg', concUnit: 'ug/mL', ref: 'label_succ', kind: 'nmb', c50: 0.7, gamma: 3.0, fasc: true },   // calibrated (REF design) to onset ~1 min and recovery 4-6 min (REF label_succ); 1 mg/kg gave acceptable intubating conditions at 60 s in 98 % of patients (REF naguib2003)
   sugammadex:     { name: 'Sugammadex', unit: 'mg', concUnit: 'ug/mL', ref: 'label_sugammadex', kind: 'reversal' },
   naloxone:       { name: 'Naloxone', transit: true, unit: 'mcg', concUnit: 'ng/mL', ref: 'design', kind: 'antagonist', kn: 1.0 },
   epinephrine:    { name: 'Epinephrine', transit: true, unit: 'mcg', concUnit: 'ng/mL', ref: 'aha2025_part9', kind: 'pressor', tHalf: 2.5, vPerKg: 0.15, a1C50: 6, b1C50: 1.5, chronoC50: 1.0, hrAdd: 60, svrEmax: 0.70, inotEmax: 0.9, venEmax: 0.15, escape: 20 },

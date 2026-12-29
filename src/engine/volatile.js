@@ -9,8 +9,10 @@
 // High fresh-gas flow: the inspired fraction equals the dial (no rebreathing), times the share that reaches the patient.
 import { clamp } from './util.js';
 
-/** Agent constants. MAC at 40 years (REF label_sevoflurane 2.05 %, label_isoflurane 1.15 % at ~44, label_desflurane 6.0 % at
- *  ~45, mapleson1996 nitrous oxide 104 %), falling ~6 % per decade (REF mapleson1996). Blood/gas and tissue/blood partition
+/** Agent constants. MAC at 40 years: sevoflurane 2.05 % and desflurane 6.2 % from the labels (REF label_sevoflurane 2.05 %,
+ *  label_desflurane 6.0 % at ~45); isoflurane 1.17 % and nitrous oxide 104 % are Mapleson's own MAC40 values (REF
+ *  mapleson1996, which also gives sevoflurane 1.80 % and desflurane 6.6 %). The age correction below is his published
+ *  equation unchanged, b = -0.00269 per year from 40, i.e. ~6 % per decade (REF mapleson1996). Blood/gas and tissue/blood partition
  *  coefficients (vessel-rich, muscle, fat) are textbook values (REF eger1974). Desflurane and isoflurane are pungent:
  *  airway irritation with a face mask (REF label_desflurane). Volatile agents trigger malignant hyperthermia, nitrous oxide
  *  does not (REF hopkins2021). */

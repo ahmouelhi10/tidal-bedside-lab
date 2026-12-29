@@ -322,6 +322,17 @@ Five entries whose abstracts were then read moved out of UNVERIFIED (now 5, from
 | Natural sleep raises the apnoeic CO2 threshold by 4.5 mmHg in the engine (a design value). The measured rises are smaller: 1.4 +/- 2.4 Torr in REM hypoxaemic episodes and 2.8 +/- 2.1 Torr during 90 s of voluntary hypoventilation in normal subjects (REF catterall1985, in chronic bronchitis and emphysema rather than normal sleep). Should 4.5 come down, and to what? | |
 | Cockcroft-Gault is implemented as (140 - age) x weight x 0.85 (women) / (72 x creatinine mg/dL), and the ward cases dose antibiotics from it. The abstract confirms the 15%-less-in-females factor and that age and weight belong in the formula, but prints the formula itself only as "see article". Is the implemented form correct as written? | |
 
+## 5o. Numbers checked against the abstracts (2026-12-29)
+
+Reviewer: any of the above. The citations whose quoted figures could be checked were read in their PubMed abstracts and the registry now carries the measured values. Two claims were wrong and are corrected in the text, and two design values they were propping up need a ruling.
+
+Corrected: the succinylcholine entry said "ED95 about 0.3 mg/kg" and claimed a 90% twitch recovery at about 10 minutes. Naguib 2003 reports neither: the dose giving acceptable intubating conditions at 60 s is 0.24 mg/kg in 90% of patients and **0.56 mg/kg in 95%**, and the paper measures intubating conditions, not block depth or recovery. The coagulation entry said enzyme activity falls about 10% per degree C below 37 C. Wolberg 2004 found the opposite between 33 and 37 C: enzyme activity and platelet activation were **not** significantly reduced, while platelet aggregation and adhesion were, so the bleeding at mildly low temperatures is a platelet adhesion defect; both fall only below 33 C.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| `triadFactor` in `coag.js` cuts in-vivo clotting by 10% per degree C below 37, so a patient at 33 C clots at 60% of normal. The paper behind it found no significant enzyme loss at 33 C, only a platelet adhesion defect. Is a 40% loss of haemostasis at 33 C about right for teaching, and should the model separate the platelet defect from the enzyme one? | |
+| The same function halves clotting at pH 7.2. Meng 2003 measured pH 7.4 to 7.0, where factor VIIa lost over 90% of its activity and VIIa with tissue factor over 60%. Is halving at 7.2 a fair interpolation? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.
