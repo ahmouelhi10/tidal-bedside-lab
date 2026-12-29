@@ -468,7 +468,7 @@ export class Patient {
         Object.assign(this.crises.pace, { on: ev.on, rate: ev.rate ?? this.crises.pace.rate, mA: ev.mA ?? this.crises.pace.mA });
         return { ok: true, threshold: undefined };
       }
-      case 'procedure.arterial_line': {                                // ultrasound raises first-pass success (REF gu2016); time REF design
+      case 'procedure.arterial_line': {                                // ultrasound raises first-pass success (REF gu2014); time REF design
         const ok = this.rngS.chance(ev.us ? 0.9 : 0.65);
         this.pendingEvents.push({ at: t + (ev.us ? 120 : 180), run: p => { if (ok) { p.flags.aline = true; p.notes.push({ t: p.t, text: 'arterial line in place' }); } else p.notes.push({ t: p.t, text: 'arterial line: failed attempt' }); } });
         return { ok: true, willTakeS: ev.us ? 120 : 180 };
