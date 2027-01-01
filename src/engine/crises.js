@@ -14,7 +14,8 @@ export const LA_TOXIC = Object.freeze({ lidocaine: { cns: 5, cv: 20 }, bupivacai
 /** Pacing: capture needs a current above the patient's threshold, typically 50-100 mA through pads (REF erc2025, textbook);
  *  the threshold rises with body mass (REF design). */
 /** Torsades de pointes risk rises steeply once the QTc passes 500 ms, more so with bradycardia and pauses; magnesium
- *  suppresses it without shortening the QT (REF drew2010). Hazard per minute; sizes REF design. */
+ *  2 g IV suppresses it whatever the serum magnesium, by a mechanism the statement calls unknown (REF drew2010, full text
+ *  read 2027-01-01: it does NOT say the magnesium works without shortening the QT). Hazard per minute; sizes REF design. */
 export const TDP = Object.freeze({ qtcOnset: 480, h500: 0.05, scaleMs: 30, mgC50: 0.04, mgMax: 0.9 });
 export const paceThreshold = (bmi) => clamp(45 + 0.8 * (bmi - 25), 35, 110);
 

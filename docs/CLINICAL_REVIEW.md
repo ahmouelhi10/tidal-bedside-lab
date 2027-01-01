@@ -390,6 +390,36 @@ These seventeen are the only remaining gap in the evidence base, and closing the
 | Does anyone on this project have institutional access to Anesthesiology, the New England Journal of Medicine, the European Heart Journal or the British Journal of Anaesthesia? Eleven of the seventeen would fall to a single afternoon with a university login, and the list above says exactly which page to open. | |
 | The ESC guideline pages state that ESC guideline content may not be used in software tools or generative-AI models, or transformed into them, without a formal licence agreement. This project paraphrases figures from four ESC documents in `references.js` and cites them in code comments. Whether ordinary citation of published figures falls inside that sentence is a question for someone qualified to answer it, not for this file. | |
 
+## 5r. The ten correction notices, chased (2027-01-01)
+
+Ten of the papers the engine cites carry a published correction, and the registry recorded every one of them as unread. They were chased on 2027-01-01. **None of the ten could be read**, and the reason is worth stating precisely, because "unread" reads like negligence and this is not that.
+
+What PubMed holds for a correction notice is a bibliographic stub: title, journal, volume, page, DOI, sometimes the authors. It holds no abstract for any of the ten, because a correction notice has no abstract. None of the ten has a copy in PubMed Central: the identifier converter answers "Identifier not found in PMC" for every one of them that has a PMID at all. So the only copy of every notice sits on its publisher's page, and those refuse automated reading - Springer redirected twice to a sign-in, CORE answered 403, the Cologne repository timed out, and the publishers behind the other eight (the AHA, Elsevier, Oxford, Wolters Kluwer, the NEJM) had already refused this project during 5q.
+
+One thing the chase did settle: the citations. PubMed's own `CommentsCorrections` field was fetched for all ten cited papers, and every correction citation printed in `references.js` matches it. Four of the ten notices - the 1996, 2010 and 2013 ones - are linked from the paper's record but have no separate PubMed entry of their own, so for those there is not even a stub to read.
+
+| Reference | The notice | In PubMed | What the app leans on the paper for | Exposure if the notice moved a figure |
+|---|---|---|---|---|
+| `drew2010` | Circulation 2010;122(8):e440 | linked only | the whole torsade module: the QTc risk curve, the magnesium effect, three scored criteria | **highest of the ten** |
+| `ers2021_special` | Resuscitation 2021;167:91-92 (PubMed 34479028) | stub, no abstract | the hyperkalaemia doses and the 6.5 mmol/L emergency threshold | **high**, and the figures were read in the authorised German edition, which went to press before this corrigendum |
+| `ssc2026` | Intensive Care Med 2026;52:1411-1413 (PubMed 42084789) | stub, no abstract | most of the sepsis criteria (cultures, the first dose, 30 mL/kg, de-escalation) | **high**; Springer calls it a Publisher Correction, its term for a production error, but the notice itself is behind the sign-in, so that is a label and not a reading |
+| `dinh2025_cap` | Infect Dis Now 2025;55(3):105060 (PubMed 40203773) | stub, no abstract | the severe-CAP regimen and the 3/5/7-day durations | moderate |
+| `esc_htn2018` | Eur Heart J Cardiovasc Pharmacother 2019;5(1):46 (PubMed 30339228) | stub, no abstract | four criteria of the hypertensive emergency case: arterial line, MAP down 20-25 % at one hour, never more than 30 % down | moderate |
+| `esc_acs2023` | Eur Heart J 2024;45(13):1145 (PubMed 38383069) | stub, no abstract | aspirin as a drug entry, the 10-minute ECG, the troponin turnaround | moderate |
+| `villanueva2013` | N Engl J Med 2013;368(24):2341 | linked only | the restrictive transfusion criterion of the variceal case (Hb 7-8, never above 9.5) | low: the 7 g/dL threshold is the trial's headline and Baveno VIII, which the app cites beside it, carries the same figure |
+| `sgarbossa1996` | N Engl J Med 1996;334(14):931 | linked only | the direction of the ST shift drawn in V1-V3 under left bundle branch block (`clinical.js`), plus the three criteria recorded in the registry | low: the criteria here come from the abstract, which PubMed still serves |
+| `farmery1996` | Br J Anaesth 1996;76(6):890 | linked only | one back-fit comment on lung volumes; the desaturation times themselves are design values calibrated to published bands | low |
+| `gan2020` | Anesth Analg 2020;131(5):e241 (PubMed 33094991) | stub, no abstract | **nothing any longer**: the PONV doses now come from `gan2026`, and only a test header still names the 2020 edition | none left |
+
+Nothing here is evidence that any of the ten notices is substantive. Equally, nothing here is evidence that it is not: an unread correction is unread, and the exposure column says what would be at stake, not what is.
+
+**Found while chasing the Drew notice.** Two comments still carried the claim that 5q had already corrected in the registry - that intravenous magnesium suppresses torsade *without shortening the QT*. The statement says only that the mechanism is unknown. `crises.js` said it outright and `dock-hint.js` said the guideline tells you to *keep* potassium at 4.5-5, when the statement offers that as "may be considered", Class IIb, level C. Both comments were corrected on 2027-01-01. No engine number changed.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Ten cited papers carry a correction that nobody on this project has read, and on the evidence above nobody can read without a library card. Is that acceptable for a teaching tool, or should a cited paper whose correction is unreadable be demoted from VERIFIED? This file takes no view. | |
+| Four of them (torsade, hyperkalaemia, sepsis, severe pneumonia) sit under figures the app actually teaches. If one library afternoon is available, those four notices are the four to open, and the table above gives the exact page of each. | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

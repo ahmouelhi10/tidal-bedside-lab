@@ -365,7 +365,7 @@ export function dockTarget(s) {
       return { tab: 'tab_airway', id: 'oxygen', text: s.tx ? s.tx('dh_oxygen') : 'SpO2 under 90 %: give oxygen', why: 'next', act: { ...O2('nrb'), again: true }, inside: s.open === 'tab_airway' };
   }
   const p = s.p;                                             // cardiac arrest, whatever the case: CPR, then for VF/VT a shock every 2 min, adrenaline every 3-5 min (REF aha2025 / erc2025 in the engine)
-  if (s.level === 'beginner' && p && (p.tdpCount || 0) > 0 && !p.arrest?.arrested) {   // torsades on a long QT: keep K 4.5-5, the heart rate up, magnesium repeated if it comes back (REF drew2010 in the engine)
+  if (s.level === 'beginner' && p && (p.tdpCount || 0) > 0 && !p.arrest?.arrested) {   // torsades on a long QT: potassium towards 4.5-5 (REF drew2010 offers this as may be considered, Class IIb), the heart rate up, magnesium repeated if it comes back
     const log = p.log || [], ago = (pred) => { const e = [...log].reverse().find(pred); return e ? p.t - e.t : Infinity; };
     const T = (k, en) => (s.tx ? s.tx(k) : en), at = (tab, k, en, act) => ({ tab, id: 'tdp', text: T(k, en), why: 'next', act, inside: tab === s.open });
     const lab = (p.labResults?.() || []).filter(l => l.values?.k != null).pop(), pending = (p.labs || []).some(l => l.readyAt > p.t && ['abg', 'chem'].includes(l.kind));
