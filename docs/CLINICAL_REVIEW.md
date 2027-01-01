@@ -415,9 +415,10 @@ Nothing here is evidence that any of the ten notices is substantive. Equally, no
 
 **Found while chasing the Drew notice.** Two comments still carried the claim that 5q had already corrected in the registry - that intravenous magnesium suppresses torsade *without shortening the QT*. The statement says only that the mechanism is unknown. `crises.js` said it outright and `dock-hint.js` said the guideline tells you to *keep* potassium at 4.5-5, when the statement offers that as "may be considered", Class IIb, level C. Both comments were corrected on 2027-01-01. No engine number changed.
 
+**Decided 2027-01-02, by the project owner: the ten keep their VERIFIED status.** That status records that the figure the engine uses was checked against the text that was read, and that check still stands. An unread correction does not undo it; it means the check may one day need repeating. Demoting the ten would assert something the evidence above does not support, and would blur the one distinction the three statuses exist to draw - between a figure read at its source and a figure taken on trust. What an unreadable notice calls for is the record, not a lower status: each of the ten entries in `references.js` now names its notice, says it was sought, and says where the chase stopped. A reviewer who disagrees can overturn this.
+
 | Question for the reviewer | Accept / Change / Remove |
 |---|---|
-| Ten cited papers carry a correction that nobody on this project has read, and on the evidence above nobody can read without a library card. Is that acceptable for a teaching tool, or should a cited paper whose correction is unreadable be demoted from VERIFIED? This file takes no view. | |
 | Four of them (torsade, hyperkalaemia, sepsis, severe pneumonia) sit under figures the app actually teaches. If one library afternoon is available, those four notices are the four to open, and the table above gives the exact page of each. | |
 
 ## 6. Beyond the items above

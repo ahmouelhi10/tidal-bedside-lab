@@ -4,6 +4,9 @@
 // status: VERIFIED  = value checked against the primary text/abstract or >= 2 concordant independent sources in the research notes
 //         SECONDARY = taken from a review, library or teaching page; primary not read
 //         UNVERIFIED = design value / textbook recollection; clinical review REQUIRED before any educational claim relies on it
+// A published correction that nobody here could read does NOT lower a status. The status records that the quoted value was checked
+// against the text that WAS read, and an unread notice does not undo that check; it means the check may one day need repeating.
+// Ten entries carry such a notice and each says where the chase stopped (decided 2027-01-02, see docs/CLINICAL_REVIEW.md 5r).
 // pmid: the article itself, resolved against PubMed (author, journal, year, volume and first page all matched). It says the
 //       citation is real and correctly written down. It does NOT say the number quoted in parentheses was read there: that is
 //       what `status` is for. A reviewer can open any of them at https://pubmed.ncbi.nlm.nih.gov/<pmid>/
