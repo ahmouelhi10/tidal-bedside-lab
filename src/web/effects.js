@@ -11,6 +11,27 @@ export const CHECKS = [30, 60, 180, 300];
 /** [key, minimum change worth reporting] */
 const VITALS = [['hr', 8], ['map', 8], ['spo2', 3], ['etco2', 5], ['rr', 4]];
 
+// An infectiology ward stay answers on its own clock. An antibiotic does nothing in five bedside minutes, and what the
+// learner watches is the chart, so these actions are followed over the rounds that come after them: the chart records
+// every 4 h (engine/infection.js), and a course is judged by the next round, the next day and the one after. REF design.
+const WARD_WATCH = new Set(['ward.rx.start', 'ward.rx.stop', 'ward.order']);
+export const WARD_CHECKS = [4, 8, 24];
+const WARD_VITALS = [['hr', 8], ['map', 8], ['spo2', 3], ['rr', 4], ['temp', 0.5], ['lactate', 0.5]];
+/** What this stay's chart reads now: the same numbers the learner sees on the ward card. */
+export function readWard(p) {
+  const v = p.ward?.vitals?.(); if (!v) return null;
+  return { hr: v.hr, map: Math.round(v.dbp + (v.sbp - v.dbp) / 3), spo2: v.spo2, rr: v.rr, temp: v.temp, lactate: v.lactate };
+}
+function diffWard(a, b) {
+  const out = [];
+  for (const [k, min] of WARD_VITALS) {
+    if (a[k] == null || b[k] == null) continue;
+    const d = b[k] - a[k];
+    if (Math.abs(d) >= min) out.push({ k, from: +a[k].toFixed(k === 'temp' || k === 'lactate' ? 1 : 0), to: +b[k].toFixed(k === 'temp' || k === 'lactate' ? 1 : 0), dir: Math.sign(d) });
+  }
+  return out;
+}
+
 export function readVitals(p) {
   const m = p.monitor || {};
   const v = { hr: m.hr ?? null, map: m.map ?? null, spo2: m.spo2 ?? null, etco2: m.etco2 ?? null, rr: m.rr ?? null, rhythm: p.flags?.ecgLeads ? p.arrest?.key : null };
@@ -46,16 +67,47 @@ export function markPrior(changes, slope, elapsed) {
 }
 
 export class EffectWatcher {
-  constructor(report) { this.report = report; this.items = []; this.hist = []; }
-  reset() { this.items = []; this.hist = []; this.acts = []; }
+  constructor(report) { this.report = report; this.items = []; this.hist = []; this.ward = []; }
+  reset() { this.items = []; this.hist = []; this.acts = []; this.ward = []; this.wardActs = []; this.lastWard = null; }
   watch(ev, result, p, label) {
-    if (!WATCH.has(ev.type) || (result && result.ok === false) || !p) return;
+    if (result && result.ok === false) return;
+    if (p?.ward && WARD_WATCH.has(ev.type)) {                          // a ward order is followed over the rounds, not over minutes
+      // Some orders move the chart the instant they are given (fluids raise the pressure and drop the lactate at once), and
+      // this runs AFTER the engine applied it, so reading the chart now would hide part of the order's own effect. The last
+      // reading taken at this same hour, before the order, is the honest baseline; only fall back to now if there is none.
+      const seen = this.lastWard && this.lastWard.h === p.ward.h ? this.lastWard.v : null;
+      const base = seen || readWard(p); if (!base) return;
+      (this.wardActs ??= []).push(p.ward.h); if (this.wardActs.length > 50) this.wardActs.shift();
+      this.ward.push({ label, h0: p.ward.h, base, i: 0, said: false });
+      if (this.ward.length > 6) this.ward.shift();
+      return;
+    }
+    if (!WATCH.has(ev.type) || !p) return;
     (this.acts ??= []).push(p.t); if (this.acts.length > 50) this.acts.shift();
     this.items.push({ label, t0: p.t, base: readVitals(p), slope: trendOf(this.hist, p.t), i: 0, said: false });
     if (this.items.length > 6) this.items.shift();
   }
+  /** The ward items, stepped on the stay's clock rather than the bedside one. */
+  tickWard(p) {
+    const h = p.ward?.h; if (h == null) return;
+    const v = readWard(p); if (v) this.lastWard = { h, v };              // the chart as it stands before the next order
+    for (const w of this.ward) {
+      if (w.i >= WARD_CHECKS.length || h - w.h0 < WARD_CHECKS[w.i]) continue;
+      // the learner can advance the stay by a day in one step, passing several checks at once. The chart can only be read
+      // as it is now, so the line is stamped with the hours that REALLY passed, never with a check that was stepped over.
+      while (w.i < WARD_CHECKS.length && h - w.h0 >= WARD_CHECKS[w.i]) w.i++;
+      const now = readWard(p), at = h - w.h0, last = w.i >= WARD_CHECKS.length;
+      const ch = diffWard(w.base, now), key = ch.map(c => `${c.k}${c.to}`).join(',');
+      // other orders standing over the same hours: the change belongs to the treatment as a whole, not to this one line
+      const others = (this.wardActs || []).filter(x => x >= w.h0 && x <= h).length - 1;
+      if (ch.length && key !== w.lastKey) { this.report({ label: w.label, atH: at, changes: ch, others }); w.said = true; w.lastKey = key; }
+      else if (last && !w.said) this.report({ label: w.label, atH: at, changes: [], others });
+    }
+    this.ward = this.ward.filter(w => w.i < WARD_CHECKS.length);
+  }
   tick(p) {
     if (!p) return;
+    if (p.ward) this.tickWard(p);
     const prev = this.hist[this.hist.length - 1];
     if (prev && p.t < prev.t) this.hist = [];                           // a new case
     if (!prev || p.t - prev.t >= 5 || p.t < prev.t) { this.hist.push({ t: p.t, v: readVitals(p) }); while (this.hist.length && p.t - this.hist[0].t > TREND_S + 30) this.hist.shift(); }

@@ -22,6 +22,9 @@ function patientOf(r) {
 }
 
 const KEY_TIMES = ['monitoring', 'ivAccess', 'oxygen', 'firstDrug', 'airwaySecured', 'cprStart', 'firstShock', 'firstLab'];
+// An infectiology ward stay has none of those: it is measured in hours since admission (engine/timeline.js wardKeyTimes).
+// Blank in every other case, and blank for a ward session stored before the replay recorded them.
+const WARD_TIMES = ['cultures', 'firstAbx', 'lactate', 'fluids', 'source', 'stopped'];
 
 /** Self-assessment sent by the learner after the case: estimated score 0-100 and ANTS ratings 1-4. */
 export function validateSelf(b) {
@@ -57,6 +60,9 @@ export function researchRows(records, salt) {
       self_pct: r.self?.pct ?? '', ...Object.fromEntries(ANTS_CATEGORIES.map(a => ['self_ants_' + a, r.self?.ants?.[a] ?? ''])) };
     for (const kk of KEY_TIMES) row['t_' + kk] = k[kk] == null ? '' : +k[kk].toFixed(1);
     row.key_times_source = fromReplay ? 'replay' : 'raw_log';
+    const w = r.result.wardTimes || null;
+    row.ward_hours = r.result.wardH == null ? '' : r.result.wardH;
+    for (const kk of WARD_TIMES) row['h_' + kk] = w && w[kk] != null ? w[kk] : '';
     for (const id of critIds) row['crit_' + id] = crit[id] ?? '';
     return row;
   });

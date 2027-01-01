@@ -6,6 +6,7 @@ import { BREAKPOINTS, ABX, interpret, categorize, antibiogram, cockcroftGault, d
 import { describeBody } from '../src/engine/anthropometrics.js';
 import { scores, curb65 } from '../src/engine/clinical.js';
 import { scen, mk } from './helpers/bots.js';
+import { EffectWatcher, WARD_CHECKS, readWard } from '../src/web/effects.js';
 import { wardExpert } from './helpers/ward.js';
 
 const INF = ['inf_pyelo', 'inf_cap', 'inf_sab', 'inf_esbl'];
@@ -321,4 +322,64 @@ test('the heart on the echo beats at the rate the bedside shows', async () => {
   assert.equal(Math.round(echoState(p).hr), p.ward.vitals().hr);
   const q = scen('echo_tamponade'); q.run(20);
   assert.equal(Math.round(echoState(q).hr), Math.round(q.circ.hr));
+});
+
+test('a ward order is followed over the rounds of the stay, not over five bedside minutes', () => {
+  const run = (steps) => {
+    const p = scen('inf_cap'), reports = [], w = new EffectWatcher(r => reports.push(r));
+    p.dispatch({ type: 'ward.advance', hours: 8 });
+    const before = readWard(p);
+    assert.ok(before.hr > 100 && before.lactate > 2, `still ill at hour 8: ${JSON.stringify(before)}`);
+    for (const d of ['ceftriaxone', 'clarithromycin']) assert.notEqual(p.dispatch({ type: 'ward.rx.start', drug: d, route: 'iv' }).ok, false);
+    w.watch({ type: 'ward.rx.start', drug: 'ceftriaxone', route: 'iv' }, { ok: true }, p, 'Ceftriaxone + clarithromycin');
+    w.tick(p);
+    assert.deepEqual(reports, [], 'nothing is claimed before a round has passed');
+    for (const st of steps) { p.dispatch({ type: 'ward.advance', hours: st }); w.tick(p); }
+    return { p, reports, before };
+  };
+  assert.deepEqual([...WARD_CHECKS], [4, 8, 24]);
+
+  const { reports, before } = run([4, 4, 16]);
+  const line = reports.at(-1);
+  assert.ok(line, 'the stay reports on the order');
+  assert.equal(line.at, undefined, 'not on the bedside clock');
+  assert.equal(line.atH, 24, 'stamped with the hours that really passed');
+  assert.equal(line.label, 'Ceftriaxone + clarithromycin');
+  assert.ok(line.changes.every(c => ['hr', 'map', 'spo2', 'rr', 'temp', 'lactate'].includes(c.k)), JSON.stringify(line.changes));
+  const lac = line.changes.find(c => c.k === 'lactate');
+  assert.ok(lac && lac.dir < 0 && lac.from === before.lactate, `adequate cover brings the lactate down: ${JSON.stringify(lac)}`);
+
+  // the learner may advance a whole day in one step: the line must read the same, never a 24 h change labelled +4 h
+  const jump = run([24]).reports.at(-1);
+  assert.equal(jump.atH, 24);
+  assert.deepEqual(jump.changes, line.changes, 'the same stay reports the same change however it was advanced');
+});
+
+test('an order that moves the chart at once is measured from before it, not after', () => {
+  const p = scen('inf_pyelo'), reports = [], w = new EffectWatcher(r => reports.push(r));
+  p.dispatch({ type: 'ward.advance', hours: 6 });
+  w.tick(p);                                                             // the watcher has seen the chart at this hour
+  const before = readWard(p);
+  assert.notEqual(p.dispatch({ type: 'ward.order', what: 'fluids30' }).ok, false);
+  const after = readWard(p);
+  assert.ok(after.map > before.map + 5, `fluids lift the pressure the moment they are ordered: ${before.map} -> ${after.map}`);
+
+  w.watch({ type: 'ward.order', what: 'fluids30' }, { ok: true }, p, 'Crystalloid');
+  p.dispatch({ type: 'ward.advance', hours: 24 }); w.tick(p);
+  const line = reports.at(-1);
+  assert.ok(line, 'the order is reported');
+  const map = line.changes.find(c => c.k === 'map');
+  assert.ok(map, `the pressure is among the changes: ${JSON.stringify(line.changes)}`);
+  assert.equal(map.from, before.map, 'measured from the chart as it was BEFORE the order, not after it');
+  assert.notEqual(map.from, after.map, 'otherwise the order hides its own immediate effect');
+});
+
+test('a bedside action during a stay keeps the bedside clock', () => {
+  const p = scen('inf_cap'), reports = [], w = new EffectWatcher(r => reports.push(r));
+  p.dispatch({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, capnography: true } });
+  w.tick(p);
+  w.watch({ type: 'o2.mask', fio2: 0.85, seal: 0.9 }, { ok: true }, p, 'Mask oxygen');
+  p.run(300); w.tick(p);
+  assert.ok(reports.length, 'the bedside action is still followed at the bedside');
+  assert.ok(reports.every(r => r.atH == null && r.at != null), `in seconds, not hours: ${JSON.stringify(reports.map(r => [r.at, r.atH]))}`);
 });

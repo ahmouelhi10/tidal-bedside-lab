@@ -37,7 +37,8 @@ The framework is the five sources of validity evidence of Messick, as applied to
 
 **From the app:**
 - the verified score and each criterion;
-- key action times (monitor, IV access, oxygen, first drug, airway, CPR, first shock, first lab);
+- key action times (monitor, IV access, oxygen, first drug, airway, CPR, first shock, first lab), in seconds from the start;
+- for an infectiology ward stay, the hours since admission at which cultures were taken, the first antibiotic given, a lactate measured, fluids ordered, the source controlled and therapy stopped, plus the length of the stay (`h_*` and `ward_hours`; blank for every other case);
 - closed-loop communication;
 - the self-assessment.
 

@@ -796,6 +796,7 @@ export class UI {
     this.dom.monWrap = el('div', { class: 'monWrap' }, this.monCanvas, this.dom.monAttach);
     this.dom.effList = el('ol', { class: 'eff-list', 'aria-live': 'polite' });
     this.dom.effBox = el('section', { class: 'card effects' }, el('h3', { text: t('eff_title') }), this.dom.effList, el('p', { class: 'muted small eff-empty', text: t('eff_empty') }));
+    this.dom.effEmpty = this.dom.effBox.querySelector('.eff-empty');
     this.effLines.forEach(x => this.dom.effList.append(x));
     this.dom.teach = el('section', { class: 'card teach', hidden: !this.teach });
     this.dom.trend = el('canvas', { class: 'trend', width: 480, height: 150, 'aria-label': t('tr_title') });
@@ -841,6 +842,8 @@ export class UI {
     this.logLines = []; this.dom.logList.replaceChildren(); this.guide = null; this._card = null; this._cardTicks = {}; this.practiceOf = null; this._unseen = 0; this._logBadge(); this.toggleLog(false);
     this.handsOn?.end(); this._cprWarnT = null; this.lastDebrief?.remove(); this.lastDebrief = null;   // no instrument still in hand, no warning timer and no debrief from the last patient
     this.effects.reset(); this.effLines = []; this.dom.effList.replaceChildren(); this.drugClock = {}; this._labsSeen = 0;
+    // a ward stay is followed over its rounds, so the card says what it is waiting for rather than promising minutes
+    if (this.dom.effEmpty) this.dom.effEmpty.textContent = t(this.sim.patient?.ward ? 'eff_empty_ward' : 'eff_empty');
     this.speaker?.reset(); this.bodySound?.stop(); this._talkS = null; this._saidAt = 0; if (this.dom.say) this.dom.say.hidden = true;
     document.querySelectorAll('.ecg12-modal').forEach(m => m.remove());   // the last patient's 12-lead does not stay open
     // free play (physiology lab, instructor): standard monitoring connected from the start; in scored cases it is the learner's job
@@ -1465,7 +1468,7 @@ export class UI {
   toast(msg, bad = false) { const e = this.dom.toast; e.textContent = msg; e.hidden = false; e.classList.toggle('bad', bad); clearTimeout(this._tt); this._tt = setTimeout(() => { e.hidden = true; }, Math.max(3200, Math.min(9000, String(msg).length * 65))); }   // long messages stay long enough to be read
   /** One line of measured effect: "+1 min · Propofol 150 mg: apnoea (RR 12 → 0), EtCO₂ 38 → 0 ↓". */
   effectReport(r) {
-    const when = r.at < 60 ? `+${r.at} s` : `+${r.at / 60} min`;
+    const when = r.atH != null ? t('eff_at_h', { h: r.atH }) : r.at < 60 ? `+${r.at} s` : `+${r.at / 60} min`;
     const name = (k) => t('vl_' + k);
     let text, cls = 'eff';
     if (r.unmonitored) { text = t('eff_unmon'); cls += ' warn'; }
@@ -1580,7 +1583,10 @@ export class UI {
     if (this.dom.monAttach) this.dom.monAttach.hidden = !!(p.flags.ecgLeads || p.flags.spo2Probe || p.flags.capnography);
     if (this.panelOpen && this.tab === 'tab_drugs') { for (const r of this.dom.panel.querySelectorAll('.drug[data-drug]')) { r.classList.toggle('running', (p.drugs?.pk?.[r.dataset.drug]?.rate ?? 0) > 0); const v = r.querySelector('.ddet .dline input')?.value, g = r.querySelector('.dgv'); if (g && v != null && g.dataset.v !== v) { g.dataset.v = v; g.textContent = v + ' ' + g.dataset.unit; } } this._drugCountdowns(p); }   // running infusions stand out
     const sc = p.scenario, T = p.t;
-    const lim = sc ? ' / ' + mmss(sc.durationS) : '', clk = mmss(T) + lim, pz = this.sim.speed === 0 ? ' · ' + t('paused') : '';
+    // an infectiology stay runs in days: the bedside clock against a 60 min case limit says nothing, so show the hour of the
+    // stay instead (engine/infection.js keeps it). The bedside time stays, since drugs given at the bedside still act on it.
+    const lim = p.ward ? ' · ' + t('wd_hours', { h: p.ward.h }) : (sc ? ' / ' + mmss(sc.durationS) : '');
+    const clk = mmss(T) + lim, pz = this.sim.speed === 0 ? ' · ' + t('paused') : '';
     if (this.dom.clock.dataset.v !== clk + pz) { this.dom.clock.dataset.v = clk + pz; this.dom.clock.replaceChildren(el('span', { class: 'clk-l', text: t('time') + ' ' }), mmss(T), el('span', { class: 'clk-d', text: lim }), el('span', { class: 'clk-p', text: pz })); }   // the label, the case length and 'paused' drop out on a phone
     this.dom.speedBtns.forEach(b => b.classList.toggle('on', Number(b.dataset.speed) === this.sim.speed));
     // alarm state: red pulse on cardiac arrest, amber on low saturation (when the probe is on)

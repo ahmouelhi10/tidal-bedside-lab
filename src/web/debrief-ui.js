@@ -67,7 +67,13 @@ export function selfAssess() {
 export function pearls(sections) {
   const tabs = PEARLS_PHASES.map((k, i) => el('button', { class: 'pl-tab', type: 'button', dataset: { k }, text: `${i + 1}. ${t('db_ph_' + k)}` }));
   const bodies = Object.fromEntries(PEARLS_PHASES.map(k => [k, el('section', { class: 'pl-body', hidden: true }, sections[k])]));
-  const show = (k) => { tabs.forEach(b => b.classList.toggle('on', b.dataset.k === k)); for (const [n, b] of Object.entries(bodies)) b.hidden = n !== k; };
+  // the debrief scrolls inside .modal .box, so a new phase has to start at its own top: without this, "Next -> Summary"
+  // opens the next phase already scrolled to the bottom of the one before it
+  const show = (k) => {
+    tabs.forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    for (const [n, b] of Object.entries(bodies)) b.hidden = n !== k;
+    tabs[0].closest('.box')?.scrollTo({ top: 0 });
+  };
   tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.k)));
   const next = (k) => { const i = PEARLS_PHASES.indexOf(k); return i < PEARLS_PHASES.length - 1 ? el('button', { class: 'ghost pl-next', type: 'button', onclick: () => show(PEARLS_PHASES[i + 1]), text: t('db_next') + ' → ' + t('db_ph_' + PEARLS_PHASES[i + 1]) }) : null; };
   for (const k of PEARLS_PHASES) { const n = next(k); if (n) bodies[k].append(n); }
