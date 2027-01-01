@@ -8,6 +8,11 @@ This dossier is meant to be sent as it is to one or two clinicians (a practising
 
 ## 1. How to review
 
+**Short of time?** [CLINICAL_REVIEW_SHEET.md](CLINICAL_REVIEW_SHEET.md) is the 24 items of this pack where a wrong
+number changes a dose the learner is taught to give, or a mark they are given. It takes about 45 minutes and needs no
+access to the code. This file is the whole pack: 23 blocks of constants (section 3) and 72 written-out questions (section 5
+onwards).
+
 1. Read the intended use (INTENDED_USE.md): the simulator teaches decision sequences to residents; it does not predict outcomes for real patients.
 2. For each row in section 3, choose one outcome in the last column of section 4: **Accept** (value is acceptable for teaching), **Change** (give the replacement value and a source), or **Remove** (feature should not ship until sourced).
 3. A reviewer needs no access to the code. Anything marked "tunable" can be changed by a developer in the named file without touching the rest of the engine.
