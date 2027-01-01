@@ -18,10 +18,12 @@ export const SUX_K_RISE = 0.5;
 const SUX_ABS_MIN = 1, SUX_OFF_MIN = 10;                             // rise and clearance time constants, min (REF design)
 const SUX_PEAK_FRACTION = 0.774;                                     // peak of the two-compartment curve for these constants, so the peak equals SUX_K_RISE
 
-/** Insulin 10 U IV (with 25 g glucose) lowers plasma K by ~0.6-1.0 mmol/L, starting in 10-20 min, peak 30-60 min, lasting
- *  4-6 h; hypoglycaemia is its main harm. REF harel2016 */
+/** Insulin 10 U IV lowers plasma K by ~0.5-1.0 mmol/L at 60 min (REF harel2016: 0.53-1.0 across the five bolus studies,
+ *  nadir at 45-60 min, back towards baseline by 3-6 h). The ERC gives it with 25 g of glucose over 15-30 min, onset
+ *  15-30 min, maximum 30-60 min, lasting 4-6 h (REF ers2021_special). Harel recommends 50 g of glucose with 10 U, since
+ *  almost one fifth of the pooled patients went hypoglycaemic, which is this treatment's main harm. */
 export const INSULIN_K_DROP = 0.95;                                 // target of the shift; with the decay below the drop at 60 min is ~0.8 mmol/L
-const INSULIN_TAU_MIN = 15, INSULIN_OFF_MIN = 300;                       // onset and decay time constants, min. REF harel2016, design
+const INSULIN_TAU_MIN = 15, INSULIN_OFF_MIN = 300;                       // onset and decay time constants, min; together they peak at ~47 min, inside the measured 45-60 min nadir. REF harel2016, design
 
 /** About half of plasma calcium is ionised (REF textbook). Calcium doses and concentrations are mmol of elemental calcium;
  *  CA_FULL_SHIELD_MMOL is the dose that gives full membrane protection (6.8 mmol = 10 mL of calcium chloride 10 %; REF design). */

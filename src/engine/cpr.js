@@ -134,7 +134,7 @@ export class ArrestState {
     const target = goodCpp ? clamp((this.cppAvg - 10) / 20, 0.2, 1) : 0;
     const tau = target > this.readiness ? 90 : 240;                     // improves in ~1.5 min of good CPP, decays over ~4 min without (design)
     this.readiness = lag(this.readiness, target, dt, tau);
-    if (this.key === 'TORSADES') {                                      // most episodes stop on their own within a minute; the rest degenerate to VF; magnesium helps it stop (REF drew2010; rates REF design)
+    if (this.key === 'TORSADES') {                                      // torsade frequently stops on its own and sometimes degenerates to VF, and magnesium 2 g helps it stop whatever the serum magnesium (REF drew2010, full text read 2027-01-01; it gives neither a proportion that self-terminates nor a run duration, so the rates and the ~1 min below are REF design)
       const stop = (0.6 + 0.8 * (ctx.mg || 0)) / 60, decay = 0.5 / 60;
       if (this.tInRhythm > 8 && r.chance(1 - Math.exp(-stop * dt))) return 'SELF_TERM';
       if (this.tInRhythm > 30 && r.chance(1 - Math.exp(-decay * dt))) { this.setRhythm('VF', ctx.t); this.vfAmp = 1; }

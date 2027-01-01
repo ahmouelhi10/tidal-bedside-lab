@@ -344,39 +344,51 @@ The only measured compliance in this registry is Pelosi 1996 (REF pelosi1996, ab
 | Should a healthy anaesthetised, paralysed adult in this simulator start at 42 mL/cmH2O, or nearer the 68 mL/cmH2O that Pelosi measured? A stiffer lung raises every airway pressure the learner sees and makes the ventilator look worse than it should. | |
 | At BMI 50 the engine reaches about 23 mL/cmH2O, against the 37 mL/cmH2O Pelosi measured in morbidly obese patients. Is the obesity penalty too steep, or is it standing in for atelectasis and position as well? | |
 
-## 5q. Engine constants still resting on a figure nobody here has read (2027-01-01)
+## 5q. The 25 unread papers, opened (2027-01-01)
 
-Reviewer: whoever has journal access, before a clinician spends time on the rest. Every journal citation in the registry has now been resolved against PubMed and, where PubMed carries an abstract, read. That leaves a definite, finite list: 25 places where an engine constant cites a paper whose relevant number is in the full text rather than the abstract, or whose paper PubMed indexes without an abstract at all. None of these is known to be wrong. They are simply unchecked, and until someone opens the paper they stay SECONDARY.
+Section 5q was a worklist: 25 places where an engine constant cited a paper whose relevant number lives in the full text rather than the abstract, or whose paper PubMed indexes without an abstract at all. Those 25 papers were then chased, one by one, through every route open to this project: PubMed Central, institutional repositories, and the societies that wrote the guidelines.
 
-This table is the worklist. Opening these 25 papers would finish the evidence base.
+**Eight were read and are no longer SECONDARY. Seventeen could not be opened from here at all**, almost always because the publisher refuses automated access. That is a standing limit of this project, not a thing a reviewer can fix by reading more carefully, so it is written down here rather than left as a to-do.
 
-| Registry id | Cited at | What the abstract could not settle | Checked |
-|---|---|---|---|
-| `adrogue1981` | electrolytes.js:13 | PubMed holds no abstract for this paper, so the figure needs the full text | |
-| `adrogue2000` | electrolytes.js:55, electrolytes.js:86 | PubMed holds no abstract for this review, so the formula needs the full text | |
-| `albert1967` | respiratory.js:27, respiratory.js:127 | PubMed holds no abstract for this paper (the Albert-Dell-Winters paper behind the Winters formula | |
-| `drew2010` | cpr.js:137, cpr.js:173 | PubMed holds no abstract for this statement, so the QTc threshold needs the full text | |
-| `ers2021_special` | drugs.js:136, electrolytes.js:9 | abstract read: it is a scope summary listing the special causes and settings it covers and gives no thresholds or doses, so the potassium figure and t | |
-| `esc_acs2023` | labs.js:13 | PubMed holds no abstract for this guideline, so the doses need the full text | |
-| `esc_hf2021` | clinical.js:48, labs.js:20 | PubMed holds no abstract for this guideline, so these numbers need the full text | |
-| `esett2019` | drugs.js:139 | the trial was stopped for futility of finding any one better. The 60 mg/kg dose the engine uses is not in the abstract | |
-| `fink1955` | volatile.js:84 | PubMed holds no abstract for this paper, so the duration of diffusion hypoxia needs the full text | |
-| `harel2016` | electrolytes.js:22, electrolytes.js:24 | almost one fifth of patients had an episode of hypoglycaemia, so give 50 g of glucose with 10 U and 60 g with 20 U. The onset and peak times the engin | |
-| `hocking2004` | neuraxial.js:3, neuraxial.js:6 | PubMed holds no abstract for this review, so the determinants of spread need the full text | |
-| `katz1973` | labs.js:36 | PubMed holds no abstract for this paper, so the correction factor needs the full text | |
-| `larach1994` | crises.js:74 | see the registry entry | |
-| `lee1975` | clinical.js:133 | abstract read, 34 patients on d-tubocurarine: between 75% and 100% block of the first twitch the 4th, then 3rd, then 2nd, then 1st twitch becomes unde | |
-| `mcgee2003` | patient.js:476 | PubMed holds no abstract for this review, so the complication rates need the full text | |
-| `neal2018` | crises.js:12, crises.js:83 | abstract read: it is the third ASRA advisory and covers the mechanisms of lipid rescue, a falling reported frequency, the preventive role of ultrasoun | |
-| `parke2011` | patient.js:826 | the mouth-open figures are not in the abstract | |
-| `rochwerg2017_niv` | patient.js:835 | abstract read: it is the ERS/ATS guideline and answers 11 questions covering COPD exacerbation, cardiogenic pulmonary oedema, de novo hypoxaemic failu | |
-| `rossaint2023` | coag.js:47 | the individual thresholds quoted above are in the recommendations themselves, not in the abstract | |
-| `rybak2020` | infection.js:178 | PubMed holds no abstract for this guideline, so the AUC target and the loading dose need the full text | |
-| `scheingraber1999` | patient.js:40 | the pH 7.41 -> 7.28 and base excess 0 -> -6.7 the engine is calibrated to are not in it and need the full text | |
-| `simons2001` | drugs.js:176 | abstract read: it confirms that peak plasma adrenaline is significantly higher after an intramuscular thigh injection than after intramuscular or subc | |
-| `sorbini1968` | labs.js:27 | PubMed holds no abstract for this paper, so the equation itself needs the full text | |
-| `surawicz2009` | clinical.js:20, clinical.js:31 | PubMed holds no abstract for this statement, so the 120 ms and the morphology criteria need the full text | |
-| `thygesen2018` | clinical.js:8, clinical.js:37 | PubMed holds no abstract for this definition, so the troponin and ST thresholds need the full text | |
+Reading the eight turned up **four wrong attributions**, all of them corrected in `references.js` and in the code comments, and none of them changing a single engine number.
+
+| Registry id | Cited at | Outcome |
+|---|---|---|
+| `drew2010` | cpr.js:137, cpr.js:173 | **READ** — author manuscript, PMC3056123. QTc above 500 ms confirmed, with a 2- to 3-fold risk and no certain threshold; action at 500 ms or a 60 ms rise from baseline; magnesium 2 g IV first line, repeatable. **Two claims corrected**: the statement never says magnesium works *without shortening the QT* (it says the mechanism is unknown), and potassium 4.5-5 mmol/L only *may be considered*, with little evidence (Class IIb, LOE C), rather than being a level to keep. It gives no proportion of runs that stop on their own and no run duration, so the torsades rates in `cpr.js` are design values |
+| `ers2021_special` | drugs.js:136, electrolytes.js:9 | **READ** — in the authorised German edition of the same guideline, PMC8190767, the English being paywalled. Severe hyperkalaemia at 6.5 mmol/L confirmed; calcium chloride 10 %, 10 mL over 2-5 min; insulin 10 U with 25 g glucose over 15-30 min, onset 15-30 min, maximum 30-60 min, lasting 4-6 h; salbutamol 10-20 mg nebulised; bicarbonate only in arrest. Adult IM adrenaline 0.5 mg repeated after about 5 min |
+| `esett2019` | drugs.js:139 | **READ** — PMC7098487. Levetiracetam 60 mg/kg, maximum 4500 mg, over 10 min: exactly what the engine gives |
+| `harel2016` | electrolytes.js:22, electrolytes.js:24 | **READ** — PMC4857926. The five bolus studies fell 0.53-1.0 mmol/L at 60 min, nadir at 45-60 min, back towards baseline by 3-6 h. No potassium was sampled before 30 min, so the engine onset is bounded by the ERC figures rather than by this paper |
+| `rochwerg2017_niv` | patient.js:835 | **READ** — in the PDF the American Thoracic Society hosts. pH 7.35 confirmed as a strong recommendation on high-certainty evidence; either CPAP or bilevel for cardiogenic pulmonary oedema; **no recommendation at all** for de novo hypoxaemic failure. The words *shunt* and *recruitment* do not occur in it, so the half-reopening in `patient.js` rests on nothing published |
+| `rossaint2023` | coag.js:47 | **READ** — PMC9977110, through Recommendation 39. Fibrinogen 1.5 g/L, platelets 50 (100 in head injury), PT/aPTT 1.5 x normal and tranexamic acid all confirmed. **Two claims corrected**: ionised calcium is to be kept in the *normal range* of 1.1-1.3 mmol/L, with 0.9 the level below which to correct promptly, not a target; and the guideline gives **no percentage of clotting-factor activity** at which haemostasis fails, so the 40 % and the 75 x10^9/L platelet figure in `coag.js` are this simulator's own |
+| `rybak2020` | infection.js:178 | **READ** — in the guideline's own executive summary, PMC7358040. AUC 400-600 mg.h/L at an assumed MIC of 1 mg/L; loading 20-35 mg/kg of actual body weight capped at 3000 mg, 20-25 mg/kg in obesity. All three match, though the guideline makes the loading dose conditional on a critically ill patient |
+| `esc_acs2023` | labs.js:13 | **PARTLY READ** — the 10-minute ECG and the 0/1 h and 0/2 h troponin pathways confirmed in the journal full text, which is what `labs.js` cites it for. The aspirin and heparin doses sit in sections the fetch never reached |
+
+### The seventeen that stayed shut
+
+Every one of these was tried on 2027-01-01 and is recorded here so nobody spends the afternoon again.
+
+| Registry id | Where it lives | What happened |
+|---|---|---|
+| `surawicz2009` | Circulation / JACC 2009 | ahajournals, sciencedirect, jacc and the PDF the Heart Rhythm Society hosts all refuse automated access |
+| `thygesen2018` | Eur Heart J / Circulation 2018 | every publisher refuses; the Imperial College repository PDF link answers 405, the Sapienza copy 403, and the Revista Española PDF served a one-page cover only |
+| `esc_hf2021` | Eur Heart J 2021 | the ESC guideline page now serves the 2026 heart-failure guideline and no longer links the 2021 one at all |
+| `neal2018` | Reg Anesth Pain Med 2018 | rapm.bmj.com refuses automated access |
+| `parke2011` | Respir Care 2011 | the journal changed publisher and every rc.rcjournal.com address now redirects to a journal home page |
+| `scheingraber1999`, `larach1994`, `fink1955` | Anesthesiology 1999 / 1994 / 1955 | pubs.asahq.org redirects to a journals.lww.com home page, and the DOIs resolve to article numbers that do not match |
+| `hocking2004` | Br J Anaesth 2004 | academic.oup.com refuses automated access |
+| `adrogue2000`, `katz1973`, `mcgee2003` | N Engl J Med 2000 / 1973 / 2003 | no free copy found |
+| `adrogue1981` | Am J Med 1981 | no free copy found |
+| `lee1975` | Anesth Analg 1975 | no free copy found |
+| `simons2001` | J Allergy Clin Immunol 2001 | no free copy found |
+| `sorbini1968` | Respiration 1968 | no free copy found |
+| `albert1967` | Ann Intern Med 1967 | no free copy found |
+
+These seventeen are the only remaining gap in the evidence base, and closing them needs a library card rather than another afternoon of searching. They stay SECONDARY. None is known to be wrong; each is simply unchecked.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Does anyone on this project have institutional access to Anesthesiology, the New England Journal of Medicine, the European Heart Journal or the British Journal of Anaesthesia? Eleven of the seventeen would fall to a single afternoon with a university login, and the list above says exactly which page to open. | |
+| The ESC guideline pages state that ESC guideline content may not be used in software tools or generative-AI models, or transformed into them, without a formal licence agreement. This project paraphrases figures from four ESC documents in `references.js` and cites them in code comments. Whether ordinary citation of published figures falls inside that sentence is a question for someone qualified to answer it, not for this file. | |
 
 ## 6. Beyond the items above
 

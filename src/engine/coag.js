@@ -43,8 +43,10 @@ export function triadFactor(coreC, ph) {
 }
 
 /** Clotting status of the patient: laboratory values and the in-vivo clotting function 0..1 (1 = normal haemostasis).
- *  Haemostasis fails when working factors fall below ~40 %, fibrinogen below 1.5 g/L or platelets below 75 x10^9/L
- *  (European trauma guideline thresholds, REF rossaint2023). */
+ *  Haemostasis fails when working factors fall below ~40 %, fibrinogen below 1.5 g/L or platelets below 75 x10^9/L.
+ *  Only the fibrinogen figure is the European trauma guideline's own (REF rossaint2023, Recommendation 29, read 2027-01-01);
+ *  that guideline asks for platelets above 50 x10^9/L with ongoing bleeding and above 100 in head injury, so the 75 here is
+ *  a value between the two, and it gives no percentage of factor activity at all, so the 40 % is this simulator's own. REF design */
 export function coagStatus(vol, coreC = 37, ph = 7.4) {
   const factors = vol.fAmt / vol.vp, fib = vol.fibAmt / vol.vp, plt = vol.pltAmt / vol.bloodVolume;
   const inVivo = factors * triadFactor(coreC, ph);
