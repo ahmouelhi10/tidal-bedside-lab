@@ -344,6 +344,40 @@ The only measured compliance in this registry is Pelosi 1996 (REF pelosi1996, ab
 | Should a healthy anaesthetised, paralysed adult in this simulator start at 42 mL/cmH2O, or nearer the 68 mL/cmH2O that Pelosi measured? A stiffer lung raises every airway pressure the learner sees and makes the ventilator look worse than it should. | |
 | At BMI 50 the engine reaches about 23 mL/cmH2O, against the 37 mL/cmH2O Pelosi measured in morbidly obese patients. Is the obesity penalty too steep, or is it standing in for atelectasis and position as well? | |
 
+## 5q. Engine constants still resting on a figure nobody here has read (2027-01-01)
+
+Reviewer: whoever has journal access, before a clinician spends time on the rest. Every journal citation in the registry has now been resolved against PubMed and, where PubMed carries an abstract, read. That leaves a definite, finite list: 25 places where an engine constant cites a paper whose relevant number is in the full text rather than the abstract, or whose paper PubMed indexes without an abstract at all. None of these is known to be wrong. They are simply unchecked, and until someone opens the paper they stay SECONDARY.
+
+This table is the worklist. Opening these 25 papers would finish the evidence base.
+
+| Registry id | Cited at | What the abstract could not settle | Checked |
+|---|---|---|---|
+| `adrogue1981` | electrolytes.js:13 | PubMed holds no abstract for this paper, so the figure needs the full text | |
+| `adrogue2000` | electrolytes.js:55, electrolytes.js:86 | PubMed holds no abstract for this review, so the formula needs the full text | |
+| `albert1967` | respiratory.js:27, respiratory.js:127 | PubMed holds no abstract for this paper (the Albert-Dell-Winters paper behind the Winters formula | |
+| `drew2010` | cpr.js:137, cpr.js:173 | PubMed holds no abstract for this statement, so the QTc threshold needs the full text | |
+| `ers2021_special` | drugs.js:136, electrolytes.js:9 | abstract read: it is a scope summary listing the special causes and settings it covers and gives no thresholds or doses, so the potassium figure and t | |
+| `esc_acs2023` | labs.js:13 | PubMed holds no abstract for this guideline, so the doses need the full text | |
+| `esc_hf2021` | clinical.js:48, labs.js:20 | PubMed holds no abstract for this guideline, so these numbers need the full text | |
+| `esett2019` | drugs.js:139 | the trial was stopped for futility of finding any one better. The 60 mg/kg dose the engine uses is not in the abstract | |
+| `fink1955` | volatile.js:84 | PubMed holds no abstract for this paper, so the duration of diffusion hypoxia needs the full text | |
+| `harel2016` | electrolytes.js:22, electrolytes.js:24 | almost one fifth of patients had an episode of hypoglycaemia, so give 50 g of glucose with 10 U and 60 g with 20 U. The onset and peak times the engin | |
+| `hocking2004` | neuraxial.js:3, neuraxial.js:6 | PubMed holds no abstract for this review, so the determinants of spread need the full text | |
+| `katz1973` | labs.js:36 | PubMed holds no abstract for this paper, so the correction factor needs the full text | |
+| `larach1994` | crises.js:74 | see the registry entry | |
+| `lee1975` | clinical.js:133 | abstract read, 34 patients on d-tubocurarine: between 75% and 100% block of the first twitch the 4th, then 3rd, then 2nd, then 1st twitch becomes unde | |
+| `mcgee2003` | patient.js:476 | PubMed holds no abstract for this review, so the complication rates need the full text | |
+| `neal2018` | crises.js:12, crises.js:83 | abstract read: it is the third ASRA advisory and covers the mechanisms of lipid rescue, a falling reported frequency, the preventive role of ultrasoun | |
+| `parke2011` | patient.js:826 | the mouth-open figures are not in the abstract | |
+| `rochwerg2017_niv` | patient.js:835 | abstract read: it is the ERS/ATS guideline and answers 11 questions covering COPD exacerbation, cardiogenic pulmonary oedema, de novo hypoxaemic failu | |
+| `rossaint2023` | coag.js:47 | the individual thresholds quoted above are in the recommendations themselves, not in the abstract | |
+| `rybak2020` | infection.js:178 | PubMed holds no abstract for this guideline, so the AUC target and the loading dose need the full text | |
+| `scheingraber1999` | patient.js:40 | the pH 7.41 -> 7.28 and base excess 0 -> -6.7 the engine is calibrated to are not in it and need the full text | |
+| `simons2001` | drugs.js:176 | abstract read: it confirms that peak plasma adrenaline is significantly higher after an intramuscular thigh injection than after intramuscular or subc | |
+| `sorbini1968` | labs.js:27 | PubMed holds no abstract for this paper, so the equation itself needs the full text | |
+| `surawicz2009` | clinical.js:20, clinical.js:31 | PubMed holds no abstract for this statement, so the 120 ms and the morphology criteria need the full text | |
+| `thygesen2018` | clinical.js:8, clinical.js:37 | PubMed holds no abstract for this definition, so the troponin and ST thresholds need the full text | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.
