@@ -333,6 +333,17 @@ Corrected: the succinylcholine entry said "ED95 about 0.3 mg/kg" and claimed a 9
 | `triadFactor` in `coag.js` cuts in-vivo clotting by 10% per degree C below 37, so a patient at 33 C clots at 60% of normal. The paper behind it found no significant enzyme loss at 33 C, only a platelet adhesion defect. Is a 40% loss of haemostasis at 33 C about right for teaching, and should the model separate the platelet defect from the enzyme one? | |
 | The same function halves clotting at pH 7.2. Meng 2003 measured pH 7.4 to 7.0, where factor VIIa lost over 90% of its activity and VIIa with tissue factor over 60%. Is halving at 7.2 a fair interpolation? | |
 
+## 5p. The anaesthetised lung is stiffer than the measured source (2026-12-29)
+
+Reviewer: an anaesthetist or an intensivist. `mechanics.js` starts a sedated, paralysed adult at a total respiratory compliance of 42 mL/cmH2O at 70 kg predicted body weight, and halves it towards 23 mL/cmH2O by BMI 50. That figure used to be credited to a 1990 forced-oscillation study, but the elastance it quoted is not in that paper: the study reports an effective elastance of 34.8 to 44.2 cmH2O/L measured by oscillation, and its real contribution here is the airway resistance of about 2 cmH2O.s/L, which the engine uses correctly.
+
+The only measured compliance in this registry is Pelosi 1996 (REF pelosi1996, abstract read), in sedated paralysed patients after abdominal surgery: lung 106.6 and chest wall 190.7 mL/cmH2O in normal subjects, which in series is about 68 mL/cmH2O, and lung 55.3 with chest wall 112.4 in the morbidly obese, about 37. So the engine's healthy baseline is nearer this paper's obese patients than its normal ones, and its obese end is stiffer again than anything measured there.
+
+| Question for the reviewer | Accept / Change / Remove |
+|---|---|
+| Should a healthy anaesthetised, paralysed adult in this simulator start at 42 mL/cmH2O, or nearer the 68 mL/cmH2O that Pelosi measured? A stiffer lung raises every airway pressure the learner sees and makes the ventilator look worse than it should. | |
+| At BMI 50 the engine reaches about 23 mL/cmH2O, against the 37 mL/cmH2O Pelosi measured in morbidly obese patients. Is the obesity penalty too steep, or is it standing in for atelectasis and position as well? | |
+
 ## 6. Beyond the items above
 
 - **Scenarios**: review the clinical story, the scripted events and the scoring criteria of the eight scenarios in `scenarios.js` (STEMI to VF, witnessed VF, opioid overdose to hypoxic PEA, rapid-sequence induction at BMI 45, haemorrhage, tension pneumothorax, can't intubate can't oxygenate, endobronchial tube with secretions), and the tube-depth and secretion model in `ett.js`. Weights and time thresholds are educational choices and have not been tested against learner outcomes.

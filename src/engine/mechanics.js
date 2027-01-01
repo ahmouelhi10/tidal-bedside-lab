@@ -5,8 +5,11 @@
 // measure. All constants not taken from a paper are tagged REF design and listed in docs/VALIDATION.md.
 import { clamp } from './util.js';
 
-/** Anaesthetised, paralysed adults: total respiratory elastance ~23.5-25.5 cmH2O/L (compliance ~40 mL/cmH2O) and tissue/airway
- *  resistance ~2 cmH2O.s/L (REF anesth_impedance1990). Scaled to lung size with predicted body weight (REF design, REF ardsnet2000). */
+/** Anaesthetised, paralysed adults. Airway and tissue resistance ~2 cmH2O.s/L is measured (2.3 +/- 0.6 at 2 Hz, REF
+ *  anesth_impedance1990). The compliance baseline below is NOT: 42 mL/cmH2O at 70 kg is a design value (REF design). The one
+ *  measured source in this registry, REF pelosi1996, puts a normal sedated paralysed adult near 68 mL/cmH2O (lung 106.6 and
+ *  chest wall 190.7 in series) and a morbidly obese one near 37, so this baseline sits well below the normal figure. Put to a
+ *  reviewer in docs/CLINICAL_REVIEW.md 5p. Scaled to lung size with predicted body weight (REF design, REF ardsnet2000). */
 const CRS_REF = 42, PBW_REF = 70;                     // mL/cmH2O at 70 kg PBW
 const R_LUNG = 2.0;                                    // cmH2O.s/L (REF anesth_impedance1990)
 const ETT_K1 = 1.0, ETT_K2 = 5.0;                      // tracheal tube, Rohrer form R = K1 + K2 * flow; flow-dependent tube resistance is large under anaesthesia (REF design, to be sourced per tube size)
