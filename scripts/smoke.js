@@ -291,10 +291,10 @@ async function main() {
       if (r.half < r.n * 0.6) problems.push(`language round trip: the French screen had ${r.half} texts against ${r.n}`);
       console.log(`smoke: language round trip on ${r.n} texts (${r.half} in French), ${r.lost.length} lost`);
     }
-    const online = doHands || doCases ? await evaluate(ONLINE_CASE, 'online case') : { verified: true };
-    if (online.error) problems.push(`online case: ${online.error}`); else if (online.verified !== true) problems.push(`online case: the server replay did not verify (session ${online.id})`);
+    const online = doHands || doCases ? await evaluate(ONLINE_CASE, 'online case') : null;   // the part on its own (SMOKE_ONLY=lang) does not submit a case
+    if (online?.error) problems.push(`online case: ${online.error}`); else if (online && online.verified !== true) problems.push(`online case: the server replay did not verify (session ${online.id})`);
 
-    console.log(`smoke: played ${played} cases (EN and FR), every dock section opened; online case ${online.verified === true ? 'verified by the server' : 'NOT verified'}; ${((Date.now() - started) / 1000).toFixed(0)} s`);
+    console.log(`smoke: played ${played} cases (EN and FR), every dock section opened; ${online ? `online case ${online.verified === true ? 'verified by the server' : 'NOT verified'}; ` : ''}${((Date.now() - started) / 1000).toFixed(0)} s`);
   } catch (e) {
     problems.push(`smoke harness: ${e.message}`);
   } finally { await cleanup(); }
