@@ -58,12 +58,13 @@ test('what a hands-on step measured is said in words on the step too; the record
   assert.equal(measured(all, false), 'off by 1.2 cm, length 3.4 cm, angle 12°, depth 4 cm, 2.5 s');
   assert.equal(measured(all, true), 'écart 1,2 cm, longueur 3,4 cm, angle 12°, profondeur 4 cm, 2,5 s');
   const ui = fs.readFileSync(path.join(ENGINE, '..', 'web', 'ui.js'), 'utf8');
-  assert.match(ui, /lines\.push\(`\$\{hand\.res\.ok \? '✓' : '✗'\} \$\{measured\(hand\.note, getLang\(\) === 'fr'\)\}`\)/); assert.match(ui, /\[hands-on: \$\{hand\.note\}/);
+  assert.match(ui, /said\.push\(\(\) => `\$\{hand\.res\.ok \? '✓' : '✗'\} \$\{measured\(hand\.note, getLang\(\) === 'fr'\)\}`\)/, 'said in words, and said again after a language switch');
+  assert.match(ui, /\[hands-on: \$\{hand\.note\}/);
 });
 
 test('the log shows these words: main.js asks ui.js, and ui.js gives a criterion the name the coach uses', () => {
   const read = (f) => fs.readFileSync(path.join(ENGINE, '..', 'web', f), 'utf8'), ui = read('ui.js');
-  assert.match(read('main.js'), /addEventListener\('note', \(e\) => ui\.log\(ui\.noteText\(e\.detail\.text\)\)\)/);
+  assert.match(read('main.js'), /addEventListener\('note', \(e\) => ui\.log\(\(\) => ui\.noteText\(e\.detail\.text\)\)\)/, 'given as a function, so a language switch says the journal again');
   assert.match(ui, /import \{ measured, noteWords \} from '\.\/note-text\.js'/); const fn = /\n  noteText\(s\) \{([\s\S]*?)\n  \}\n/.exec(ui); assert.ok(fn, 'noteText in ui.js');
   assert.match(fn[1], /return noteWords\(s, \{ fr: getLang\(\) === 'fr', procs: PROCEDURES, tools: TOOLS, level: /); assert.match(fn[1], /this\.coach\?\.checklist\(/);
   assert.doesNotMatch(ui, /act\(\{ type: 'note', text: (?:this\.)?noteWords|dispatch\([^)]*noteWords/, 'only what is shown changes: the recorded note is what the score reads');

@@ -3,7 +3,7 @@
 // streams a state summary every second, and applies the instructor's changes as ordinary logged engine events.
 // LiveConsole (instructor's browser): joins with the code, shows the true physiology and the learner's actions, and sends
 // changes (vf, bleed, tension pneumothorax ...) and debrief markers.
-import { t, errText, rhythmName } from './i18n.js';
+import { t, num, errText, rhythmName } from './i18n.js';
 import { rhythmLabelKey } from '/engine/rhythm.js';
 import { el } from './dom.js';
 
@@ -107,7 +107,7 @@ export class LiveConsole {
     this.es.addEventListener('state', (e) => this._state(JSON.parse(e.data)));
     this.es.addEventListener('sent', (e) => {
       const c = JSON.parse(e.data); if (this.sentLi.has(c.seq)) return;      // a reconnect replays the list
-      const ack = el('span', { class: 'lv-ack muted', text: ' · ' + t('lv_ack_wait') }), li = el('li', {}, `#${c.seq} ${c.what === 'marker' ? '📍 ' + c.text : t('lv_w_' + c.what) + (c.mlPerMin ? ` ${c.mlPerMin} mL/min` : '') + (c.side ? ` (${c.side})` : '')}`, ack);
+      const ack = el('span', { class: 'lv-ack muted', text: ' · ' + t('lv_ack_wait') }), li = el('li', {}, `#${c.seq} ${c.what === 'marker' ? '📍 ' + c.text : t('lv_w_' + c.what) + (c.mlPerMin ? ` ${c.mlPerMin} mL/min` : '') + (c.side ? `, ${t('lg_side_' + c.side)}` : '')}`, ack);
       this.sentLi.set(c.seq, ack); d.sent.prepend(li);
     });
     this.es.onerror = () => {
@@ -151,10 +151,10 @@ export class LiveConsole {
       el('div', { class: 'lv-tile wide ' + (s.arrested ? 'bad' : '') }, el('i', { text: t('lv_rhythm') }), el('b', { text: rhythmName(s.rhythm) + (s.arrested ? ' · ' + t('lv_arrest') : '') }), el('span', { class: 'small muted', text: `${t('lv_time')} ${mmss(s.t)}${s.speed === 0 ? ' · ' + t('paused') : s.speed > 1 ? ` · ${s.speed}×` : ''}${s.finished ? ' · ' + t('lv_finished') : ''}` })),
       // a ward case moves in days, and the numbers below are that chart's course, not a resting body's
       ...(s.ward ? [el('div', { class: 'lv-tile wide' }, el('i', { text: t('lv_ward') }), el('b', { text: t('wd_hours', { h: s.ward.h }) }), el('span', { class: 'small muted', text: t('lv_ward_note') })),
-        tile(t('lab_lactate'), s.ward.lactate, undefined)] : []),
+        tile(t('lab_lactate'), num(s.ward.lactate), undefined)] : []),
       tile(t('mon_hr'), T.hr, S.hr, 'hr'), tile(t('ec_bp'), `${T.sbp}/${T.dbp}`, S.sbp == null ? null : `${S.sbp}/${S.dbp}`, 'co'), tile('SpO₂', T.spo2 + ' %', S.spo2 == null ? null : S.spo2 + ' %', 'sp'),
-      tile('EtCO₂', T.etco2, S.etco2), tile(t('ec_rr'), T.rr, S.rr), tile('T°', T.temp?.toFixed?.(1) ?? T.temp, S.temp),
-      tile('K⁺', T.k?.toFixed?.(1) ?? T.k, undefined), tile(t('lv_lost'), (T.lost ?? 0) + ' %', undefined));
+      tile('EtCO₂', T.etco2, S.etco2), tile(t('ec_rr'), T.rr, S.rr), tile('T°', num(T.temp, 1), S.temp == null ? null : num(S.temp, 1)),
+      tile('K⁺', num(T.k, 1), undefined), tile(t('lv_lost'), (T.lost ?? 0) + ' %', undefined));
     this.d.feed.replaceChildren(...(s.feed || []).slice().reverse().map(f => el('li', {}, el('span', { class: 'muted', text: mmss(f.t) + ' ' }), f.text)));
     if (!(s.feed || []).length) this.d.feed.append(el('li', { class: 'muted', text: t('lv_nofeed') }));
   }

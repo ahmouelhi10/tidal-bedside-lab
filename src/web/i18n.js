@@ -665,6 +665,13 @@ export function t(key, vars) {
 /** A rhythm of the engine in the reader's words: the monitor, the log, the arrest alert and the instructor's screen never show its code. */
 export const rhythmName = (key) => (key ? (lang === 'fr' ? FR : EN)[`rh_${key}`] ?? String(key).replace(/_/g, ' ') : '');
 export const drugName = (k, fallback) => (lang === 'fr' ? DRUG_FR[k] : null) || fallback || k;
+/** A number as the reader's language writes it: 0.5 in English, 0,5 in French. d: decimals (left out: as it stands). Every number shown on
+ *  screen goes through here, so a French learner never reads a decimal point beside a French text that uses a comma. */
+export const num = (x, d) => { const v = Number(x); if (x == null || x === '' || !Number.isFinite(v)) return '-'; const s = d == null ? String(x) : v.toFixed(d); return lang === 'fr' ? s.replace('.', ',') : s; };
+/** "Label: value", with the space French puts before the colon (one that does not break the line). */
+export const pair = (label, value) => `${label}${lang === 'fr' ? '\u00a0: ' : ': '}${value}`;
+/** A dose unit in words: only "units" differs between the two languages. */
+export const unitName = (u) => (u === 'units' ? t('u_units') : u);
 // The 19 later cases in French (title, summary, objectives)
 Object.assign(SCEN_FR, {
   anaphylaxis: { title: "Anaphylaxie à l'induction", summary: "Femme de 38 ans (165 cm, 64 kg), tout juste induite et intubée pour une cœlioscopie. Une minute après l'antibiotique et le curare, la pression chute, la pression des voies aériennes monte et le thorax rougit. Reconnaissez-la et traitez-la.", learning: ["Anaphylaxie peranesthésique : hypotension brutale, pression des voies aériennes élevée (bronchospasme), rougeur ou aucun signe cutané. Curares et antibiotiques sont les causes habituelles (NAP6).", "L'adrénaline est le traitement : 0,5 mg IM ou, sous anesthésie, bolus IV de 50 µg titrés selon l'effet, puis une perfusion si cela récidive.", "Remplissez vite : les capillaires fuient et le patient est vide.", "Antihistaminiques et corticoïdes ne font plus partie du traitement d'urgence."] },
@@ -694,7 +701,7 @@ const ERR_FR = {
   'unknown drug': 'Médicament inconnu', 'unknown antibiotic': 'Antibiotique inconnu',
   'patient not relaxed: laryngospasm / bucking': 'Patient non curarisé : laryngospasme / toux sur la sonde',
   'pads first': "Posez d'abord les électrodes", 'not charged': 'Défibrillateur non chargé', 'no pads': 'Pas d\'électrodes posées',
-  'no ward course in this case': "Pas de séjour en service dans ce cas", 'no tracheal tube': 'Pas de sonde trachéale',
+  'no ward course in this case': "Pas de séjour en service dans ce cas", 'the event cannot be recorded': "Cette action ne peut pas être enregistrée", 'no tracheal tube': 'Pas de sonde trachéale',
   'no line to remove': 'Aucune ligne à retirer', 'no infusion for this drug': 'Pas de perfusion en cours pour ce médicament',
   'missing or non-numeric required parameter': 'Paramètre obligatoire manquant ou non numérique',
   'insert the bronchoscope first': "Introduisez d'abord le fibroscope", 'duplicate order id': "Numéro d'ordre déjà utilisé",
@@ -979,3 +986,21 @@ Object.assign(FR, {
   ph_arrest: 'ARRÊT', ph_vf: 'FV', ph_vt: 'TV', ph_tdp: 'TdP', ph_pea: 'AESP', ph_asys: 'ASYSTOLIE', pw_drag_s: 'Glissez « {tool} » sur la zone indiquée.', ph_switch: 'Relais', ph_sure: 'Finir le cas ?',
   pb_orientation_ph: "Les actions sont dans la barre d'icônes : médicaments, voies aériennes, RCP, gestes, prescriptions. Les constantes sont en haut : touchez-les pour ouvrir le scope en entier. ❚❚ met en pause ; ☰ contient le journal, le briefing et les réglages. Le chrono démarre quand vous êtes prêt.",
 });
+// what was done, in words (event-text.js): the action log, the instructor's feed, the debrief timeline
+Object.assign(EN, {
+  u_units: 'units', lg_infusion: '{d} infusion {v}', lg_inf_stop: '{d}: infusion stopped', lg_bicarb: 'Sodium bicarbonate {n} mEq', lg_bleed: 'Bleeding set to {n} mL/min',
+  lg_device_off: 'Airway device removed', lg_peep: 'PEEP', lg_side_R: 'right side', lg_side_L: 'left side', lg_seg_trachea: 'trachea', lg_seg_R: 'right bronchi', lg_seg_L: 'left bronchi',
+  lg_continuous: 'continuous', lg_energy: 'Energy {n} J', lg_sync: 'synchronised shock', lg_async: 'unsynchronised shock', lg_us: 'ultrasound-guided', lg_sample: 'Sample sent',
+  lg_ctrl: 'controlled', lg_spont: 'spontaneous', lg_e_dx: '{x}', lg_e_lv: 'LV {x}', lg_e_rv: 'RV {x}', lg_e_rap: 'RA pressure {x}', lg_e_peri: '{x}',
+  lg_echo: 'Echo', lg_echo_report: 'Echo report', lg_ambient: 'Room temperature {n} °C', lg_without: 'Starts without', lg_cuff: 'NIBP cuff', lg_pads: 'Defibrillator pads',
+});
+Object.assign(FR, {
+  u_units: 'unités', lg_infusion: '{d}, perfusion {v}', lg_inf_stop: '{d} : perfusion arrêtée', lg_bicarb: 'Bicarbonate de sodium {n} mEq', lg_bleed: 'Saignement réglé à {n} mL/min',
+  lg_device_off: 'Dispositif de voies aériennes retiré', lg_peep: 'PEP', lg_side_R: 'à droite', lg_side_L: 'à gauche', lg_seg_trachea: 'trachée', lg_seg_R: 'bronches droites', lg_seg_L: 'bronches gauches',
+  lg_continuous: 'continues', lg_energy: 'Énergie {n} J', lg_sync: 'choc synchronisé', lg_async: 'choc non synchronisé', lg_us: 'sous échographie', lg_sample: 'Prélèvement envoyé',
+  lg_ctrl: 'contrôlée', lg_spont: 'spontanée', lg_e_dx: '{x}', lg_e_lv: 'VG {x}', lg_e_rv: 'VD {x}', lg_e_rap: 'POD {x}', lg_e_peri: '{x}',
+  lg_echo: 'Écho', lg_echo_report: "Compte rendu d'écho", lg_ambient: 'Température de la salle {n} °C', lg_without: 'Au départ, sans', lg_cuff: 'Brassard PNI', lg_pads: 'Électrodes de défibrillation',
+});
+// the hidden numbers of the teaching overlay, and two labels that were shown in both languages at once
+Object.assign(EN, { ec_hr: 'HR', tp_co: 'CO', tp_svr: 'SVR', tp_cpp: 'CPP', tp_nmb: 'NM block', tp_wbc: 'WBC', sc_cvp: 'CVP', wd_mic: 'MIC' });
+Object.assign(FR, { ec_hr: 'FC', tp_co: 'DC', tp_svr: 'RVS', tp_cpp: 'PPC', tp_nmb: 'Curarisation', tp_wbc: 'GB', sc_cvp: 'PVC', wd_mic: 'CMI' });

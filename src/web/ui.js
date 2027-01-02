@@ -1,20 +1,20 @@
 // DOM user interface: scenario/patient setup, intervention panels, event log, trends, teaching overlay, debrief. No framework.
-import { t, getLang, setLang, drugName, rhythmName, scenarioText, critName, errText, detailText, resultText } from './i18n.js';
+import { t, getLang, setLang, num, pair, unitName, drugName, rhythmName, scenarioText, critName, errText, detailText, resultText } from './i18n.js';
 import { SPEEDS } from './sim.js';
-import { DRUGS, CALCIUM } from '/engine/drugs.js';
+import { DRUGS } from '/engine/drugs.js';
+import { DRUG_UI } from './drug-menu.js';
 import { FORCED_AIR_W } from '/engine/thermal.js';
-import { fluidVolumeMl } from '/engine/infection.js';
 import { Coach, levelPicker, levelChip, loadLevel, helpUsed } from './coach.js';
 import { dockTarget, guideTarget, tabOfEvents, controlOf, criterionControl, TAB_OF_EVENT, CRITERION_EVENT } from './dock-hint.js';
 import { bmiOf, bmiClass, bodyProblem } from '/engine/anthropometrics.js';
 import { SKIN_TONES } from './gl/body.js';
-import { CAMERAS } from './scene.js';
 import { PROCEDURES, PARAMS, Guide, SKILL_CASE, equipmentOf, hasEquipment } from './procedures.js';
 import { injectionPlan, injectionPhases } from './injection.js';
 import { icon, stepIcon } from './icons.js';
 import { TOOLS } from './handson.js';
 import { faults } from './handson-eval.js';
-import { WardView, wardClock, abxName } from './ward.js';
+import { WardView } from './ward.js';
+import { eventText } from './event-text.js';
 import { EffectWatcher } from './effects.js';
 import { monitorOnset } from './onset.js';
 import { REFERENCES } from '/engine/references.js';
@@ -41,7 +41,7 @@ import { seenRhythm, vitalAlarms } from './vitals-strip.js';
 import { Speaker, auscultation } from './voice.js';
 import { BodySound } from './body-sound.js';
 import { scores as clinicalScores } from '/engine/clinical.js';
-import { el, SVG_NS } from './dom.js';
+import { el } from './dom.js';
 export { el };   // other modules take the helper from here
 
 /** Skills training: the case each procedure is practised on (the condition that makes the procedure meaningful). */
@@ -60,6 +60,11 @@ const LEVELED = { resus: 'sec_resus', chal: 'sec_chal', echo: 'sec_echo', infect
 const SHAPES = [['shape_under', 17.5], ['shape_normal', 22], ['shape_over', 27.5], ['shape_obese', 33], ['shape_morbid', 45]];
 
 const L = (o) => (o ? (getLang() === 'fr' ? o.fr : o.en) ?? o.en : '');
+/** What each laboratory test reports, in the order of its table, and how each result is named (the table and the journal). */
+const LAB_ROWS = { abg: ['ph', 'paco2', 'pao2', 'hco3', 'be', 'sao2', 'lactate', 'na', 'k', 'cl', 'ag', 'ica', 'glucose', 'fio2'], lactate: ['lactate'], chem: ['na', 'k', 'mg', 'glucose', 'osm'], ketones: ['ketones'], cbg: ['glucose'], cbc: ['hb', 'hct', 'plt'], coag: ['inr', 'aptt', 'fib', 'plt'], cardiac: ['tnt', 'ntprobnp', 'ddimer'], renal: ['creat', 'urea'] };
+const LAB_SYMBOL = { ph: 'pH', paco2: 'PaCO₂', pao2: 'PaO₂', hco3: 'HCO₃⁻', sao2: 'SaO₂', na: 'Na⁺', k: 'K⁺', cl: 'Cl⁻', mg: 'Mg²⁺', inr: 'INR', tnt: 'hs-TnT', ntprobnp: 'NT-proBNP', fio2: 'FiO₂', hb: 'Hb', hct: 'Hct' };
+const LAB_WORD = { be: 'lab_be', lactate: 'lab_lact', ag: 'lab_ag', osm: 'lab_osm', ketones: 'lab_ket', glucose: 'lab_glu', plt: 'lab_plt', aptt: 'lab_aptt', fib: 'lab_fib', ddimer: 'lab_dd', creat: 'lab_creat', urea: 'lab_urea' };
+const labName = (k) => LAB_SYMBOL[k] ?? (k === 'ica' ? 'Ca²⁺ ' + t('lab_ion') : t(LAB_WORD[k]));
 /** Event types that already play their own hand gesture and frame the camera (see Gestures.start). */
 const GESTURE_TYPES = new Set(['drug.bolus', 'bicarb.bolus', 'iv.access', 'procedure.needle_decompression', 'procedure.chest_tube', 'procedure.cricothyroidotomy', 'exam.pocus', 'exam.chest', 'exam.neck', 'airway.intubate']);
 
@@ -78,7 +83,7 @@ const ICON = {
 };
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const round = (x, step) => Math.round(x / step) * step;
-const fmt = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-');
+const fmt = (x, d = 1) => num(x, d);
 /** Wrap every numeric field in [-][value][+]. The input stays first in the DOM, so a surrounding <label> still targets it. */
 function stepify(root) {
   for (const inp of root.querySelectorAll('input[type=number]')) {
@@ -91,92 +96,6 @@ function stepify(root) {
   }
 }
 
-/** dose table: perKg x basis weight. basis: lbm | ibw | tbw | fixed. inf: infusion units shown to the user and conversion to engine units/min. */
-const DRUG_UI = [
-  { g: 'g_hypnotics', items: [
-    { k: 'propofol', per: 2.0, basis: 'lbm', step: 10, inf: { unit: 'mg/kg/h', def: 6, step: 0.5, toEngine: (v, b) => v * b.weightKg / 60 } },
-    { k: 'etomidate', per: 0.3, basis: 'lbm', step: 1 },
-    { k: 'ketamine', per: 1.5, basis: 'lbm', step: 5 },
-    { k: 'midazolam', per: 0.03, basis: 'tbw', step: 0.5 },
-    { k: 'dexmedetomidine', per: 0.5, basis: 'tbw', step: 5, inf: { unit: 'mcg/kg/h', def: 0.5, step: 0.1, toEngine: (v, b) => v * b.weightKg / 60 } },
-  ] },
-  { g: 'g_opioids', items: [
-    { k: 'fentanyl', per: 1.0, basis: 'lbm', step: 25 },
-    { k: 'remifentanil', per: 0.5, basis: 'lbm', step: 10, inf: { unit: 'mcg/kg/min', def: 0.15, step: 0.01, toEngine: (v, b) => v * b.lbm } },
-    { k: 'naloxone', fixed: 400, step: 100 },
-    { k: 'flumazenil', fixed: 200, step: 100 },
-  ] },
-  { g: 'g_nmb', items: [
-    { k: 'rocuronium', per: 1.2, basis: 'ibw', step: 5 },
-    { k: 'succinylcholine', per: 1.5, basis: 'tbw', step: 10 },
-    { k: 'sugammadex', per: 4, basis: 'tbw', step: 10 },
-    { k: 'neostigmine', per: 50, basis: 'tbw', step: 500 },
-  ] },
-  { g: 'g_vaso', items: [
-    { k: 'epinephrine', fixed: 1000, step: 100, inf: { unit: 'mcg/kg/min', def: 0.05, step: 0.01, toEngine: (v, b) => v * b.weightKg } },
-    { k: 'norepinephrine', fixed: 10, step: 5, inf: { unit: 'mcg/kg/min', def: 0.1, step: 0.01, toEngine: (v, b) => v * b.weightKg } },
-    { k: 'phenylephrine', fixed: 100, step: 25, inf: { unit: 'mcg/kg/min', def: 0.5, step: 0.1, toEngine: (v, b) => v * b.weightKg } },
-    { k: 'vasopressin', fixed: 40, step: 1, warn: true },
-    { k: 'atropine', fixed: 1000, step: 100 },
-    { k: 'nitroglycerin', fixed: 400, step: 100, inf: { unit: 'mcg/min', def: 10, step: 5, toEngine: (v) => v } },
-  ] },
-  { g: 'g_acls', items: [
-    { k: 'amiodarone', fixed: 300, step: 150 },
-    { k: 'lidocaine', per: 1.0, basis: 'tbw', step: 10 },
-    { k: 'adenosine', fixed: 6, step: 6 },
-    { k: 'calciumChloride', fixed: CALCIUM.calciumChloride.presetMmol, step: CALCIUM.calciumChloride.stepMmol, ca: CALCIUM.calciumChloride },     // mmol of elemental calcium; values set in drugs.js
-    { k: 'calciumGluconate', fixed: CALCIUM.calciumGluconate.presetMmol, step: CALCIUM.calciumGluconate.stepMmol, ca: CALCIUM.calciumGluconate },
-  ] },
-  { g: 'g_crisis', items: [
-    { k: 'epinephrine', route: 'im', fixed: 500, step: 100, label: 'IM' },
-    { k: 'ephedrine', fixed: 10, step: 5 },
-    { k: 'dobutamine', fixed: 250, step: 50, inf: { unit: 'mcg/kg/min', def: 5, step: 0.5, toEngine: (v, b) => v * b.weightKg } },
-    { k: 'magnesium', fixed: 2, step: 0.5 },
-    { k: 'dantrolene', per: 2.5, basis: 'tbw', step: 20 },
-    { k: 'lipid', per: 1.5, basis: 'tbw', step: 10, max: 100, inf: { unit: 'mL/kg/min', def: 0.25, step: 0.05, toEngine: (v, b) => v * b.weightKg } },
-    { k: 'hydrocortisone', fixed: 200, step: 50 },
-  ] },
-  { g: 'g_resp', items: [
-    { k: 'salbutamol', fixed: 5, step: 2.5 },
-    { k: 'terlipressin', fixed: 2, step: 1 },
-    { k: 'ceftriaxone', fixed: 1000, step: 1000 },
-    { k: 'ipratropium', fixed: 0.5, step: 0.25 },
-    { k: 'prednisolone', fixed: 40, step: 10 },
-  ] },
-  { g: 'g_pacu', items: [
-    { k: 'ondansetron', fixed: 4, step: 1 },
-    { k: 'droperidol', fixed: 1.25, step: 0.625 },
-    { k: 'dexamethasone', fixed: 8, step: 4 },
-    { k: 'pethidine', fixed: 25, step: 12.5 },
-  ] },
-  { g: 'g_neuro', items: [
-    { k: 'midazolam', route: 'im', fixed: 10, step: 2.5, label: 'IM' },
-    { k: 'lorazepam', fixed: 4, step: 1 },
-    { k: 'diazepam', fixed: 10, step: 2.5 },
-    { k: 'levetiracetam', per: 60, basis: 'tbw', step: 250, max: 4500 },   // ESETT: 60 mg/kg, at most 4.5 g
-  ] },
-  { g: 'g_cardio', items: [
-    { k: 'isoprenaline', fixed: 20, step: 10, inf: { unit: 'mcg/min', def: 5, step: 1, toEngine: (v) => v } },
-    { k: 'esmolol', per: 0.5, basis: 'tbw', step: 5 },
-    { k: 'metoprolol', fixed: 5, step: 2.5 },
-    { k: 'labetalol', fixed: 20, step: 5 },
-    { k: 'urapidil', fixed: 25, step: 5 },
-    { k: 'aspirin', fixed: 250, step: 50 },
-    { k: 'heparin', per: 70, basis: 'tbw', step: 500 },
-    { k: 'morphine', fixed: 5, step: 1 },
-  ] },
-  { g: 'g_metab', items: [
-    { k: 'glucose', fixed: 20, step: 5, inf: { unit: 'mL/h G10 %', def: 125, step: 25, toEngine: (v) => v * 0.1 / 60 } },
-    { k: 'insulin', fixed: 10, step: 2, inf: { unit: 'U/kg/h', def: 0.1, step: 0.05, toEngine: (v, b) => v * b.weightKg / 60 } },
-    { k: 'potassiumChloride', fixed: 10, step: 10 },
-    { k: 'glucagon', route: 'im', fixed: 1, step: 0.5, label: 'IM' },
-    { k: 'furosemide', fixed: 40, step: 10 },
-    { k: 'tranexamicAcid', fixed: 1000, step: 500 },
-  ] },
-  { g: 'g_regional', items: [
-    { k: 'bupivacaine', route: 'regional', per: 1.5, basis: 'tbw', step: 10, label: 'block' },
-  ] },
-];
 /** What can be done on each part of the body (click on the patient): [label key, action, extra class]. Each action is an
  *  ordinary panel action, so it is logged, scored and replayed the same way. */
 const BODY_ACTIONS = {
@@ -208,7 +127,7 @@ export class UI {
       const ty = e.detail.event?.type, p = this.sim.patient;
       if ((ty === 'cpr.start' || ty === 'cpr.compress') && e.detail.result?.ok !== false && p && !p.arrest.arrested && loadLevel() !== 'expert' && !(p.t - (this._cprWarnT ?? -99) < 20)) { this._cprWarnT = p.t; this.toast(t('cpr_pulse_warn'), true); this.log(t('cpr_pulse_warn')); }
     });
-    this.sim.addEventListener('action', (e) => this.effects.watch(e.detail.event, e.detail.result, this.sim.patient, this.describe(e.detail.event) || e.detail.event.type));
+    this.sim.addEventListener('action', (e) => { const ev = e.detail.event, p = this.sim.patient; this.effects.watch(ev, e.detail.result, p, () => this.describe(ev, p) || ev.type); });   // its name is said when it is shown, in the language of that moment
     // drug countdown: each bolus starts a timer to its visible effect and to its peak (simulated time, see onset.js)
     this.drugClock = {};
     this.sim.addEventListener('action', (e) => {
@@ -218,7 +137,7 @@ export class UI {
       if (r) this.drugClock[ev.drug] = { t0: p.t, onsetS: r.onsetS, peakS: r.peakS, sign: r.sign };
       const plan = injectionPlan(ev, !!p.arrest?.arrested);        // what the hands are doing now, and for how long (injection.js)
       const ph = injectionPhases(plan, this.sim.speed || 1), now = performance.now(), prev = (this._injQ || []).filter(j => j.route === plan.route).reduce((m, j) => Math.max(m, j.end), now);   // queued behind an injection still going
-      const j = { name: this.describe(ev) || drugName(ev.drug), plan, ph, t0: prev, end: prev + ph.dur * 1000, route: plan.route };
+      const j = { name: () => this.describe(ev, p) || drugName(ev.drug), plan, ph, t0: prev, end: prev + ph.dur * 1000, route: plan.route };
       this._injQ = [...(this._injQ || []).filter(q => q.end > now), j];
     });
     // the patient's voice and the stethoscope (voice.js, body-sound.js): what they say from their state; examining the chest
@@ -248,7 +167,7 @@ export class UI {
   // ---------------------------------------------------------------- chrome: full-screen 3D stage with a game-style HUD
   async init() {
     this.scenarios = await this.sim.scenarios();
-    const r = this.root;
+    const r = this.root, d0 = this.dom, was = d0?.menu ? { log: !d0.logBox.hidden, brief: !d0.card.hidden, skill: this.pendingSkill, setup: this._draft(), fields: this._fields() } : null;   // a language switch: what was open, typed or chosen comes back
     r.replaceChildren();
     this.dom = {};
     document.querySelectorAll('.team-box').forEach(b => b.remove());   // a language switch rebuilds the UI: read-back cards of the old one must not stay on screen
@@ -272,7 +191,7 @@ export class UI {
       if (b) document.documentElement.style.setProperty('--toph', Math.round(b + 8) + 'px');
     }).observe(top);
     this.dom.noGl = el('div', { class: 'nogl', hidden: true, text: t('no_webgl') });
-    this.dom.pins = el('div', { class: 'pins' });
+    this.dom.pins = el('div', { class: 'pins', hidden: true });   // updatePins() shows them, in a case and with the markers on
     this.dom.fx = el('div', { class: 'fx-layer', 'aria-live': 'polite' });
     this.dom.alarm = el('div', { class: 'alarm', hidden: true }, this.dom.alarmText = el('span', { class: 'alarm-t', role: 'alert', hidden: true }));
     this.dom.cprBar = this.buildCprBar();
@@ -287,8 +206,15 @@ export class UI {
     r.append(el('div', { class: 'stage' }, this.glCanvas, this.dom.pins, this.dom.fx, this.dom.alarm, this.dom.band), top, this.dom.left, this.dom.right, this.buildDock(),
       this.dom.hint = el('div', { class: 'hint', text: t('shortcuts') }), this.dom.logBox, el('footer', { class: 'foot', text: t('disclaimer') }), this.buildMenu(), this.dom.noGl, this.dom.tip, this.dom.toast);
     (this.phone ??= new PhoneUI(this)).build();
-    if (this.sim.patient) { this.refreshCard(); this.buildTabs(); this.syncSetupFromSession(); }
+    if (this.sim.patient) { this.refreshCard(); this.buildTabs(); this.syncSetupFromSession(); this._pendingOrders(); }
     this.syncPins(); this.syncChrome();
+    if (was) {
+      this.echoLab?.relabel(); this.bronch?.relabel();                            // windows of their own, outside the page rebuilt here
+      if (this.menuOpen) { if (was.skill) [...this.dom.menu.querySelectorAll('.scard.skill')].find(c => c.dataset.id === was.skill)?.click(); this._fillSetup(was.setup); this.queuePreview(); }
+      this._fields(was.fields);
+      if (was.brief && !this.panelOpen && !this.menuOpen) this.toggleBrief(true);
+      if (was.log && !this.menuOpen) this.toggleLog(true);
+    }
   }
   /** Settings pop-over: sound, markers, teaching overlay, language. */
   buildOpts() {
@@ -323,7 +249,8 @@ export class UI {
   /** What is visible when: the case menu hides the in-game HUD, the bare start screen has no clock or controls. */
   syncChrome() {
     const d = this.dom, play = !!this.sim.patient && !this.menuOpen;
-    for (const e of [d.clock, d.speed, d.cam, d.btnNew, d.btnFinish, d.btnLog, d.left, d.right, d.dock, d.hint]) if (e) e.hidden = !play;
+    for (const e of [d.clock, d.speed, d.cam, d.btnNew, d.btnFinish, d.btnLog, d.left, d.right, d.dock]) if (e) e.hidden = !play;
+    if (d.hint) d.hint.hidden = !play || !d.panelWrap.hidden;                        // it would lie under an open section (buildTabs)
     if (!play && d.logBox) this.toggleLog(false);
     d.btnBrief.hidden = !play || !this.scenarios.find(x => x.id === this.sim.scenarioId);
     this.liveLink?.chip();
@@ -652,17 +579,24 @@ export class UI {
     this._teamId = (this._teamId || 0) + 1;
     const id = this._teamId, r = this.sim.act({ type: 'team.order', id, act: ev });
     if (!r || r.ok === false) { this.toast(errText(r?.error) || t('err_generic'), true); return r; }
+    this._teamCard({ id, act: ev, readback: r.readback, role: r.role }, label);
+    return { ok: true, pending: true };
+  }
+  /** The read-backs still waiting for the leader, from the patient's own record: on screen again after a language switch or a reload,
+   *  or the order they stand for would be lost without a word. */
+  _pendingOrders() { for (const o of this.sim.finished ? [] : this.sim.patient.team.orders) if (o.status === 'pending') this._teamCard(o); }
+  /** One read-back: what the member understood, to correct or to confirm. Only what is confirmed is carried out. */
+  _teamCard({ id, act, readback, role }, label) {
     if (!this.dom.teamBox) { this.dom.teamBox = el('div', { class: 'team-box', 'aria-live': 'polite' }); document.body.append(this.dom.teamBox); }
     const text = el('p', { class: 'tm-rb' }), card = el('div', { class: 'tm-card' });
-    const say = (act) => { text.textContent = t('tm_rb_' + r.role, { what: this.describe(act) || act.type }); };
-    say(r.readback);
+    const say = (a) => { text.textContent = t('tm_rb_' + role, { what: this.describe(a) || a.type }); };
+    say(readback);
     const done = () => { card.remove(); };
-    card.append(el('div', { class: 'tm-who' }, el('b', { text: t('tm_role_' + r.role) }), el('span', { class: 'small muted', text: t('tm_you_said', { what: this.describe(ev) || ev.type }) })), text,
+    card.append(el('div', { class: 'tm-who' }, el('b', { text: t('tm_role_' + role) }), el('span', { class: 'small muted', text: t('tm_you_said', { what: this.describe(act) || act.type }) })), text,
       el('div', { class: 'tm-act' },
         el('button', { class: 'ghost', type: 'button', onclick: () => { const c = this.sim.act({ type: 'team.correct', id }); if (c?.ok) { say(c.readback); this.toast(t('tm_corrected')); } }, text: t('tm_correct') }),
-        el('button', { class: 'primary', type: 'button', onclick: () => { const c = this.sim.act({ type: 'team.confirm', id }); done(); if (c?.ok) this.actNow(c.act, label); }, text: t('tm_confirm') })));
+        el('button', { class: 'primary', type: 'button', onclick: () => { const c = this.sim.act({ type: 'team.confirm', id }); done(); if (c?.ok) this.actNow(c.act, label ?? this.describe(c.act)); }, text: t('tm_confirm') })));
     this.dom.teamBox.append(card);
-    return { ok: true, pending: true };
   }
   /** Up to three points missed last time, by name (ids that no longer exist are dropped). */
   _missedNames(id, ids) { return ids.map(x => this._critNameById(id, x)).filter(Boolean).slice(0, 3); }
@@ -735,7 +669,7 @@ export class UI {
     const sel = el('select', { id: 'selScenario', hidden: true, 'aria-hidden': 'true', onchange: () => { this.syncSpecInputs(); this.showScenarioInfo(); this.markCards(); } },
       el('option', { value: '', text: t('free_play') }), ...this.scenarios.map(s => el('option', { value: s.id, text: scenarioText(s).title })));
     this.inputs.scenario = sel;
-    const num = (id, label, min, max, step, val) => { const i = el('input', { type: 'number', id, min, max, step, value: val, oninput: () => { this.updateBmi(); this.queuePreview(); } }); this.inputs[id] = i; return el('label', { class: 'f' }, el('span', { text: label }), i); };
+    const field = (id, label, min, max, step, val) => { const i = el('input', { type: 'number', id, min, max, step, value: val, oninput: () => { this.updateBmi(); this.queuePreview(); } }); this.inputs[id] = i; return el('label', { class: 'f' }, el('span', { text: label }), i); };
     const sex = el('select', { id: 'selSex' }, el('option', { value: 'M', text: t('male') }), el('option', { value: 'F', text: t('female') })); this.inputs.sex = sex;
     sex.addEventListener('change', () => { this.updateBmi(); this.queuePreview(); });
     const tone = el('select', { id: 'selTone', onchange: () => { this.scene.tone = Number(tone.value); this.queuePreview(); } }, ...SKIN_TONES.map((c, i) => el('option', { value: i, text: String(i + 1), selected: i === 2, style: `background:rgb(${c.map(x => Math.round(x * 255)).join(',')})` }))); this.inputs.tone = tone;
@@ -746,7 +680,7 @@ export class UI {
     // who is the patient: sex buttons and body-shape presets first, exact values below
     sex.hidden = true;
     this.dom.sexBtns = [['M', 'male', '♂'], ['F', 'female', '♀']].map(([v, k, g]) => el('button', { type: 'button', dataset: { sex: v }, onclick: () => { sex.value = v; sex.dispatchEvent(new Event('change')); } }, el('span', { class: 'g', text: g }), t(k)));
-    this.dom.shapeBtns = SHAPES.map(([k, b]) => el('button', { type: 'button', dataset: { bmi: b }, title: `${t('bmi')} ${b}`, onclick: () => {
+    this.dom.shapeBtns = SHAPES.map(([k, b]) => el('button', { type: 'button', dataset: { bmi: b }, title: `${t('bmi')} ${num(b)}`, onclick: () => {
       const h = Number(this.inputs.inH.value) || 175, w = Math.round(b * (h / 100) ** 2);
       this.inputs.inW.value = Math.max(35, Math.min(250, w)); this.updateBmi(); this.queuePreview();
     } }, el('i', { class: 'shape', style: `--fat:${((b - 17.5) / 27.5).toFixed(2)}` }), t(k)));
@@ -754,7 +688,7 @@ export class UI {
       el('div', { class: 'f wide' }, el('span', { text: t('who_patient') }), el('div', { class: 'seg sexseg', role: 'group', 'aria-label': t('sex') }, ...this.dom.sexBtns)),
       el('div', { class: 'f wide' }, el('span', { text: t('body_shape') }), el('div', { class: 'shapes', role: 'group', 'aria-label': t('body_shape') }, ...this.dom.shapeBtns)),
       el('div', { class: 'f wide', title: t('ar_help') }, el('span', { text: t('who_state') }), el('div', { class: 'seg sexseg seg3', role: 'group', 'aria-label': t('who_state') }, ...this.dom.arBtns)),
-      el('div', { class: 'row4 vals' }, sex, num('inAge', t('age'), 18, 100, 1, 45), num('inH', t('height'), 140, 210, 1, 175), num('inW', t('weight'), 35, 250, 1, 80)),
+      el('div', { class: 'row4 vals' }, sex, field('inAge', t('age'), 18, 100, 1, 45), field('inH', t('height'), 140, 210, 1, 175), field('inW', t('weight'), 35, 250, 1, 80)),
       el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('skin') }), tone), this.dom.bmi),
       el('label', { class: 'f wide' }, el('span', { text: t('learner') }), this.inputs.learner = el('input', { type: 'text', id: 'inLearner', maxlength: 64, autocomplete: 'off', value: this._learner || '', oninput: e => { this._learner = e.target.value; } })),
       el('button', { id: 'btnStart', class: 'primary big wide', onclick: () => { if (!this.updateBmi()) return; this.startMode(this._view); this.onStart?.(this.readSetup()); }, text: this.sim.patient ? t('restart') : t('start_case') }), this.dom.info);
@@ -770,12 +704,12 @@ export class UI {
     for (const x of this.dom.arBtns || []) { const on = x.dataset.arousal === this.inputs.arousal.value; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }
   }
   updateBmi() {
-    const num = (i) => (i.value.trim() === '' ? NaN : Number(i.value)), h = num(this.inputs.inH), w = num(this.inputs.inW);
+    const val = (i) => (i.value.trim() === '' ? NaN : Number(i.value)), h = val(this.inputs.inH), w = val(this.inputs.inW);
     for (const x of this.dom.sexBtns || []) x.classList.toggle('on', x.dataset.sex === this.inputs.sex.value);
-    const bad = bodyProblem({ age: num(this.inputs.inAge), heightCm: h, weightKg: w }), b = h > 0 && w > 0 ? bmiOf(w, h) : NaN;   // every field, empty included
+    const bad = bodyProblem({ age: val(this.inputs.inAge), heightCm: h, weightKg: w }), b = h > 0 && w > 0 ? bmiOf(w, h) : NaN;   // every field, empty included
     const near = Number.isFinite(b) ? SHAPES.reduce((best, [, v], i) => (Math.abs(v - b) < Math.abs(SHAPES[best][1] - b) ? i : best), 0) : -1;
     (this.dom.shapeBtns || []).forEach((x, i) => x.classList.toggle('on', i === near && Math.abs(SHAPES[i][1] - b) < 4));
-    this.dom.bmi.textContent = !bad ? `${t('bmi')} ${b.toFixed(1)} - ${t('bmi_class')[bmiClass(b)]}` : bad === 'bmi' ? `${t('bmi')} ${b.toFixed(1)} - ${t('bmi_range')}` : t('body_' + bad);
+    this.dom.bmi.textContent = !bad ? `${t('bmi')} ${num(b, 1)} - ${t('bmi_class')[bmiClass(b)]}` : bad === 'bmi' ? `${t('bmi')} ${num(b, 1)} - ${t('bmi_range')}` : t('body_' + bad);
     this.dom.bmi.classList.toggle('bad', !!bad); const sb = document.getElementById('btnStart'); if (sb) sb.disabled = !!bad;
     return !bad;
   }
@@ -797,7 +731,7 @@ export class UI {
     this.dom.effList = el('ol', { class: 'eff-list', 'aria-live': 'polite' });
     this.dom.effBox = el('section', { class: 'card effects' }, el('h3', { text: t('eff_title') }), this.dom.effList, el('p', { class: 'muted small eff-empty', text: t('eff_empty') }));
     this.dom.effEmpty = this.dom.effBox.querySelector('.eff-empty');
-    this.effLines.forEach(x => this.dom.effList.append(x));
+    this._effRender();
     this.dom.teach = el('section', { class: 'card teach', hidden: !this.teach });
     this.dom.trend = el('canvas', { class: 'trend', width: 480, height: 150, 'aria-label': t('tr_title') });
     // the action log lives behind the "Log" button of the top bar (pop-over), leaving the right column to monitor, effects and trends
@@ -806,7 +740,7 @@ export class UI {
       this.dom.logList = el('ol', { 'aria-live': 'polite' }));
     this.coach ??= new Coach(this); this.coach.render(true);
     R.append(this.dom.monWrap, this.coach.box, this.dom.effBox, this.dom.teach, el('section', { class: 'card trends' }, el('h3', { text: t('tr_title') }), this.dom.trend));
-    this.logLines.forEach(l => this.dom.logList.prepend(el('li', { text: l })));
+    this.logLines.forEach(x => this.dom.logList.prepend(this._logLi(x))); this._logBadge();
   }
 
   // ---------------------------------------------------------------- floating markers over the 3D scene
@@ -860,7 +794,7 @@ export class UI {
       setTimeout(() => this.startGuide(skill), 400);
     }
     this.liveLink?.start();                                         // live instructor channel (online sessions only)
-    this.dom.teamBox?.replaceChildren();
+    this.dom.teamBox?.replaceChildren(); if (resumed) this._pendingOrders();
     this._teamId = Math.max(0, ...(this.sim.patient?.team?.orders || []).map(o => Number(o.id) || 0));   // after a resume the ids carry on from the log, or the next order is refused as a duplicate
     this.coach?.start(); if (this.coach && this.pendingSkill) this.coach.box.hidden = true;   // skills training: the guided panel is the help
     const sc0 = this.scenarios.find(s => s.id === this.sim.scenarioId);
@@ -873,17 +807,32 @@ export class UI {
   /** The journal of a resumed case, rebuilt from its replayed log with each action's own time. */
   _rebuildLog() {
     const p = this.sim.patient; if (!p) return;
-    for (const e of p.log) { if (e.type === 'instructor.inject') continue; const d = e.refused && e.type === 'defib.shock' ? t('ev_shock_try') : this.describe(e); if (!d) continue; this.logLines.push(`[${mmss(e.t)}] ${e.refused ? '✗ ' : ''}${d}`); }   // a refused shock was not delivered
+    for (const e of p.log) { if (e.type === 'instructor.inject') continue; const say = () => (e.refused && e.type === 'defib.shock' ? t('ev_shock_try') : this.describe(e, p)); if (say()) this.logLines.push({ t: e.t, say: () => (e.refused ? '✗ ' : '') + say() }); }   // a refused shock was not delivered
     if (this.logLines.length > 300) this.logLines.splice(0, this.logLines.length - 300);
-    this.logLines.forEach(l => this.dom.logList.prepend(el('li', { text: l })));
+    this.logLines.forEach(x => this.dom.logList.prepend(this._logLi(x)));
   }
   /** Re-open the case menu with the running case's values (so "restart" and a language change keep what was chosen). */
   syncSetupFromSession() {
     if (!this.sim.session) return;
-    this.buildSetup(); this.inputs.scenario.value = this.sim.scenarioId || ''; this.markCards(); this.showScenarioInfo();
-    const sp = this.sim.session.spec; this.inputs.sex.value = sp.sex; this.inputs.inAge.value = sp.age; this.inputs.inH.value = sp.heightCm; this.inputs.inW.value = sp.weightKg; this.setArousal(sp.arousal); this.updateBmi(); this.inputs.tone.value = String(this.liveTone ?? this.scene.tone);
+    this.buildSetup();
+    this._fillSetup({ scenarioId: this.sim.scenarioId, spec: this.sim.session.spec, tone: this.liveTone ?? this.scene.tone });
     this.dom.resume.hidden = false;
   }
+  /** Puts a patient in the chooser: the running case's, or the one being built when the language changed. */
+  _fillSetup({ scenarioId, spec, tone }) {
+    const I = this.inputs; I.scenario.value = scenarioId || ''; this.markCards(); this.showScenarioInfo();
+    I.sex.value = spec.sex; I.inAge.value = spec.age; I.inH.value = spec.heightCm; I.inW.value = spec.weightKg; this.setArousal(spec.arousal); this.updateBmi(); I.tone.value = String(tone);
+  }
+  /** The open section as the learner left it: what is typed in each field, by its place (a section is built the same way in both
+   *  languages), and which drugs are unfolded. Without an argument it reads them, with one it puts them back. */
+  _fields(was) {
+    const P = this.dom.panel, all = (q) => (P ? [...P.querySelectorAll(q)] : []), f = all('input, select'), rows = all('.drug');
+    if (!was) return { f: f.map(x => (x.type === 'checkbox' ? x.checked : x.value)), open: rows.map(r => r.classList.contains('open')) };
+    if (was.open.length === rows.length) rows.forEach((r, i) => { if (was.open[i] && !r.classList.contains('open')) r.querySelector('.dtog')?.click(); });
+    if (was.f.length === f.length) f.forEach((x, i) => { if (x.type === 'checkbox') x.checked = was.f[i]; else if (x.value !== was.f[i]) { x.value = was.f[i]; if (x.type === 'number') x.dispatchEvent(new Event('input', { bubbles: true })); } });   // a menu's own 'change' can act on the patient: only its value is put back
+  }
+  /** What the chooser holds now, as it was typed (a field half filled in stays so). */
+  _draft() { const I = this.inputs; return { scenarioId: I.scenario.value, spec: { sex: I.sex.value, age: I.inAge.value, heightCm: I.inH.value, weightKg: I.inW.value, arousal: I.arousal.value }, tone: I.tone.value }; }
   /** The briefing (the case and its objectives), shown or put away. */
   toggleBrief(open = this.dom.card.hidden) { if (open && !this.dom.card.firstChild) return; if (open) this.phone?.alone('brief'); this.dom.card.hidden = !open; this.phone?.sync(); }
   toggleTab(k) { if (this.panelOpen && this.tab === k) this.closePanel(); else this.openTab(k); }
@@ -922,7 +871,7 @@ export class UI {
     const txt = pl.route === 'neb' ? t('inj_neb') : s < P.swab[1] ? t('inj_swab') : s < P.connect[1] ? t(pl.route === 'iv' ? 'inj_connect' : 'inj_needle')
       : pl.pump ? t('inj_pump', { m: Math.round(pl.pushS / 60) }) : s < P.push[1] ? t('inj_push', { s: left('push') }) : s < P.flush[1] && pl.flushMl ? t('inj_flush', { ml: pl.flushMl }) : t('inj_done');
     const waiting = this._injQ.filter(q => q.t0 > nowMs).length;
-    box.hidden = false; box.replaceChildren(el('b', { text: j.name }), el('span', { text: txt }), ...(waiting ? [el('i', { text: t('inj_next', { n: waiting }) })] : []));
+    box.hidden = false; box.replaceChildren(el('b', { text: j.name() }), el('span', { text: txt }), ...(waiting ? [el('i', { text: t('inj_next', { n: waiting }) })] : []));
   }
   /** The right column never scrolls: the trends chart is shown only when there is room for it under the monitor, the coach and the effects. */
   _fitRight() {
@@ -1024,7 +973,7 @@ export class UI {
   _fillTimings(P) {
     const spec = this.sim.patient?.spec; if (!spec) return;
     const rows = [...P.querySelectorAll('.dtime[data-drug]')], token = (this._timingToken = {});
-    const fmtS = (x) => (x == null ? '-' : x < 90 ? `${x} s` : `${(x / 60).toFixed(1).replace('.', getLang() === 'fr' ? ',' : '.')} min`);
+    const fmtS = (x) => (x == null ? '-' : x < 90 ? `${x} s` : `${num(x / 60, 1)} min`);
     const next = () => {
       if (token !== this._timingToken || !rows.length) return;
       const row = rows.shift(); if (!row.isConnected) return next();
@@ -1046,14 +995,14 @@ export class UI {
     if (!(def > 0 && amt > 5 * def)) { this._bigAsk = null; return false; }
     const now = performance.now(), ask = this._bigAsk;
     if (ask && ask.k === k && ask.amt === amt && now - ask.at < 6000) { this._bigAsk = null; return false; }
-    this._bigAsk = { k, amt, at: now }; this.toast(t('dose_big', { x: Math.round(amt / def), usual: def, unit }), true); return true;
+    this._bigAsk = { k, amt, at: now }; this.toast(t('dose_big', { x: Math.round(amt / def), usual: num(def), unit }), true); return true;
   }
   panelDrugs(P, b) {
     const basisW = { lbm: b.lbm, ibw: b.ibw, tbw: b.weightKg };
     for (const grp of DRUG_UI) {
       const sec = el('details', { open: true }, el('summary', { text: t(grp.g + '_s'), title: t(grp.g) }));
       for (const it of grp.items) {
-        const d = DRUGS[it.k]; const def = it.fixed ?? Math.min(it.max ?? Infinity, Math.max(it.step, round(it.per * basisW[it.basis], it.step)));   // weight-based, capped at the maximum dose
+        const d = DRUGS[it.k], unit = unitName(d.unit); const def = it.fixed ?? Math.min(it.max ?? Infinity, Math.max(it.step, round(it.per * basisW[it.basis], it.step)));   // weight-based, capped at the maximum dose
         const dose = el('input', { type: 'number', min: 0, step: it.step, value: def, 'aria-label': t('dose') + ' ' + drugName(it.k, d.name) });
         const name = drugName(it.k, d.name) + (it.label ? ' (' + t('route_' + it.route) + ')' : '');
         // one line per drug: name, the dose that will be given, and give; tapping the name opens the dose, the time to effect and the infusion
@@ -1062,18 +1011,18 @@ export class UI {
           el('div', { class: 'dhead' },
             el('button', { type: 'button', class: 'dtog', 'aria-expanded': 'false', title: t('dr_more'), onclick: (e) => { const on = row.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(on)); this._dockKey = null; } },
               el('b', { text: name }), it.warn ? el('span', { class: 'warn', title: t('not_in_arrest'), text: ' ⚠' }) : null, el('span', { class: 'drun', text: t('dr_running') })),
-            el('span', { class: 'dgv', dataset: { unit: d.unit }, text: `${def} ${d.unit}` }),
-            this.btn(it.route && it.route !== 'iv' ? t('route_' + it.route) : t('bolus'), () => { const amt = Number(dose.value); if (this._bigDose(it.k, amt, def, d.unit)) return; this.act({ type: 'drug.bolus', drug: it.k, amount: amt, ...(it.route ? { route: it.route } : {}) }, `${name} ${dose.value} ${d.unit}`); }, 'act dgive')),
+            el('span', { class: 'dgv', dataset: { unit }, text: `${num(def)} ${unit}` }),
+            this.btn(it.route && it.route !== 'iv' ? t('route_' + it.route) : t('bolus'), () => { const amt = Number(dose.value); if (this._bigDose(it.k, amt, def, unit)) return; this.act({ type: 'drug.bolus', drug: it.k, amount: amt, ...(it.route ? { route: it.route } : {}) }, `${name} ${num(dose.value)} ${unit}`); }, 'act dgive')),
           el('div', { class: 'dcount', hidden: true, dataset: { drug: it.k } }, el('span', { class: 'dc-txt' }), el('span', { class: 'dc-bar' }, el('i'))), det);
-        det.append(el('div', { class: 'dn' }, el('span', { class: 'muted small rule', text: it.ca ? t('ca_rule', { ml: Math.round(it.fixed / it.ca.mmolPerMl), c: it.ca.mmolPerMl }) : it.fixed ? t('basis_fixed') : `${it.per} ${d.unit}/kg · ${t('basis_' + it.basis)}` }), it.warn ? el('span', { class: 'warn small', text: '⚠ ' + t('not_in_arrest') }) : null),
+        det.append(el('div', { class: 'dn' }, el('span', { class: 'muted small rule', text: it.ca ? t('ca_rule', { ml: Math.round(it.fixed / it.ca.mmolPerMl), c: num(it.ca.mmolPerMl) }) : it.fixed ? t('basis_fixed') : `${num(it.per)} ${unit}/kg · ${t('basis_' + it.basis)}` }), it.warn ? el('span', { class: 'warn small', text: '⚠ ' + t('not_in_arrest') }) : null),
           el('div', { class: 'dtime', dataset: { drug: it.k, dose: def } }, el('span', { class: 'muted small', text: '⏱ ' + t('dt_computing') })),
-          el('div', { class: 'dline' }, el('span', { class: 'dl', text: t('bolus') }), dose, el('span', { class: 'unit', text: d.unit })));
-        dose.addEventListener('input', () => { const g = row.querySelector('.dgv'); if (g) { g.dataset.v = dose.value; g.textContent = dose.value + ' ' + d.unit; } });   // the dose on the line is the one Give gives
+          el('div', { class: 'dline' }, el('span', { class: 'dl', text: t('bolus') }), dose, el('span', { class: 'unit', text: unit })));
+        dose.addEventListener('input', () => { const g = row.querySelector('.dgv'); if (g) { g.dataset.v = dose.value; g.textContent = `${num(dose.value)} ${unit}`; } });   // the dose on the line is the one Give gives
         if (it.inf) {
           const rate = el('input', { type: 'number', min: 0, step: it.inf.step, value: it.inf.def, 'aria-label': t('rate') + ' ' + name });
           det.append(el('div', { class: 'dline' }, el('span', { class: 'dl', text: t('infusion') }), rate, el('span', { class: 'unit', text: it.inf.unit })),
             el('div', { class: 'dbtns' },
-              this.btn('▶ ' + t('dr_start'), () => this.act({ type: 'drug.infusion', drug: it.k, rate: it.inf.toEngine(Number(rate.value), b) }, `${name} ${rate.value} ${it.inf.unit}`), 'act', { title: t('infusion') }),
+              this.btn('▶ ' + t('dr_start'), () => this.act({ type: 'drug.infusion', drug: it.k, rate: it.inf.toEngine(Number(rate.value), b) }, `${name} ${num(rate.value)} ${it.inf.unit}`), 'act', { title: t('infusion') }),
               this.btn('■ ' + t('stop'), () => this.act({ type: 'drug.stop', drug: it.k }, name + ' - ' + t('stop')), 'ghost')));
         }
         sec.append(row);
@@ -1102,7 +1051,7 @@ export class UI {
       el('h4', { text: t('pt_talk') }), el('div', { class: 'row2' }, this.btn(t('pt_wake'), () => this.act({ type: 'patient.talk', how: 'wake' }, t('pt_wake')), 'act'), this.btn(t('pt_reassure'), () => this.act({ type: 'patient.talk', how: 'reassure' }, t('pt_reassure')), 'act')),
       el('h4', { text: t('aw_o2') }), el('div', { class: 'row2' }, o2, this.btn(t('apply'), () => { const o = O2[o2.value]; this.act({ type: 'o2.mask', fio2: o.fio2, seal: o.seal }, t(o.key)); }, 'act')),
       el('div', { class: 'row2' }, this.btn(t('aw_apox'), () => this.act({ type: 'apox.set', on: true, fio2: 1, eff: 0.5 }, t('aw_apox')), 'act')),
-      el('h4', { text: t('aw_device') }), el('div', { class: 'stack' }, this.btn(t('aw_chin'), () => this.act({ type: 'airway.set', device: 'chin_lift' }, t('aw_chin')), 'act'), this.btn(t('aw_jaw'), () => this.act({ type: 'airway.set', device: 'jaw_thrust' }, t('aw_jaw')), 'act'), this.btn(t('aw_opa'), () => this.act({ type: 'airway.set', device: 'opa' }, t('aw_opa')), 'act'), this.btn(t('aw_sga'), () => this.act({ type: 'airway.set', device: 'sga' }, t('aw_sga')), 'act'), this.btn(t(oralOnly ? 'aw_remove_oral' : 'aw_remove'), () => this.act({ type: 'airway.set', device: 'none' }, t(oralOnly ? 'aw_remove_oral' : 'aw_remove')), 'act', { id: 'btnAwRemove' }), this.btn(t('aw_intubate_vl'), () => this.act({ type: 'airway.intubate', scope: 'video', depthCm: Number(depth.value) }, `${t('aw_intubate_vl')} ${depth.value} cm`), 'act primary'), this.btn(t('aw_intubate_dl'), () => this.act({ type: 'airway.intubate', scope: 'direct', depthCm: Number(depth.value) }, `${t('aw_intubate_dl')} ${depth.value} cm`), 'act'), this.btn(t('aw_none'), () => this.act({ type: 'airway.set', device: 'none' }, t('aw_none')), 'act')),
+      el('h4', { text: t('aw_device') }), el('div', { class: 'stack' }, this.btn(t('aw_chin'), () => this.act({ type: 'airway.set', device: 'chin_lift' }, t('aw_chin')), 'act'), this.btn(t('aw_jaw'), () => this.act({ type: 'airway.set', device: 'jaw_thrust' }, t('aw_jaw')), 'act'), this.btn(t('aw_opa'), () => this.act({ type: 'airway.set', device: 'opa' }, t('aw_opa')), 'act'), this.btn(t('aw_sga'), () => this.act({ type: 'airway.set', device: 'sga' }, t('aw_sga')), 'act'), this.btn(t(oralOnly ? 'aw_remove_oral' : 'aw_remove'), () => this.act({ type: 'airway.set', device: 'none' }, t(oralOnly ? 'aw_remove_oral' : 'aw_remove')), 'act', { id: 'btnAwRemove' }), this.btn(t('aw_intubate_vl'), () => this.act({ type: 'airway.intubate', scope: 'video', depthCm: Number(depth.value) }, `${t('aw_intubate_vl')} ${num(depth.value)} cm`), 'act primary'), this.btn(t('aw_intubate_dl'), () => this.act({ type: 'airway.intubate', scope: 'direct', depthCm: Number(depth.value) }, `${t('aw_intubate_dl')} ${num(depth.value)} cm`), 'act'), this.btn(t('aw_none'), () => this.act({ type: 'airway.set', device: 'none' }, t('aw_none')), 'act')),
       el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('aw_depth') }), depth), this.btn(t('aw_bronch'), () => this.bronch?.start(), 'act', { id: 'btnBronch' })),
       el('h4', { text: t('aw_vent') }),
       el('div', { class: 'row2' }, this.btn(t('aw_bvm_start'), () => this.act({ type: 'vent.set', settings: { mode: 'ctrl', rate: 10, vt: Math.round(7 * b.pbw), fio2: 1, peep: 0, seal: this.sim.patient.airway.intubated || this.sim.patient.airway.device === 'sga' ? 0.97 : 0.85 } }, t('aw_bvm_start')), 'act primary', { id: 'btnBvm' }), this.btn(t('aw_vent_stop'), () => this.act({ type: 'vent.set', settings: { mode: 'spont' } }, t('aw_vent_stop')), 'act')), el('div', { class: 'row4' }, el('label', { class: 'f' }, el('span', { text: t('aw_mode') }), mode), el('label', { class: 'f' }, el('span', { text: t('aw_rate') }), rate), el('label', { class: 'f' }, el('span', { text: t('aw_vt') }), vt), el('label', { class: 'f' }, el('span', { text: t('aw_fio2') }), fio2)),
@@ -1168,15 +1117,15 @@ export class UI {
     const f = (lab, ctl) => el('label', { class: 'f' }, el('span', { text: lab }), ctl);
     const show = (lines) => { out.replaceChildren(...lines.filter(Boolean).map(l => el('div', { text: l }))); out.classList.remove('muted'); if (lines[0]) this.toast(lines[0]); };
     const needle = () => {
-      const r = this.act({ type: 'procedure.needle_decompression', side: side.value, site: site.value, needleMm: Number(len.value) }, `${t('sg_needle_h')} ${side.value} - ${len.value} mm`);
+      const r = this.act({ type: 'procedure.needle_decompression', side: side.value, site: site.value, needleMm: Number(len.value) }, `${t('sg_needle_h')}, ${t('lg_side_' + side.value)}, ${len.value} mm`);
       if (!r || r.ok === false) return;
       show([r.hiss ? t('nd_hiss') : r.relieved ? t('nd_relieved') : r.reached ? (r.wrongSide ? t('nd_wrong') : t('nd_noair')) : t('nd_short'), r.risk === 'cardiac' ? t('nd_cardiac') : null, r.reached && r.wrongSide ? t('nd_wrong') : null].filter((x, i, a) => x && a.indexOf(x) === i));
     };
     const examChest = () => { const r = this.act({ type: 'exam.chest' }); if (r?.ok) show(r.findings.map(c => t('f_' + c))); };
     const pocus = () => {
       const r = this.act({ type: 'exam.pocus' }); if (!r?.ok) return;
-      const sl = x => `${t('pocus_sliding')} ${x}: ${r.sliding[x] ? t('pocus_present') : t('pocus_absent')}`, w = r.cwtMm;
-      show([sl('L'), sl('R'), r.lungPoint ? t('pocus_point') : null, `${t('pocus_cwt')}: ${t('site_mcl2').split(',')[0]} ${w.mcl2} ${t('mm')} · ${t('site_mal5').split(',')[0]} (mal) ${w.mal5} ${t('mm')} · (aal) ${w.aal5} ${t('mm')}`]);
+      const sl = x => pair(`${t('pocus_sliding')} ${t('lg_side_' + x)}`, t(r.sliding[x] ? 'pocus_present' : 'pocus_absent')), w = r.cwtMm;
+      show([sl('L'), sl('R'), r.lungPoint ? t('pocus_point') : null, pair(t('pocus_cwt'), ['mcl2', 'mal5', 'aal5'].map(k => `${t('site_' + k)} ${num(w[k])} ${t('mm')}`).join(' · '))]);
     };
     const neck = (method) => {
       const r = this.act({ type: 'exam.neck', method }, method === 'ultrasound' ? t('sg_neck_us') : null); if (!r?.ok) return;
@@ -1188,7 +1137,7 @@ export class UI {
       el('h4', { text: t('sg_exam') }), el('div', { class: 'sg-block' }, el('div', { class: 'stack' }, this.echoLab ? this.btn(t('ec_open'), () => this.echoLab.start(), 'act primary') : null, this.btn(t('sg_chest_exam'), examChest, 'act', { id: 'btnExamChest' }), this.btn(t('sg_pocus'), pocus, 'act', { id: 'btnPocus' }), this.btn(t('sg_neck_palp'), () => neck('palpation'), 'act', { id: 'btnNeckPalp' }), this.btn(t('sg_neck_us'), () => neck('ultrasound'), 'act', { id: 'btnNeckUs' }))),
       el('h4', { text: t('sg_needle_h') }), el('div', { class: 'sg-block' }, el('div', { class: 'row2' }, f(t('sg_side'), side), f(t('sg_len'), len)), f(t('sg_site'), site), this.btn(t('sg_do_needle'), needle, 'act danger', { id: 'btnNeedle' })),
       el('h4', { text: t('sg_tube_h') }), el('div', { class: 'sg-block' }, el('div', { class: 'row2' }, f(t('sg_side'), side.cloneNode(true)), f(t('sg_fr'), fr)),
-        this.btn(t('sg_do_tube'), (e) => { const sd = e.currentTarget.parentNode.querySelector('select').value; const r = this.act({ type: 'procedure.chest_tube', side: sd, fr: Number(fr.value) }, t('sg_tube_h') + ' ' + sd); if (r?.ok) show([t('tube_started') + (r.willTakeS ? ` (${Math.round(r.willTakeS)} s)` : '')]); }, 'act danger', { id: 'btnTube' })),
+        this.btn(t('sg_do_tube'), (e) => { const sd = e.currentTarget.parentNode.querySelector('select').value; const r = this.act({ type: 'procedure.chest_tube', side: sd, fr: Number(fr.value) }, `${t('sg_tube_h')}, ${t('lg_side_' + sd)}`); if (r?.ok) show([t('tube_started') + (r.willTakeS ? ` (${Math.round(r.willTakeS)} s)` : '')]); }, 'act danger', { id: 'btnTube' })),
       el('h4', { text: t('sg_fona_h') }), el('div', { class: 'sg-block' }, f(t('sg_tech'), tech), f(t('sg_appr'), appr), this.btn(t('sg_do_fona'), () => this.act({ type: 'procedure.cricothyroidotomy', technique: tech.value, approach: appr.value }, t('sg_fona_h')), 'act danger', { id: 'btnFona' })),
       el('h4', { text: t('pr_other') }), el('div', { class: 'stack' }, items.map(([k, ty]) => this.btn(t(k), () => this.act({ type: ty }, t(k)), 'act'))));
   }
@@ -1212,16 +1161,14 @@ export class UI {
     const sig = `${p.labs.length}|${done.length}|${pending.map(l => Math.ceil(l.readyAt - p.t)).join(',')}`;
     if (sig === box.dataset.sig) return; box.dataset.sig = sig;
     const kids = pending.map(l => el('div', { class: 'lab-pend' }, el('span', { text: `⏳ ${t('lab_' + l.kind)} · ${t('lab_sampled')} ${mm(l.t)}` }), el('b', { text: mm(l.readyAt - p.t) })));
-    const rowsOf = { abg: ['ph', 'paco2', 'pao2', 'hco3', 'be', 'sao2', 'lactate', 'na', 'k', 'cl', 'ag', 'ica', 'glucose', 'fio2'], lactate: ['lactate'], chem: ['na', 'k', 'mg', 'glucose', 'osm'], ketones: ['ketones'], cbg: ['glucose'], cbc: ['hb', 'hct', 'plt'], coag: ['inr', 'aptt', 'fib', 'plt'], cardiac: ['tnt', 'ntprobnp', 'ddimer'], renal: ['creat', 'urea'] };
     const unit = { ph: '', paco2: 'mmHg', pao2: 'mmHg', hco3: 'mmol/L', be: 'mmol/L', sao2: '%', lactate: 'mmol/L', na: 'mmol/L', k: 'mmol/L', cl: 'mmol/L', ag: 'mmol/L', mg: 'mmol/L', osm: 'mOsm/kg', ketones: 'mmol/L', ica: 'mmol/L', glucose: 'mmol/L', plt: '×10⁹/L', inr: '', aptt: 's', fib: 'g/L', tnt: 'ng/L', ntprobnp: 'pg/mL', ddimer: 'mg/L', creat: 'µmol/L', urea: 'mmol/L', fio2: '', hb: 'g/dL', hct: '' };
-    const label = { ph: 'pH', paco2: 'PaCO₂', pao2: 'PaO₂', hco3: 'HCO₃⁻', be: t('lab_be'), sao2: 'SaO₂', lactate: t('lab_lact'), na: 'Na⁺', k: 'K⁺', cl: 'Cl⁻', ag: t('lab_ag'), mg: 'Mg²⁺', osm: t('lab_osm'), ketones: t('lab_ket'), ica: 'Ca²⁺ ' + t('lab_ion'), glucose: t('lab_glu'), plt: t('lab_plt'), inr: 'INR', aptt: t('lab_aptt'), fib: t('lab_fib'), tnt: 'hs-TnT', ntprobnp: 'NT-proBNP', ddimer: t('lab_dd'), creat: t('lab_creat'), urea: t('lab_urea'), fio2: 'FiO₂', hb: 'Hb', hct: 'Hct' };
     for (const kind of LAB_KINDS) {
       const cols = done.filter(l => l.kind === kind); if (!cols.length) continue;
       const sex = p.spec.sex === 'F' ? 'F' : 'M', rng = (k) => LAB_RANGES[k] || LAB_RANGES[`${k}_${sex}`];
       const head = el('tr', {}, el('th', { text: t('lab_' + kind) }), ...cols.map(l => el('th', { text: mm(l.t) })), el('th', { class: 'muted', text: t('lab_ref') }));
-      const body = rowsOf[kind].map(k => el('tr', {}, el('td', { text: `${label[k]} ${unit[k] ? '(' + unit[k] + ')' : ''}` }),
-        ...cols.map(l => el('td', { class: l.flags[k] === 'H' ? 'hi' : l.flags[k] === 'L' ? 'lo' : '', text: `${l.values[k]}${l.flags[k] ? ' ' + (l.flags[k] === 'H' ? '↑' : '↓') : ''}` })),
-        el('td', { class: 'muted', text: rng(k) ? `${rng(k)[0]} – ${rng(k)[1]}` : '' })));
+      const body = LAB_ROWS[kind].map(k => el('tr', {}, el('td', { text: `${labName(k)} ${unit[k] ? '(' + unit[k] + ')' : ''}` }),
+        ...cols.map(l => el('td', { class: l.flags[k] === 'H' ? 'hi' : l.flags[k] === 'L' ? 'lo' : '', text: `${num(l.values[k])}${l.flags[k] ? ' ' + (l.flags[k] === 'H' ? '↑' : '↓') : ''}` })),
+        el('td', { class: 'muted', text: rng(k) ? `${num(rng(k)[0])} – ${num(rng(k)[1])}` : '' })));
       kids.push(el('table', { class: 'lab-tab' }, el('thead', {}, head), el('tbody', {}, ...body)));
     }
     if (!kids.length) kids.push(el('p', { class: 'muted small', text: t('lab_none') }));
@@ -1268,7 +1215,7 @@ export class UI {
     })));
     // the step coach
     if (cur) {
-      const handStep = cur.hand && hands, last = g.i > 0 ? g.notes[g.i - 1] : null, lastSt = g.i > 0 ? g.status[g.i - 1] : null;
+      const handStep = cur.hand && hands, last = g.i > 0 ? g.notes[g.i - 1]?.() : null, lastSt = g.i > 0 ? g.status[g.i - 1] : null;
       this.dom.gdWait = el('div', { class: 'gd-wait small' });
       const coach = el('div', { class: 'pw-coach' + (handStep ? ' hands' : '') },
         el('div', { class: 'pw-coach-top' }, el('span', { class: 'pw-n', text: String(g.i + 1) }), el('span', { class: 'small muted', text: t('gd_step', { i: g.i + 1, n: steps.length }) })),
@@ -1282,7 +1229,7 @@ export class UI {
       if (g.hold) {                                                              // the step was done with a problem: stay here until the learner has read it
         coach.querySelector('.pw-actions').replaceChildren(this.btn(t('gd_continue'), () => { g.hold = null; this._guideNext(); }, 'act primary', { id: 'btnGuideNext' }));
         coach.querySelector('.pw-do')?.remove();
-        coach.insertBefore(el('div', { class: 'pw-miss hold', role: 'alert' }, el('b', { text: t(g.hold.status === 'early' ? 'gd_hold_early' : 'gd_hold_warn') }), el('ul', {}, g.hold.lines.map(x => el('li', { text: x })))), coach.children[1]);
+        coach.insertBefore(el('div', { class: 'pw-miss hold', role: 'alert' }, el('b', { text: t(g.hold.status === 'early' ? 'gd_hold_early' : 'gd_hold_warn') }), el('ul', {}, g.hold.lines().map(x => el('li', { text: x })))), coach.children[1]);
       }
       P.append(coach);
       this.updateGuideWait();
@@ -1312,7 +1259,7 @@ export class UI {
     P.append(el('h4', { text: t('pw_steps') }), el('ol', { class: 'pw-steps' }, more(lo, 'pw_before'), ...steps.map((st, i) => {
       const li = el('li', { class: `pw-step ${g.status[i]}${i === g.i ? ' cur' : ''}${i < lo || i >= hi ? ' far' : ''}` });
       const ic = el('span', { class: 'pw-sic' }); ic.innerHTML = g.status[i] !== 'todo' && glyph[g.status[i]] ? glyph[g.status[i]] : icon(stepIcon(st, evs(st)), 16);
-      li.append(ic, el('span', { class: 'pw-st' }, el('span', { text: L(st) }), g.notes[i] ? el('span', { class: 'pw-sn', text: g.notes[i] }) : null));
+      li.append(ic, el('span', { class: 'pw-st' }, el('span', { text: L(st) }), g.notes[i] ? el('span', { class: 'pw-sn', text: g.notes[i]() }) : null));
       return li;
     }), more(steps.length - hi, 'pw_after')));
   }
@@ -1335,7 +1282,7 @@ export class UI {
     for (let k = 0; k < 20 && g.step && !g.finished; k++) {
       const st = g.step; let evs = []; try { evs = st.run ? st.run({ p, b: p.body, prm: g.prm }) : []; } catch { evs = []; }
       if (!evs.length || !evs.every(e => PLACE.has(e.type)) || !evs.some(e => e.type !== 'nibp.cycle') || !evs.every(there)) return;
-      g.status[g.i] = 'done'; g.notes[g.i] = t('gd_present');
+      g.status[g.i] = 'done'; g.notes[g.i] = () => t('gd_present');
       this.sim.act({ type: 'note', text: `guide ${g.proc.id}: ${st.id} (already in place)` }); g.i++;
     }
   }
@@ -1360,29 +1307,29 @@ export class UI {
   guideDo(hand = null) {
     const g = this.guide, s = g?.step, p = this.sim.patient; if (!s || !p || this.sim.finished) return;
     if (hand?.prm) Object.assign(g.prm, hand.prm);                               // the drop point chose the side / site / approach
-    const ctx = { p, b: p.body, prm: g.prm }, rem = g.remaining(p), nr = s.ready?.(ctx), warn = s.check?.(ctx), lines = [];
+    const ctx = { p, b: p.body, prm: g.prm }, rem = g.remaining(p), nr = s.ready?.(ctx), warn = s.check?.(ctx), said = [], lines = () => said.flatMap(f => f()).filter(Boolean);   // what to tell the learner, each a function: a language switch says it again
     let status = rem > 0 || nr ? 'early' : warn ? 'warn' : 'done', engineGesture = false;
-    if (hand) { lines.push(`${hand.res.ok ? '✓' : '✗'} ${measured(hand.note, getLang() === 'fr')}`); if (!hand.res.ok && status === 'done') status = 'warn'; }
-    if (rem > 0) lines.push(`${L(s.wait)} (${t('gd_wait', { s: Math.ceil(rem) })})`);
-    if (nr) lines.push(L(nr));
-    if (warn) lines.push(L(warn));
+    if (hand) { said.push(() => `${hand.res.ok ? '✓' : '✗'} ${measured(hand.note, getLang() === 'fr')}`); if (!hand.res.ok && status === 'done') status = 'warn'; }
+    if (rem > 0) said.push(() => `${L(s.wait)} (${t('gd_wait', { s: Math.ceil(rem) })})`);
+    if (nr) said.push(() => L(nr));
+    if (warn) said.push(() => L(warn));
     const evs = s.run ? s.run(ctx) : [];
     for (const ev of evs) {
       const r = this.sim.act(ev);
       if (GESTURE_TYPES.has(ev.type)) engineGesture = true;
-      if (r && r.ok === false) { status = 'warn'; lines.push(errText(r.error) || t('err_generic')); } else { lines.push(...this.resultLines(ev, r)); if (r && (r.wrongSide || r.reached === false) && status === 'done') status = 'warn'; }   // a needle on the wrong side or too short is a problem, not a success
+      if (r && r.ok === false) { status = 'warn'; said.push(() => errText(r.error) || t('err_generic')); } else { said.push(() => this.resultLines(ev, r)); if (r && (r.wrongSide || r.reached === false) && status === 'done') status = 'warn'; }   // a needle on the wrong side or too short is a problem, not a success
     }
-    if (s.msg) lines.push(L(s.msg(ctx)));
+    if (s.msg) { const m = s.msg(ctx); said.push(() => L(m)); }
     if (s.scope === 'open') this.bronch?.start(); else if (s.scope === 'close') this.bronch?.stop();   // the scope window follows the guided steps
     const tries = g.tries?.[g.i] || 0; g.miss = null;
-    if (hand && tries) lines.push(t('gd_after_tries', { n: tries }));
+    if (hand && tries) said.push(() => t('gd_after_tries', { n: tries }));
     this.sim.act({ type: 'note', text: `guide ${g.proc.id}: ${s.id}${status !== 'done' ? ` (${status})` : ''}${hand ? ` [hands-on: ${hand.note}${tries ? `, ${tries} failed attempt(s)` : ''}]` : ''}`.slice(0, 300) });
     if (hand) this.scene.focus(s.cam || 'default', 1.6);                         // the learner's own instrument already showed the gesture
     else if (s.g) this.scene.stepGesture(s.g, s.cam, this.scene.siteOf(s.at, g.prm)); else if (!engineGesture) this.scene.focus(s.cam || 'default', 2.2);
-    g.status[g.i] = status; g.done[s.id] = p.t; g.notes[g.i] = lines.filter(Boolean).join(' · ') || null;
-    this._stepFx(s, evs, lines.filter(Boolean), status);                         // something to see for every step, on the patient
-    if (lines.length && status !== 'done' && !this._guideSays()) this.toast(lines[0], true);
-    if (status !== 'done') { g.hold = { status, lines: lines.filter(Boolean) }; this.buildTabs(); this.prefocusStep(2400); return; }   // stay on the step: read what went wrong, then continue
+    g.status[g.i] = status; g.done[s.id] = p.t; g.notes[g.i] = lines().length ? () => lines().join(' · ') : null;
+    this._stepFx(s, evs, lines(), status);                         // something to see for every step, on the patient
+    if (lines().length && status !== 'done' && !this._guideSays()) this.toast(lines()[0], true);
+    if (status !== 'done') { g.hold = { status, lines }; this.buildTabs(); this.prefocusStep(2400); return; }   // stay on the step: read what went wrong, then continue
     this._guideNext();
   }
   /** Step callout: a pulsing ring on the step's site and a card (icon, step, what it did) that follows it while the camera moves. */
@@ -1428,7 +1375,7 @@ export class UI {
     this.buildTabs(); this.prefocusStep(0);
   }
   _faultText(f, s) {
-    const n = (x) => (x == null ? '' : String(x).replace('.', getLang() === 'fr' ? ',' : '.'));
+    const n = (x) => (x == null ? '' : num(x));
     if (f.k === 'tool') return t('ho_wrong_tool', { tool: f.v }) + ' · ' + t('gd_miss_tool', { tool: L(TOOLS[s.hand.tool]) });
     return t('gd_f_' + f.k, { v: n(f.v), lim: n(f.lim) });
   }
@@ -1455,7 +1402,7 @@ export class UI {
     if (!r) return [];
     switch (ev.type) {
       case 'exam.chest': return r.findings ? [r.findings.map(c => t('f_' + c)).join(', ')] : [];
-      case 'exam.pocus': return r.sliding ? [`${t('pocus_sliding')} L: ${r.sliding.L ? t('pocus_present') : t('pocus_absent')} · R: ${r.sliding.R ? t('pocus_present') : t('pocus_absent')}`] : [];
+      case 'exam.pocus': return r.sliding ? ['R', 'L'].map(x => pair(`${t('pocus_sliding')} ${t('lg_side_' + x)}`, t(r.sliding[x] ? 'pocus_present' : 'pocus_absent'))) : [];
       case 'exam.neck': return [r.ctm === 'palpable' ? t('neck_palpable') : t('neck_impalpable')];
       case 'procedure.needle_decompression': return [r.hiss ? t('nd_hiss') : r.relieved ? t('nd_relieved') : r.reached ? (r.wrongSide ? t('nd_wrong') : t('nd_noair')) : t('nd_short')];
       case 'procedure.chest_tube': return [t('tube_started') + (r.willTakeS ? ` (${Math.round(r.willTakeS)} s)` : '')];
@@ -1468,25 +1415,31 @@ export class UI {
   toast(msg, bad = false) { const e = this.dom.toast; e.textContent = msg; e.hidden = false; e.classList.toggle('bad', bad); clearTimeout(this._tt); this._tt = setTimeout(() => { e.hidden = true; }, Math.max(3200, Math.min(9000, String(msg).length * 65))); }   // long messages stay long enough to be read
   /** One line of measured effect: "+1 min · Propofol 150 mg: apnoea (RR 12 → 0), EtCO₂ 38 → 0 ↓". */
   effectReport(r) {
+    this.effLines.unshift(r); if (this.effLines.length > 8) this.effLines.pop(); this._effRender();
+    const w = this._effectWords(r);
+    this.log(() => { const x = this._effectWords(r); return `${t('eff_title')} ${x.when} · ${pair(x.label, x.text)}`; });
+    if (r.changes?.length) this.toast(pair(`${w.label} ${w.when}`, w.text));
+  }
+  _effRender() { this.dom.effList?.replaceChildren(...this.effLines.map(r => { const x = this._effectWords(r); return el('li', { class: x.cls }, el('span', { class: 'eff-t', text: x.when }), el('b', { text: x.label }), el('span', { class: 'eff-c', text: x.text })); })); }
+  _effectWords(r) {
     const when = r.atH != null ? t('eff_at_h', { h: r.atH }) : r.at < 60 ? `+${r.at} s` : `+${r.at / 60} min`;
     const name = (k) => t('vl_' + k);
     let text, cls = 'eff';
     if (r.unmonitored) { text = t('eff_unmon'); cls += ' warn'; }
     else if (!r.changes.length) { text = t('eff_none'); cls += ' none'; }
-    else text = r.changes.map(c => (c.k === 'apnoea' ? t('eff_apnoea', { from: c.from }) : c.k === 'rhythm' ? `${t('eff_rhythm')} ${rhythmName(c.from)} → ${rhythmName(c.to)}` : `${name(c.k)} ${c.from} → ${c.to} ${c.dir > 0 ? '↑' : '↓'}`) + (c.before ? ` (${t('eff_before')})` : '')).join(' · ');
+    else text = r.changes.map(c => (c.k === 'apnoea' ? t('eff_apnoea', { from: c.from }) : c.k === 'rhythm' ? `${t('eff_rhythm')} ${rhythmName(c.from)} → ${rhythmName(c.to)}` : `${name(c.k)} ${num(c.from)} → ${num(c.to)} ${c.dir > 0 ? '↑' : '↓'}`) + (c.before ? ` (${t('eff_before')})` : '')).join(' · ');
     if (r.arrest) { text = `${t('eff_arrest')} ${text}`; cls += ' warn'; }   // an arrest in the window: the changes follow it, not necessarily this action
     if (r.others) text += ` · ${t('eff_others', { n: r.others })}`;
-    const li = el('li', { class: cls }, el('span', { class: 'eff-t', text: when }), el('b', { text: r.label }), el('span', { class: 'eff-c', text }));
-    this.effLines.unshift(li); if (this.effLines.length > 8) this.effLines.pop();
-    this.dom.effList?.replaceChildren(...this.effLines);
-    this.log(`${t('eff_title')} ${when} · ${r.label}: ${text}`);
-    if (r.changes?.length) this.toast(`${r.label} ${when}: ${text}`);
+    return { when, label: typeof r.label === 'function' ? r.label() : r.label, text, cls };
   }
+  /** A line of the journal, stamped with the patient's time. line: its words, or a function that says them: a language switch then
+   *  says the whole journal again in the new language, instead of leaving it half in one and half in the other. */
   log(line) {
-    const p = this.sim.patient; const s = `[${mmss(p ? p.t : 0)}] ${line}`; this.logLines.push(s); if (this.logLines.length > 300) this.logLines.shift();
-    this.dom.logList?.prepend(el('li', { text: s })); while (this.dom.logList && this.dom.logList.children.length > 300) this.dom.logList.lastChild.remove();
+    const p = this.sim.patient, x = { t: p ? p.t : 0, say: typeof line === 'function' ? line : () => line }; this.logLines.push(x); if (this.logLines.length > 300) this.logLines.shift();
+    this.dom.logList?.prepend(this._logLi(x)); while (this.dom.logList && this.dom.logList.children.length > 300) this.dom.logList.lastChild.remove();
     if (this.dom.logBox?.hidden) { this._unseen = (this._unseen || 0) + 1; this._logBadge(); }
   }
+  _logLi(x) { return el('li', { text: `[${mmss(x.t)}] ${x.say()}` }); }
   /** Open / close the action log pop-over; opening clears the count of new entries. */
   toggleLog(open = this.dom.logBox?.hidden) {
     const b = this.dom.logBox; if (!b) return;
@@ -1495,76 +1448,8 @@ export class UI {
     if (open) { this._unseen = 0; this._logBadge(); if (this.dom.opts) this.dom.opts.open = false; }   // one sheet over the view at a time
   }
   _logBadge() { const c = this.dom.logBadge; if (!c) return; c.hidden = !this._unseen; c.textContent = this._unseen > 99 ? '99+' : String(this._unseen || ''); }
-  describe(ev) {
-    const d = ev.drug && DRUGS[ev.drug] ? drugName(ev.drug, DRUGS[ev.drug].name) : '';
-    switch (ev.type) {
-      case 'drug.bolus': return `${d} ${ev.amount} ${DRUGS[ev.drug]?.unit ?? ''}${ev.route && ev.route !== 'iv' ? ' ' + t('route_' + ev.route) : ''}`;
-      case 'instructor.inject': return `${t('lv_by')}: ${ev.what === 'marker' ? ev.text : t('lv_w_' + ev.what)}`;
-      case 'team.order': return `${t('tm_order')} → ${t('tm_role_' + (TEAM_ACTS[ev.act?.type] || 'nurse'))}: ${this.describe(ev.act) || ev.act?.type}`;
-      case 'team.correct': return t('tm_corrected');
-      case 'io.access': return t('px_io');
-      case 'vaporizer.set': return `${t('va_' + (ev.agent || 'sevoflurane'))} ${ev.percent} %`;
-      case 'n2o.set': return `N₂O ${ev.percent} %`;
-      case 'procedure.vagal': return t(ev.technique === 'standard' ? 'px_vagal_std' : 'px_vagal_mod');
-      case 'niv.set': return ev.mode === 'off' ? t('niv_off') : `${t('niv_' + ev.mode)} ${ev.mode === 'hfno' ? (ev.flow ?? '') + ' L/min' : ev.mode === 'bipap' ? (ev.ipap ?? '') + '/' + (ev.epap ?? '') : (ev.epap ?? '')} FiO2 ${ev.fio2 ?? ''}`;
-      case 'pacing.set': return ev.on ? `${t('pc_title')} ${ev.rate ?? ''}/min ${ev.mA ?? ''} mA` : `${t('pc_title')} - ${t('stop')}`;
-      case 'procedure.arterial_line': return t('px_aline') + (ev.us ? ' (US)' : '');
-      case 'procedure.central_line': return `${t('px_cvc')} ${t('px_site_' + ev.site)}` + (ev.us ? ' (US)' : '');
-      case 'procedure.ng_tube': return t('px_ng');
-      case 'procedure.urinary_catheter': return t('px_uc');
-      case 'exam.ecg12': return t('od_ecg12');
-      case 'team.confirm': return '';                                  // the action itself follows in the journal
-      case 'drug.infusion': return `${d} ${t('infusion').toLowerCase()} ${fmt(ev.rate, 3)} /min`;
-      case 'drug.stop': return `${d} - ${t('stop')}`;
-      case 'fluid.bolus': return `${t('fl_' + (['saline', 'saline3', 'glucose5'].includes(ev.fluid) ? ev.fluid : 'balanced'))} ${Math.round(ev.volumeL * 1000)} mL / ${ev.minutes} min`;
-      case 'procedure.endoscopy': return t('px_endoscopy');
-      case 'neuraxial.spinal': return `${t('px_spinal')} ${ev.amount} mg`;
-      case 'neuraxial.epidural': return ev.action === 'test' ? t('px_epi_test') : `${t('px_epi_topup')} ${ev.volumeMl} mL`;
-      case 'neuraxial.assess': return t('px_assess');
-      case 'blood.transfuse': return t('fl_' + ev.kind);
-      case 'airway.set': return `${t('aw_device')}: ${t({ none: 'aw_none', chin_lift: 'aw_chin', jaw_thrust: 'aw_jaw', opa: 'aw_opa', sga: 'aw_sga', ett: 'aw_intubate' }[ev.device] || ev.device)}`;
-      case 'airway.intubate': return t(ev.scope === 'video' ? 'aw_intubate_vl' : ev.scope === 'direct' ? 'aw_intubate_dl' : 'aw_intubate') + (ev.depthCm ? ` ${ev.depthCm} cm` : '');
-      case 'airway.tube_adjust': return `${t('br_tube_depth')} ${ev.cm > 0 ? '+' : ''}${ev.cm} cm`;
-      case 'bronch.insert': return t('br_title');
-      case 'ward.advance': return t('wd_log_adv', { h: ev.hours, when: this.sim.patient?.ward ? wardClock(this.sim.patient.ward.h) : '' });
-      case 'ward.sample': return t('wd_log_sample', { k: t('wd_s_' + ev.kind) });
-      case 'ward.rx.start': return t('wd_log_rx', { d: abxName(ev.drug), r: t('wd_' + ev.route) + (ev.dose === 'high' ? ' · ' + t('wd_high') : '') });
-      case 'ward.rx.stop': return t('wd_log_stop', { d: abxName(ev.drug) });
-      case 'ward.order': { const pt = this.sim.patient; return t('wd_o_' + ev.what, { ml: pt ? fluidVolumeMl(pt.body) : '', w: '' }); }
-      case 'bronch.suction': return `${t('br_suction')} (${ev.where})`;
-      case 'bronch.remove': return t('br_removed');
-      case 'vent.set': { const v = ev.settings || {}; return `${t('aw_vent')}: ` + [v.mode, v.rate != null ? `${v.rate}/min` : '', v.vt != null ? `Vt ${Math.round(v.vt)} mL` : '', v.fio2 != null ? `FiO2 ${v.fio2}` : '', v.peep != null ? `PEEP ${v.peep}` : ''].filter(Boolean).join(' '); }   // only what was changed
-      case 'o2.mask': return `${t('aw_o2')} FiO2 ${ev.fio2}`;
-      case 'cpr.start': { if (ev.mode === 'manual') return t('cp_manual'); const o = ev.opts || {}, bits = [o.ratio, o.rate ? `${o.rate}/min` : '', o.depth ? `${o.depth} cm` : ''].filter(Boolean).join(' · '); return t('cp_cpr') + (bits ? ` (${bits})` : ''); }
-      case 'cpr.compress': case 'note': return null;   // notes reach the log through the engine's note stream
-      case 'defib.shock': return t('ev_shock');
-      case 'order': return ev.what;
-      case 'monitor.attach': return Object.keys(ev.items).map(k => t({ ecgLeads: 'od_ecg', spo2Probe: 'od_spo2', nibp: 'od_nibp', aline: 'od_aline', capnography: 'od_capno', tempProbe: 'od_temp' }[k] || k)).join(', ');
-      case 'iv.access': return t('od_iv');
-      case 'nibp.cycle': return t('od_nibp');
-      case 'cpr.stop': return t('cp_stopcpr');
-      case 'cpr.switch': return t('cp_switch');
-      case 'defib.pads': return t('cp_pads');
-      case 'defib.charge': return t('cp_charge');
-      case 'defib.setEnergy': return `${t('cp_energy')} ${ev.energy}`;
-      case 'bleed.control': return t('fl_tourniquet');
-      case 'bicarb.bolus': return t('fl_bicarb');
-      case 'position.set': return ev.headUp ? t('aw_headup') : t('aw_flat');
-      case 'patient.talk': return t(ev.how === 'wake' ? 'pt_wake' : 'pt_reassure');
-      case 'apox.set': return t('aw_apox');
-      case 'thermal.device': return ev.target == null ? t('od_cool') : `${t('od_ttm')} ${ev.target} °C`;
-      case 'thermal.cover': return t('od_cover');
-      case 'thermal.ambient': return `${t('od_ambient')} ${ev.c}`;
-      case 'procedure.needle_decompression': return ev.side ? `${t('sg_needle_h')} ${ev.side} ${t('site_' + (ev.site || 'mcl2')).split(',')[0]} ${ev.needleMm} mm` : t('pr_needle');
-      case 'procedure.chest_tube': return `${t('sg_tube_h')} ${ev.side} ${ev.fr ?? 28} Fr`;
-      case 'procedure.cricothyroidotomy': return `${t('sg_fona_h')}: ${t('tech_' + (ev.technique || 'scalpel_bougie'))}`;
-      case 'exam.chest': return t('sg_chest_exam');
-      case 'exam.pocus': return t('sg_pocus');
-      case 'exam.neck': return ev.method === 'ultrasound' ? t('sg_neck_us') : t('sg_neck_palp');
-      case 'cpr.surface': case 'defib.mode': return ev.type;
-      default: return ev.type.startsWith('procedure.') ? t({ needle_decompression: 'pr_needle', pericardiocentesis: 'pr_pericardio', pci: 'pr_pci', thrombolysis: 'pr_lysis', treat_hyperkalemia: 'pr_hyperk' }[ev.type.slice(10)] || ev.type) : ev.type;
-    }
-  }
+  /** An event in words (event-text.js). p: the patient it was done to, when that is not the one in the bed now. */
+  describe(ev, p = this.sim.patient) { return eventText(ev, p); }
 
   // ---------------------------------------------------------------- per-frame
   refresh() {
@@ -1577,11 +1462,11 @@ export class UI {
     if (this.panelOpen && this.tab === 'tab_airway') { this._mechTick(p); volTick(this); }
     if (this.panelOpen && this.tab === 'tab_orders') { this._labsTick(p); scoresTick(this); }
     if (this.panelOpen && this.tab === 'tab_circ') this._paceStatus?.();
-    if (p.labs) { const n = p.labResults().length; if (n > (this._labsSeen ?? 0)) { this._labsSeen = n; const l = p.labResults()[n - 1]; this.toast(`${t('lab_back')}: ${t('lab_' + l.kind)}`); this.log(`${t('lab_back')}: ${t('lab_' + l.kind)} (${Object.entries(l.values).map(([k, v]) => k + ' ' + v).join(', ')})`); } }
+    if (p.labs) { const n = p.labResults().length; if (n > (this._labsSeen ?? 0)) { this._labsSeen = n; const l = p.labResults()[n - 1]; this.toast(pair(t('lab_back'), t('lab_' + l.kind))); this.log(() => `${pair(t('lab_back'), t('lab_' + l.kind))} (${LAB_ROWS[l.kind].filter(k => l.values[k] != null).map(k => `${labName(k)} ${num(l.values[k])}`).join(' · ')})`); } }
     // the cuff re-inflates every 2.5 min once connected, like a monitor set to automatic
     if (p.flags.nibp && !this.sim.finished && this.sim.speed > 0 && p.t - (p.nibp?.t ?? -1e9) >= 150) this.sim.act({ type: 'nibp.cycle' });
     if (this.dom.monAttach) this.dom.monAttach.hidden = !!(p.flags.ecgLeads || p.flags.spo2Probe || p.flags.capnography);
-    if (this.panelOpen && this.tab === 'tab_drugs') { for (const r of this.dom.panel.querySelectorAll('.drug[data-drug]')) { r.classList.toggle('running', (p.drugs?.pk?.[r.dataset.drug]?.rate ?? 0) > 0); const v = r.querySelector('.ddet .dline input')?.value, g = r.querySelector('.dgv'); if (g && v != null && g.dataset.v !== v) { g.dataset.v = v; g.textContent = v + ' ' + g.dataset.unit; } } this._drugCountdowns(p); }   // running infusions stand out
+    if (this.panelOpen && this.tab === 'tab_drugs') { for (const r of this.dom.panel.querySelectorAll('.drug[data-drug]')) { r.classList.toggle('running', (p.drugs?.pk?.[r.dataset.drug]?.rate ?? 0) > 0); const v = r.querySelector('.ddet .dline input')?.value, g = r.querySelector('.dgv'); if (g && v != null && g.dataset.v !== v) { g.dataset.v = v; g.textContent = `${num(v)} ${g.dataset.unit}`; } } this._drugCountdowns(p); }   // running infusions stand out
     const sc = p.scenario, T = p.t;
     // an infectiology stay runs in days: the bedside clock against a 60 min case limit says nothing, so show the hour of the
     // stay instead (engine/infection.js keeps it). The bedside time stays, since drugs given at the bedside still act on it.
@@ -1605,11 +1490,11 @@ export class UI {
       // in a ward case the patient's own course is the ward chart (engine/infection.js), so the hidden numbers are that
       // course's: the body the bedside engine carries is at rest and would read normal beside a chart full of sepsis
       const rows = b.chart
-        ? [['SaO2', fmt(b.sao2 * 100, 0) + ' %'], [t('mon_hr'), fmt(b.hr, 0)], ['MAP', fmt(b.map, 0)], [t('mon_rr'), fmt(b.rr, 0)], [t('tp_core'), fmt(b.temp, 1)],
-          [t('lab_lactate'), fmt(w.vitals().lactate, 1)], ['WBC', fmt(lab.wbc, 1)], ['CRP', fmt(lab.crp, 0)], ['PCT', fmt(lab.pct, 2)], [t('tp_crcl'), fmt(lab.crcl, 0)]]
-        : [['SaO2', fmt(s.spo2True) + ' %'], ['PaO2', fmt(s.pao2, 0) + ' mmHg'], ['PaCO2', fmt(s.paco2, 0) + ' mmHg'], ['pH', fmt(s.ph, 2)], ['HCO3', fmt(s.hco3, 0)], [t('mon_hr'), fmt(s.hr, 0)], ['CO', fmt(s.co, 1) + ' L/min'], ['MAP', fmt(s.map, 0)], ['SVR', fmt(s.svr, 0)], ['CPP', fmt(s.cpp, 0)],
-          [t('lab_lactate'), fmt(s.lactate, 1)], ['Hb', fmt(s.hb, 1)], [t('tp_lost'), fmt(s.fractionLost * 100, 0) + ' %'], [t('tp_core'), fmt(s.core, 1)], ['BIS', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).bis, 0)], ['NMB', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).nmb * 100, 0) + ' %'],
-          ...Object.keys(p.drugs.pk).filter(k => p.drugs.ce(k) > 0.001).map(k => ['Ce ' + k, fmt(p.drugs.ce(k), 2)])];
+        ? [['SaO2', fmt(b.sao2 * 100, 0) + ' %'], [t('mon_hr'), fmt(b.hr, 0)], [t('vl_map'), fmt(b.map, 0)], [t('mon_rr'), fmt(b.rr, 0)], [t('tp_core'), fmt(b.temp, 1)],
+          [t('lab_lactate'), fmt(w.vitals().lactate, 1)], [t('tp_wbc'), fmt(lab.wbc, 1)], ['CRP', fmt(lab.crp, 0)], ['PCT', fmt(lab.pct, 2)], [t('tp_crcl'), fmt(lab.crcl, 0)]]
+        : [['SaO2', fmt(s.spo2True) + ' %'], ['PaO2', fmt(s.pao2, 0) + ' mmHg'], ['PaCO2', fmt(s.paco2, 0) + ' mmHg'], ['pH', fmt(s.ph, 2)], ['HCO3', fmt(s.hco3, 0)], [t('mon_hr'), fmt(s.hr, 0)], [t('tp_co'), fmt(s.co, 1) + ' L/min'], [t('vl_map'), fmt(s.map, 0)], [t('tp_svr'), fmt(s.svr, 0)], [t('tp_cpp'), fmt(s.cpp, 0)],
+          [t('lab_lactate'), fmt(s.lactate, 1)], ['Hb', fmt(s.hb, 1)], [t('tp_lost'), fmt(s.fractionLost * 100, 0) + ' %'], [t('tp_core'), fmt(s.core, 1)], ['BIS', fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).bis, 0)], [t('tp_nmb'), fmt(p.drugs.effects({ inArrest: p.arrest.arrested }).nmb * 100, 0) + ' %'],
+          ...Object.keys(p.drugs.pk).filter(k => p.drugs.ce(k) > 0.001).map(k => ['Ce ' + drugName(k, DRUGS[k]?.name), fmt(p.drugs.ce(k), 2)])];
       this.dom.teach.replaceChildren(el('h3', { text: t('teach_title') }), el('dl', {}, rows.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]).flat()));
     }
     this.drawTrend();
@@ -1673,7 +1558,7 @@ export class UI {
     if (practice) {
       const now = sc?.items.find(i => i.id === practice.focus);
       analysis.append(el('div', { class: 'cal db-practice' }, el('b', { text: t('rt_title', { at: mmss(practice.from) }) }),
-        now && Number.isFinite(practice.points) ? el('p', { text: t('rt_result', { x: critName(now), a: practice.points.toFixed(1), b: now.points.toFixed(1), w: now.weight }) }) : null,
+        now && Number.isFinite(practice.points) ? el('p', { text: t('rt_result', { x: critName(now), a: num(practice.points, 1), b: num(now.points, 1), w: num(now.weight) }) }) : null,
         el('p', { class: 'small muted', text: t('rt_note') }),
         back ? el('button', { class: 'ghost small', type: 'button', onclick: () => { ov.remove(); this.lastDebrief = back; document.body.append(back); }, text: t('rt_back') }) : null));
     }
@@ -1684,8 +1569,8 @@ export class UI {
       ring.innerHTML = `<svg viewBox="0 0 132 132" aria-hidden="true"><circle class="trk" cx="66" cy="66" r="54"/><circle class="val" cx="66" cy="66" r="54" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}"/></svg>`;
       ring.append(el('div', { class: 'lbl' }, el('b', { text: `${pct.toFixed(0)}%` }), el('span', { text: t('score_total') })));
       requestAnimationFrame(() => requestAnimationFrame(() => ring.querySelector('.val')?.setAttribute('stroke-dashoffset', (C * (1 - pct / 100)).toFixed(1))));
-      analysis.append(el('div', { class: 'db-head' }, ring, el('div', { class: 'db-meta' }, el('span', { class: 'grade', text: `${t('grade')} ${sc.grade}` }), el('span', { class: 'muted', text: `${sc.total} / ${sc.max} ${t('points')}` }), el('span', { class: out.server?.verified ? 'good small' : 'muted small', text: `${t('score_server')}: ${v}` }))));
-    } else analysis.append(el('p', { class: 'muted', text: `${t('score_server')}: ${v}` }));
+      analysis.append(el('div', { class: 'db-head' }, ring, el('div', { class: 'db-meta' }, el('span', { class: 'grade', text: `${t('grade')} ${sc.grade}` }), el('span', { class: 'muted', text: `${num(sc.total)} / ${num(sc.max)} ${t('points')}` }), el('span', { class: out.server?.verified ? 'good small' : 'muted small', text: pair(t('score_server'), v) }))));
+    } else analysis.append(el('p', { class: 'muted', text: pair(t('score_server'), v) }));
     if (help.level) analysis.append(el('p', { class: 'db-level' }, el('span', { class: 'badge', text: t('lvl_' + help.level) }), ' ', help.level === 'intermediate' ? t('db_hints', { n: help.hints }) : help.level === 'beginner' ? t('db_coached') : t('db_nohelp')));
     const cards = cardsOpened(S.patient?.log || []);
     if (cards.length) analysis.append(el('p', { class: 'small muted', text: t('cc_used', { x: cards.map(c => `${cardText(cardOf(c.id)).title} (${mmss(c.t)})`).join(', ') }) }));
@@ -1694,7 +1579,7 @@ export class UI {
     analysis.append(momBox);
     const missed = missedOf(sc), slots = new Map();                    // slots: where each missed point's practice button goes once the replay has found its moment
     if (sc) analysis.append(el('h4', { text: t('db_criteria') }), missed.length ? el('p', { class: 'muted small', text: t('why_note') }) : '', el('div', {}, sc.items.map(i => { const f = i.weight ? i.points / i.weight : 0; return el('div', { class: 'crit' },
-      el('span', { class: 'cl', text: critName(i) }), el('span', { class: 'cp', text: `${i.points.toFixed(1)} / ${i.weight}` }),
+      el('span', { class: 'cl', text: critName(i) }), el('span', { class: 'cp', text: `${num(i.points, 1)} / ${num(i.weight)}` }),
       el('span', { class: 'bar' }, el('i', { class: f >= 0.8 ? '' : f >= 0.4 ? 'mid' : 'low', style: `width:${(f * 100).toFixed(0)}%` })), el('span', { class: 'cd', text: detailText(i.detail) }), missed.includes(i) ? this._whyBox(i, slots) : null); })));
     // replay timeline: rebuilt from the event log by the engine itself, so the curves are exactly what happened
     const tlBox = el('div', { class: 'db-tl' }, el('h4', { text: t('tl_title') }), el('p', { class: 'muted small', text: t('tl_building') }));
@@ -1721,7 +1606,7 @@ export class UI {
       keyBox.replaceChildren(el('table', { class: 'rec-crit' },
         ...(kw ? Object.entries(kw).map(([n, h]) => el('tr', {}, el('td', { text: t('rec_w_' + n) }), el('td', { text: h == null ? '—' : t('wd_hours', { h }) }))) : []),
         ...Object.entries(k).filter(([, s]) => !kw || s != null).map(([n, s]) => el('tr', {}, el('td', { text: t('rec_k_' + n) }), el('td', { text: s == null ? '—' : mmss(s) })))));
-      momBox.lastChild.replaceWith(momentsList(rec.tl, k, (ev) => this.describe(ev), (s) => { P.show('analysis'); mark(s); }, S.scenarioId ? (s) => retryBtn(backTo(s, end)) : null));
+      momBox.lastChild.replaceWith(momentsList(rec.tl, k, (ev) => this.describe(ev, S.patient), (s) => { P.show('analysis'); mark(s); }, S.scenarioId ? (s) => retryBtn(backTo(s, end)) : null));
       if (w) for (const [i, slot] of slots) slot.append(retryBtn(w.backTo(i.id, end), { focus: i.id, points: i.points }));
     }, 30);
     this.lastDebrief?.remove(); this.lastDebrief = ov;        // Finish & score opens it again, with what was typed in it (a stray click on the backdrop does not close it)
@@ -1781,9 +1666,9 @@ export class UI {
     cv.addEventListener('pointermove', (ev) => {
       const r = cv.getBoundingClientRect(), hx = (ev.clientX - r.left) * (W / r.width), s = Math.max(T0, Math.min(T, T0 + ((hx - PADL) / (W - PADL - PADR)) * SPAN));
       let n = 0; while (n < src.t.length - 1 && src.t[n + 1] <= s) n++;
-      const near = src.events.filter(e => Math.abs(e.t - s) < SPAN / 60).map(e => this.describe(e.ev) || e.type);
+      const near = src.events.filter(e => Math.abs(e.t - s) < SPAN / 60).map(e => this.describe(e.ev, S.patient) || e.type);
       const head = wd ? t('db_h', { h: Math.round(s) }) : mmss(s);
-      const tail = wd ? `T° ${src.temp[n].toFixed(1)} · ${t('lab_lactate')} ${src.lactate[n].toFixed(1)}` : `EtCO₂ ${Math.round(src.etco2[n])}`;
+      const tail = wd ? `T° ${num(src.temp[n], 1)} · ${t('lab_lactate')} ${num(src.lactate[n], 1)}` : `EtCO₂ ${Math.round(src.etco2[n])}`;
       read.textContent = `${head} · ${t('vl_hr')} ${Math.round(src.hr[n])} · ${t('vl_map')} ${Math.round(src.map[n])} · SpO₂ ${Math.round(src.spo2[n])} · ${t('vl_rr')} ${Math.round(src.rr[n])} · ${tail}${near.length ? ' — ' + near.join(', ') : ''}`;
       draw(hx);
     });
@@ -1818,18 +1703,18 @@ export class UI {
     const page = el('div', { class: 'printable' },
       el('h1', { text: t('rec_title') }),
       el('table', { class: 'rec-meta' }, ...[[t('rec_learner'), d.learner || '—'], [t('rec_case'), d.case], [t('rec_patient'), sp], [t('rec_date'), new Date(d.date).toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB')], [t('rec_duration'), fmtT(d.durationS)],
-        [t('rec_score'), d.score ? `${d.score.pct} % · ${t('grade')} ${d.score.grade} (${d.score.points} / ${d.score.max})` : '—'], [t('rec_verified'), d.verified ? t('verified') : t('rec_not_verified')], [t('rec_session'), d.sessionRef || '—']].map(([a, b]) => el('tr', {}, el('th', { text: a }), el('td', { text: b })))),
+        [t('rec_score'), d.score ? `${d.score.pct} % · ${t('grade')} ${d.score.grade} (${num(d.score.points)} / ${num(d.score.max)})` : '—'], [t('rec_verified'), d.verified ? t('verified') : t('rec_not_verified')], [t('rec_session'), d.sessionRef || '—']].map(([a, b]) => el('tr', {}, el('th', { text: a }), el('td', { text: b })))),
       el('h2', { text: t('rec_criteria') }),
-      el('table', { class: 'rec-crit' }, el('tr', {}, el('th', { text: t('rec_criterion') }), el('th', { text: t('points') }), el('th', { text: t('rec_detail') })), ...d.criteria.map(c => el('tr', {}, el('td', { text: c.label }), el('td', { text: `${c.points} / ${c.weight}` }), el('td', { text: c.detail || '' })))),
+      el('table', { class: 'rec-crit' }, el('tr', {}, el('th', { text: t('rec_criterion') }), el('th', { text: t('points') }), el('th', { text: t('rec_detail') })), ...d.criteria.map(c => el('tr', {}, el('td', { text: c.label }), el('td', { text: `${num(c.points)} / ${num(c.weight)}` }), el('td', { text: c.detail || '' })))),
       el('h2', { text: t('rec_times') }),
       el('table', { class: 'rec-crit' },
         ...Object.entries(d.wardKeyH || {}).map(([k, h]) => el('tr', {}, el('td', { text: t('rec_w_' + k) }), el('td', { text: h == null ? '—' : t('wd_hours', { h }) }))),
         ...Object.entries(d.keyActionsS || {}).filter(([, v]) => !d.wardKeyH || v != null).map(([k, v]) => el('tr', {}, el('td', { text: t('rec_k_' + k) }), el('td', { text: fmtT(v) })))),
       d.selfAssessment ? el('h2', { text: t('db_self_title') }) : null,
-      d.selfAssessment ? el('p', { text: `${t('db_self_pct')}: ${d.selfAssessment.pct} % · ` + ANTS_CATEGORIES.map(k => `${t('db_a_' + k)} ${d.selfAssessment.ants?.[k] ?? '—'}/4`).join(' · ') }) : null,
-      ...['reactions', 'description', 'takeaways'].filter(k => d.reflection?.[k]).map(k => el('p', {}, el('b', { text: t('db_rec_' + k) + ': ' }), d.reflection[k])),
+      d.selfAssessment ? el('p', { text: pair(t('db_self_pct'), `${d.selfAssessment.pct} % · `) + ANTS_CATEGORIES.map(k => `${t('db_a_' + k)} ${d.selfAssessment.ants?.[k] ?? '—'}/4`).join(' · ') }) : null,
+      ...['reactions', 'description', 'takeaways'].filter(k => d.reflection?.[k]).map(k => el('p', {}, el('b', { text: pair(t('db_rec_' + k), '') }), d.reflection[k])),
       SBAR.some(k => d.reflection?.['sbar_' + k]) ? el('h2', { text: t('sbar_title') }) : null,
-      ...SBAR.filter(k => d.reflection?.['sbar_' + k]).map(k => el('p', {}, el('b', { text: t('sbar_' + k) + ': ' }), d.reflection['sbar_' + k])),
+      ...SBAR.filter(k => d.reflection?.['sbar_' + k]).map(k => el('p', {}, el('b', { text: pair(t('sbar_' + k), '') }), d.reflection['sbar_' + k])),
       el('p', { class: 'rec-foot', text: t('disclaimer') }));
     document.body.append(page);
     const done = () => { page.remove(); window.removeEventListener('afterprint', done); };
@@ -1855,7 +1740,7 @@ export class UI {
     this.sim.act({ type: 'note', text: 'exam: pupils' });
     this.scene.checkPupils?.(); const f = pupilTargets(this.sim.patient);              // the finding is the patient's state, not the animation
     const size = 'pupils_' + pupilFinding(f.mm, f.react).size;
-    setTimeout(() => this.toast(`${t(size)} (${f.mm.toFixed(1)} mm), ${t(f.react ? 'pupils_react' : 'pupils_fixed')}`), 1800);
+    setTimeout(() => this.toast(`${t(size)} (${num(f.mm, 1)} mm), ${t(f.react ? 'pupils_react' : 'pupils_fixed')}`), 1800);
   }
   /** Small menu at the click point listing what can be done on that part of the body. */
   bodyMenu(h, e) {

@@ -196,7 +196,7 @@ test('event payload validation: malformed nested payloads are rejected, logged, 
     { type: 'vent.set', settings: { mode: 'ctrl', rate: 'fast' } }, { type: 'vent.set', settings: { vt: 1e9 } }, { type: 'vent.set', settings: { evil: 1 } }, { type: 'vent.set' },
     { type: 'monitor.attach', items: { __proto__x: true } }, { type: 'monitor.attach', items: { ecgLeads: 'yes' } }, { type: 'monitor.attach', items: { padsOn: true } },
     { type: 'cpr.start', mode: 'turbo' }, { type: 'cpr.start', mode: 'auto', opts: { rate: 5000 } }, { type: 'cpr.start', mode: 'auto', opts: { ratio: '15:2' } }, { type: 'cpr.start', mode: 'auto', opts: { pauseUntil: 1e9 } },
-    { type: 'cpr.compress', depth: NaN }, { type: 'cpr.compress', depth: '5' }, { type: 'cpr.surface', surface: 'lava' }, { type: 'defib.mode', mode: 'x' }, { type: 'blood.transfuse', kind: 'plasma-x' },
+    { type: 'cpr.compress', depth: '5' }, { type: 'cpr.surface', surface: 'lava' }, { type: 'defib.mode', mode: 'x' }, { type: 'blood.transfuse', kind: 'plasma-x' },
     { type: 'position.set', headUp: 'yes' }, { type: 'order', what: 'x'.repeat(100) }, { type: 'note', text: 7 },
   ];
   for (const ev of bad) { const r = p.dispatch(ev); assert.equal(r.ok, false, JSON.stringify(ev)); }
@@ -207,4 +207,19 @@ test('event payload validation: malformed nested payloads are rejected, logged, 
   assert.equal(p.dispatch({ type: 'vent.set', settings: { mode: 'ctrl', rate: 12, vt: 450, fio2: 1, peep: 5, seal: 0.9 } }).ok, true);
   assert.equal(p.dispatch({ type: 'monitor.attach', items: { aline: true } }).ok, true);
   assert.equal(p.dispatch({ type: 'cpr.start', mode: 'auto', opts: { rate: 110, depth: 5.5, ratio: '30:2' }, surface: 'hard' }).ok, true);
+});
+
+test('a number that cannot be written down is read as absent, here and in the replay that scores the case', () => {
+  // JSON has no NaN: a client that sent one wrote null, the server replayed null and read it as "not given", while the
+  // learner's own engine had refused the event. The two then held different patients and an honest case came back
+  // "not verified". Both now read the event as it serialises, so this pair lands on the same state.
+  const p = mk({}), raw = [{ type: 'cpr.compress', depth: NaN }, { type: 'procedure.needle_decompression', needleMm: Infinity, side: 'R' }, { type: 'thermal.device', target: 36, maxWatts: undefined }];
+  for (const ev of raw) { p.dispatch(ev); p.run(1); }
+  assert.deepEqual(p.log.map(e => JSON.parse(JSON.stringify({ ...e, t: 0 }))), [{ t: 0, type: 'cpr.compress', depth: null }, { t: 0, type: 'procedure.needle_decompression', needleMm: null, side: 'R' }, { t: 0, type: 'thermal.device', target: 36 }], 'the log holds what a browser would send');
+  const q = replay({ spec: p.spec, seed: p.seed, scenario: null, log: JSON.parse(JSON.stringify(p.log)), until: +p.t.toFixed(3) }, SCENARIOS);
+  assert.equal(q.stateHash(), p.stateHash(), 'the server lands where the learner did');
+  assert.equal(p.cpr.stats.count ?? p.cpr.windowLog.length > 0, true, 'the compression was given, at the default depth');
+  // an event that cannot be written down at all is refused outright, and is not logged
+  const cyc = { type: 'note', text: 'x' }; cyc.self = cyc;
+  const n = p.log.length; assert.equal(p.dispatch(cyc).ok, false); assert.equal(p.log.length, n);
 });

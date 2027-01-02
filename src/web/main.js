@@ -61,18 +61,19 @@ scene.onHotspot = (h, e) => ui.hotspot(h, e);
 glCanvas.addEventListener('pointermove', (e) => ui.trackMouse(e));
 glCanvas.addEventListener('pointerleave', () => { ui._mouse = null; });
 
-sim.addEventListener('note', (e) => ui.log(ui.noteText(e.detail.text)));
+sim.addEventListener('note', (e) => ui.log(() => ui.noteText(e.detail.text)));                 // lines are given as functions: a language switch says them again (ui.log)
 sim.addEventListener('engineEvent', (e) => {
   const x = e.detail;
   if (x.type === 'rhythm') {
-    ui.log(`${rhythmName(x.from)} → ${rhythmName(x.to)}`);
+    ui.log(() => `${rhythmName(x.from)} → ${rhythmName(x.to)}`);
     const news = rhythmNews(x.from, x.to);
     if (news === 'rosc') ui.toast(t('ev_rosc')); else if (news === 'arrest') ui.toast(t('ev_arrest') + ': ' + rhythmName(x.to), true);
-  } else ui.log(t('ev_' + x.type));
+  } else ui.log(() => t('ev_' + x.type));
 });
 sim.addEventListener('action', (e) => { try { scene.gesture?.(e.detail.event, e.detail.result, { arrested: !!sim.patient?.arrest?.arrested, speed: sim.speed }); } catch (err) { console.warn('gesture skipped:', err && err.message); }
-   const r = e.detail.result, no = r && r.ok === false, d = no && e.detail.event.type === 'defib.shock' ? t('ev_shock_try') : ui.describe(e.detail.event);   // a refused shock was not delivered
-   if (d) ui.log(no ? '✗ ' + t('ev_not_done', { what: d, why: errText(r.error) || t('err_generic') }) : d); });
+   const ev = e.detail.event, p = sim.patient, rec = p?.log.at(-1)?.type === ev.type ? p.log.at(-1) : ev;   // its record in the log: what it says does not depend on when it is read
+   const r = e.detail.result, no = r && r.ok === false, say = () => (no && ev.type === 'defib.shock' ? t('ev_shock_try') : ui.describe(rec, p));   // a refused shock was not delivered
+   if (say()) ui.log(() => (no ? '✗ ' + t('ev_not_done', { what: say(), why: errText(r.error) || t('err_generic') }) : say())); });
 sim.addEventListener('speed', () => ui.refresh());
 
 // the case menu shows the patient being built (a resting throw-away copy); closing it restores the live patient

@@ -4,7 +4,7 @@
 import { mat4 } from './gl/math.js';
 import { sphere } from './gl/geometry.js';
 import { buildTree, buildOesophagus, buildAirwayMesh, buildTubeMesh, secretionSpots, regionOf, Scope, V } from './gl/airway.js';
-import { t, getLang } from './i18n.js';
+import { t, getLang, num } from './i18n.js';
 import { mechanics } from '/engine/mechanics.js';
 import { el, sv } from './dom.js';
 
@@ -143,16 +143,26 @@ export class Bronchoscope {
     this._map(); this._last = performance.now(); this._raf = requestAnimationFrame(this._frame);
   }
 
-  _build() {
+  /** A language switch: the window is built again around the same image. The scope stays where it is, in the patient and on screen. */
+  relabel() {
+    if (!this.open) return; const old = this.dom;
+    window.removeEventListener('keydown', this._key, true); old.root.remove();
+    this._build(old); const d = this.dom;
+    d.names.classList.toggle('on', this.names); d.msg.hidden = old.msg.hidden; if (!old.msg.hidden) d.msg.textContent = t('br_loading');
+    if (this.cache?.tree.oeso) d.padHint.textContent = t('br_pad_hint_oe');
+    this._map();
+  }
+  /** old: the window this one replaces (relabel); its image canvas is kept, with the renderer and the listeners it holds. */
+  _build(old = null) {
     const B = (cls, label, fn, title) => el('button', { class: cls, onclick: fn, title: title || label, 'aria-label': title || label, text: label });
     const hold = (cls, label, dir) => el('button', { class: cls, text: label, onpointerdown: (e) => { e.currentTarget.setPointerCapture(e.pointerId); this.moving = dir; this._moved = 0; }, onpointerup: () => { if (this._moved < 0.15) this.scope?.move(dir * 0.3); this.moving = 0; }, onpointercancel: () => { this.moving = 0; } });
     const d = this.dom = {};
     d.vit = el('div', { class: 'br-vit' });
-    d.canvas = el('canvas', { class: 'br-canvas', 'aria-label': t('br_title') });
+    d.canvas = old?.canvas ?? el('canvas', { class: 'br-canvas' }); d.canvas.setAttribute('aria-label', t('br_title'));
     d.labels = el('div', { class: 'br-labels' }); d.where = el('div', { class: 'br-where' }); d.msg = el('div', { class: 'br-msg', hidden: true });
     d.mapSvg = sv('svg', { viewBox: '0 0 120 150', class: 'br-map' });
     d.depth = el('b', { class: 'br-depth' }); d.find = el('div', { class: 'br-find small' });
-    this.names = true;
+    if (!old) this.names = true;
     d.names = B('br-chip on', t('br_names'), () => { this.names = !this.names; d.names.classList.toggle('on', this.names); });
     const view = el('div', { class: 'br-view' }, d.canvas, d.labels, d.msg);
     d.root = el('div', { class: 'bronch', role: 'dialog', 'aria-label': t('br_title') },
@@ -172,18 +182,22 @@ export class Bronchoscope {
       d.guide = el('div', { class: 'br-guide', hidden: true }),
       el('footer', { class: 'br-foot small muted', text: t(matchMedia?.('(pointer: coarse)')?.matches ? 'br_hint_t' : 'br_hint') }));
     document.body.append(d.root); this.syncGuide();
-    // drag on the image: sideways rotates the scope, up/down bends the tip
-    let drag = null;
-    d.canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; d.canvas.setPointerCapture(e.pointerId); });
-    d.canvas.addEventListener('pointermove', e => { if (!drag || !this.scope) return; this.scope.roll((e.clientX - drag.x) * 0.006); this.scope.bendBy((e.clientY - drag.y) * 0.006); drag = { x: e.clientX, y: e.clientY }; });
-    d.canvas.addEventListener('pointerup', () => { drag = null; });
-    d.canvas.addEventListener('wheel', e => { e.preventDefault(); this.scope?.move(-Math.sign(e.deltaY) * 0.3); }, { passive: false });
+    if (!old) this._dragging(d.canvas);
     this._key = (e) => {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       const s = this.scope, k = e.key, map = { ArrowUp: () => s?.bendBy(-0.1), ArrowDown: () => s?.bendBy(0.1), ArrowLeft: () => s?.roll(-0.12), ArrowRight: () => s?.roll(0.12), w: () => s?.move(0.3), W: () => s?.move(0.3), s: () => s?.move(-0.3), S: () => s?.move(-0.3), n: () => d.names.click(), N: () => d.names.click(), Escape: () => this.stop() };
       if (map[k]) { map[k](); e.preventDefault(); e.stopImmediatePropagation(); }
     };
     window.addEventListener('keydown', this._key, true);
+  }
+
+  /** Drag on the image: sideways rotates the scope, up and down bends the tip; the wheel advances it. */
+  _dragging(canvas) {
+    let drag = null;
+    canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', e => { if (!drag || !this.scope) return; this.scope.roll((e.clientX - drag.x) * 0.006); this.scope.bendBy((e.clientY - drag.y) * 0.006); drag = { x: e.clientX, y: e.clientY }; });
+    canvas.addEventListener('pointerup', () => { drag = null; });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); this.scope?.move(-Math.sign(e.deltaY) * 0.3); }, { passive: false });
   }
 
   /** The window covers the guided panel: repeat the current guided step (and its button) at the bottom of the window. */
@@ -195,7 +209,7 @@ export class Bronchoscope {
     const go = g.hold ? el('button', { class: 'act primary', text: t('gd_continue'), onclick: () => { g.hold = null; ui._guideNext(); } })
       : el('button', { class: 'act primary', text: t('pw_perform'), onclick: () => ui.guideDo() });
     box.replaceChildren(el('div', { class: 'br-guide-t' }, el('span', { class: 'small muted', text: `${g.i + 1} / ${g.proc.steps.length}` }), el('b', { text: s[this.lang] || s.en }),
-      g.hold ? el('span', { class: 'small br-guide-hold', text: g.hold.lines.join(' · ') }) : null), go);
+      g.hold ? el('span', { class: 'small br-guide-hold', text: g.hold.lines().join(' · ') }) : null), go);
   }
 
   _suction() {
@@ -269,12 +283,12 @@ export class Bronchoscope {
     const m = p.monitor, f = (v, u = '') => (v == null ? '--' : v + u);
     const ctrl = p.vent?.mode === 'ctrl', vt = ctrl ? p.vent.vt : p.resp?.vt;
     const mech = mechanics(p);   // the scope in the tube raises the resistive pressure (engine mechanics.js)
-    const chips = [['HR', f(m.hr), 'hr'], ['SpO₂', f(m.spo2, '%'), 'sp'], ['EtCO₂', f(m.etco2), 'co'], [t('br_rr'), f(m.rr), 'rr'],
+    const chips = [[t('mon_hr'), f(m.hr), 'hr'], ['SpO₂', f(m.spo2, '%'), 'sp'], ['EtCO₂', f(m.etco2), 'co'], [t('br_rr'), f(m.rr), 'rr'],
       ['VT', f(Number.isFinite(vt) ? Math.round(vt) : null, ' mL'), 'vt'], ['FiO₂', f(ctrl && Number.isFinite(p.vent.fio2) ? Math.round(p.vent.fio2 * 100) : null, '%'), 'fi'],
       ['Ppeak', f(mech ? Math.round(mech.ppeak) : null), 'pk'], ['Pplat', f(mech ? Math.round(mech.pplat) : null), 'pl']];
     if (!this.dom.vitEls) { this.dom.vitEls = chips.map(([k, , c]) => { const v = el('b'); this.dom.vit.append(el('span', { class: 'br-v ' + c }, el('i', { text: k }), v)); return v; }); }
     chips.forEach(([, v], i) => { this.dom.vitEls[i].textContent = v; });
-    this.dom.depth.textContent = `${p.tube.depth} cm`;
+    this.dom.depth.textContent = `${num(p.tube.depth)} cm`;
     const sx = p.tube.secr, sec = Math.max(sx.trachea, sx.R, sx.L);
     this.dom.find.textContent = p.tube.oeso ? t('br_oeso_find') : sec > 0.15 ? t('br_secretions') : '';   // what the scope has settled: this is not the trachea
     this.dom.find.classList.toggle('bad', !!p.tube.oeso);

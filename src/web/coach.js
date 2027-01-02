@@ -63,8 +63,8 @@ export class Coach {
   }
   _lastActionT(p) { for (let i = p.log.length - 1; i >= 0; i--) if (p.log[i].type !== 'note') return p.log[i].t; return 0; }
   _senior(p, item, auto) {
-    if (!item) { this.said = { text: t('sn_none'), t: p.t }; return; }
-    this.said = { text: t(auto ? 'sn_auto' : 'sn_hint', { x: item.text }), t: p.t, id: item.id };
+    if (!item) { this.said = { k: 'sn_none', t: p.t }; return; }
+    this.said = { k: auto ? 'sn_auto' : 'sn_hint', t: p.t, id: item.id };
     this.ui.sim.act({ type: 'note', text: `senior hint${auto ? ' (unprompted)' : ''}: ${item.id}` });
   }
   ask() {
@@ -84,6 +84,7 @@ export class Coach {
   }
   render(force) {
     const p = this.ui.sim.patient, id = this.ui.sim.scenarioId; if (!p || !id) return;
+    if (force) this._live = null;                                      // the words kept with the checklist may be in the language before a switch
     if (this.level === 'beginner') {
       const items = this.checklist(p, id), nx = nextItem(items);
       const sig = items.map(i => i.state + i.detail).join('|') + (nx?.id ?? '');
@@ -109,7 +110,7 @@ export class Coach {
       const left = SENIOR_ASKS - this.asks;
       this.box.replaceChildren(
         el('h3', { text: t('sn_title') }),
-        el('p', { class: 'co-said' + (this.said ? '' : ' muted small'), text: this.said ? this.said.text : t('sn_intro') }),
+        el('p', { class: 'co-said' + (this.said ? '' : ' muted small'), text: this.said ? t(this.said.k, { x: this.checklist(p, id).find(i => i.id === this.said.id)?.text ?? '' }) : t('sn_intro') }),
         el('button', { class: 'act', disabled: left <= 0 || this.ui.sim.finished, onclick: () => this.ask(), text: left > 0 ? t('sn_ask', { n: left }) : t('sn_noask') }));
     }
   }

@@ -295,13 +295,17 @@ test('payload validation: malformed surgical events are rejected, logged and cha
   const p = mk({}); p.run(5); const before = p.stateHash();
   const bad = [
     { type: 'procedure.needle_decompression', side: 'X' }, { type: 'procedure.needle_decompression', side: 'R', site: 'groin' }, { type: 'procedure.needle_decompression', needleMm: 5 },
-    { type: 'procedure.needle_decompression', needleMm: 500 }, { type: 'procedure.needle_decompression', needleMm: 'long' }, { type: 'procedure.needle_decompression', needleMm: NaN },
+    { type: 'procedure.needle_decompression', needleMm: 500 }, { type: 'procedure.needle_decompression', needleMm: 'long' },
     { type: 'procedure.chest_tube' }, { type: 'procedure.chest_tube', side: 'up' }, { type: 'procedure.chest_tube', side: 'R', fr: 2 }, { type: 'procedure.chest_tube', side: 'R', fr: 'big' },
     { type: 'procedure.cricothyroidotomy', technique: 'laser' }, { type: 'procedure.cricothyroidotomy', approach: 'sideways' }, { type: 'exam.neck', method: 'xray' },
   ];
   for (const ev of bad) assert.equal(p.dispatch(ev).ok, false, JSON.stringify(ev));
   assert.equal(p.stateHash(), before); assert.equal(p.log.length, bad.length);
   assert.equal(p.chest.tubeBusy, false); assert.ok(!p.airway.intubating);
+  // a length JSON cannot write is read as "not given", here and in the replay, rather than refused by one and not the other
+  const h = p.stateHash(); p.dispatch({ type: 'procedure.needle_decompression', side: 'R', needleMm: NaN });
+  assert.deepEqual({ ...p.log.at(-1), t: 0 }, { t: 0, type: 'procedure.needle_decompression', side: 'R', needleMm: null });
+  assert.notEqual(p.stateHash(), h, 'the needle went in, at the default length');
 });
 
 test('the event list exposes the new gestures and the snapshot carries the chest state for the client', () => {

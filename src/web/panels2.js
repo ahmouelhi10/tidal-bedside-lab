@@ -1,6 +1,6 @@
 // Extra panel sections: vascular access and invasive monitoring, pacing, 12-lead ECG, clinical scores, massive transfusion.
 // They only dispatch engine events through ui.act and read engine state.
-import { t } from './i18n.js';
+import { t, num, pair } from './i18n.js';
 import { tracing, SHEET } from './ecg12-trace.js';
 import { ecg12, scores, riskScores, trainOfFour, curb65 } from '/engine/clinical.js';
 import { paceThreshold } from '/engine/crises.js';
@@ -54,8 +54,8 @@ export function pacingExtra(ui, P) {
 /** Airway tab: non-invasive ventilation (CPAP / BiPAP) and high-flow nasal oxygen for a spontaneously breathing patient. */
 export function nivExtra(ui, P) {
   const mode = el('select', { id: 'nivMode', 'aria-label': t('niv_mode') }, ...['bipap', 'cpap', 'hfno'].map(m => el('option', { value: m, text: t('niv_' + m) })));
-  const num = (v, min, max, step, l) => el('input', { type: 'number', value: v, min, max, step, 'aria-label': l });
-  const fio2 = Object.assign(num(ui.sim.patient?.niv?.fio2 ?? 0.4, 0.21, 1, 0.05, 'FiO2'), { id: 'nivFio2' }), epap = num(5, 0, 20, 1, 'EPAP'), ipap = num(15, 0, 30, 1, 'IPAP'), flow = num(50, 10, 70, 5, t('niv_flow'));
+  const field = (v, min, max, step, l) => el('input', { type: 'number', value: v, min, max, step, 'aria-label': l });
+  const fio2 = Object.assign(field(ui.sim.patient?.niv?.fio2 ?? 0.4, 0.21, 1, 0.05, 'FiO2'), { id: 'nivFio2' }), epap = field(5, 0, 20, 1, 'EPAP'), ipap = field(15, 0, 30, 1, 'IPAP'), flow = field(50, 10, 70, 5, t('niv_flow'));
   const f = (l, i) => el('label', { class: 'f' }, el('span', { text: l }), i);
   P.append(el('h4', { text: t('niv_title') }), el('p', { class: 'muted small', text: t('niv_help') }),
     el('div', { class: 'row2' }, f(t('niv_mode'), mode), f('FiO2', fio2)), el('div', { class: 'row3' }, f('EPAP / CPAP', epap), f('IPAP', ipap), f(t('niv_flow'), flow)),
@@ -87,14 +87,14 @@ export function vaporizerExtra(ui, P) {
   const n2o = el('input', { type: 'number', min: 0, max: 70, step: 10, value: 0, 'aria-label': t('va_n2o') });
   ui.dom.volBox = el('p', { class: 'small vol-read' });
   P.append(el('h4', { text: t('va_title') }), el('p', { class: 'muted small', text: t('va_help') }),
-    el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('va_dial') }), dial), ui.btn(t('va_set'), () => ui.act({ type: 'vaporizer.set', agent: agent.value, percent: Number(dial.value) }, t('va_' + agent.value) + ' ' + dial.value + ' %'), 'act primary')), el('label', { class: 'f' }, el('span', { text: t('va_agent') }), agent),
+    el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('va_dial') }), dial), ui.btn(t('va_set'), () => ui.act({ type: 'vaporizer.set', agent: agent.value, percent: Number(dial.value) }, `${t('va_' + agent.value)} ${num(dial.value)} %`), 'act primary')), el('label', { class: 'f' }, el('span', { text: t('va_agent') }), agent),
     el('div', { class: 'row2' }, el('label', { class: 'f' }, el('span', { text: t('va_n2o') }), n2o), ui.btn(t('va_n2o_set'), () => ui.act({ type: 'n2o.set', percent: Number(n2o.value) }, t('va_n2o') + ' ' + n2o.value + ' %'), 'act')),
     el('div', { class: 'row2' }, ui.btn(t('va_off'), () => ui.act({ type: 'vaporizer.set', agent: agent.value, percent: 0 }, t('va_off')), 'act'), ui.btn(t('va_mask'), () => ui.act({ type: 'o2.mask', fio2: 1, seal: 0.97 }, t('va_mask')), 'act')), ui.dom.volBox);
   volTick(ui);
 }
 export function volTick(ui) {
   const box = ui.dom?.volBox, p = ui.sim.patient; if (!box || !box.isConnected || !p) return;
-  const v = p.volatile, txt = t('va_' + v.agent) + ': ' + t('va_read', { fi: v.fi.toFixed(1), et: v.fa.toFixed(1), mac: v.totalEtMac.toFixed(2), age: v.mac.toFixed(1) }) + (v.st.n2o.on ? ` · N₂O ${v.n2oFi.toFixed(0)} / ${v.st.n2o.fa.toFixed(0)} %` : '');
+  const v = p.volatile, txt = pair(t('va_' + v.agent), t('va_read', { fi: num(v.fi, 1), et: num(v.fa, 1), mac: num(v.totalEtMac, 2), age: num(v.mac, 1) })) + (v.st.n2o.on ? ` · N₂O ${v.n2oFi.toFixed(0)} / ${v.st.n2o.fa.toFixed(0)} %` : '');
   if (box.textContent !== txt) box.textContent = txt;
 }
 
@@ -108,10 +108,10 @@ export function ordersExtra(ui, P) {
 }
 export function scoresTick(ui) {
   const box = ui.dom?.scoreBox, p = ui.sim.patient; if (!box || !box.isConnected || !p) return;
-  const s = scores(p), f = (v) => (v == null ? '—' : v);
+  const s = scores(p), f = (v) => (v == null ? '—' : num(v));
   const uo = p.flags.urineCath && p.t > (p.urineT0 ?? 0) + 60 ? Math.round((p.vol.urine + p.vol.urineBasal - (p.urine0 ?? 0)) * 1000 / ((p.t - p.urineT0) / 3600) / p.body.weightKg * 10) / 10 : null;
   const rass = s.rass == null ? (s.arousal === 'asleep' && s.gcs != null ? t('sc_rass_asleep') : '—') : (s.rass > 0 ? '+' + s.rass : String(s.rass));
-  const rows = [['GCS', f(s.gcs)], ['RASS', rass], [t('sc_state'), t('ar_' + s.arousal)], ['NEWS2', f(s.news2)], ['qSOFA', f(s.qsofa)], [t('sc_si'), f(s.shockIndex)], ['PVC / CVP', p.flags.cvc ? Math.round(p.circ.rap) + ' mmHg' : '—'], [t('sc_uo'), uo == null ? '—' : uo + ' mL/kg/h']];
+  const rows = [['GCS', f(s.gcs)], ['RASS', rass], [t('sc_state'), t('ar_' + s.arousal)], ['NEWS2', f(s.news2)], ['qSOFA', f(s.qsofa)], [t('sc_si'), f(s.shockIndex)], [t('sc_cvp'), p.flags.cvc ? Math.round(p.circ.rap) + ' mmHg' : '—'], [t('sc_uo'), uo == null ? '—' : num(uo) + ' mL/kg/h']];
   const ap = p.ponv?.apfel(p.drugs); if (ap) rows.push([t('sc_apfel'), `${ap.score}/4 · ${Math.round(ap.risk * 100)} %`]);
   if (p.neuraxial?.active) rows.push([t('sc_block'), `${p.neuraxial.sensory} · Bromage ${p.neuraxial.bromage}`]);
   const tof = trainOfFour(p); rows.push([t('sc_tof'), tof.count + '/4' + (tof.ratio != null && !tof.depolarising ? ' · ' + Math.round(tof.ratio * 100) + ' %' : '')]);
@@ -123,7 +123,7 @@ function riskTick(ui) {
   const box = ui.dom?.riskBox, p = ui.sim.patient; if (!box || !box.isConnected || !p) return;
   const r = riskScores(p, { peLikely: !!ui._peLikely });
   const rows = [
-    ['Wells', r.wells == null ? '—' : r.wells, r.wells == null ? '' : t(r.wellsLikely ? 'sc_wells_likely' : 'sc_wells_unlikely')],
+    ['Wells', r.wells == null ? '—' : num(r.wells), r.wells == null ? '' : t(r.wellsLikely ? 'sc_wells_likely' : 'sc_wells_unlikely')],
     ['PERC', r.perc == null ? '—' : r.percNegative ? t('sc_perc_neg') : r.perc + '/8', r.percPositive.map(k => t('sc_perc_' + k)).join(', ')],
     ['CRB-65 / CURB-65', (c => c.crb65 == null ? '—' : c.crb65 + ' / ' + (c.curb65 ?? '—'))(curb65(p)), t('sc_curb_t')],
     ['CHA₂DS₂-VA', r.cha2ds2va, t(r.cha2ds2va >= 2 ? 'sc_va_hi' : r.cha2ds2va === 1 ? 'sc_va_mid' : 'sc_va_lo')],
@@ -147,7 +147,7 @@ export function showEcg12(ui) {
   for (let y = 0; y < H; y += mm) { g.fillStyle = y % (5 * mm) ? 'rgba(240,120,120,.18)' : 'rgba(220,80,80,.45)'; g.fillRect(0, y, W, 1); }
   const S = 25 * mm, trace = (lead, x0, y0, from, n) => {                                      // n seconds of one lead, from the moment `from` of the sheet
     g.strokeStyle = '#111'; g.lineWidth = 1.3; g.beginPath(); for (let i = 0; i <= n * S * K; i++) { const s = i / (S * K); g.lineTo(x0 + s * S, y0 - T.mv(lead, from + s) * 10 * mm); } g.stroke();
-    g.lineWidth = 1; g.beginPath(); for (const t of T.spikes) if (t > from && t < from + n) { g.moveTo(x0 + (t - from) * S, y0 + mm); g.lineTo(x0 + (t - from) * S, y0 - 8 * mm); } g.stroke();   // the pacer's spikes
+    g.lineWidth = 1; g.beginPath(); for (const at of T.spikes) if (at > from && at < from + n) { g.moveTo(x0 + (at - from) * S, y0 + mm); g.lineTo(x0 + (at - from) * S, y0 - 8 * mm); } g.stroke();   // the pacer's spikes
     g.fillStyle = '#111'; g.font = '600 13px system-ui'; g.fillText(lead, x0 + 4, y0 - 40);
   };
   SHEET.leads.forEach((row, r) => row.forEach((lead, c) => trace(lead, left + c * secs * S, SHEET.rows[r], c * secs, secs))); trace('II', left, SHEET.strip, 0, SHEET.secs);

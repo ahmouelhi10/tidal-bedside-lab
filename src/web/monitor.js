@@ -2,7 +2,7 @@
 // bedside monitor. Waveforms run in real time (not sim time) so fast-forward does not turn them into noise.
 // Each row has a line of text (name, scale, rhythm) and, under it, a band of its own for the trace: nothing is ever drawn over a
 // trace. The text and the numbers are drawn again only when they change; each frame wipes and draws the few pixels of the sweep.
-import { t as tr, rhythmName } from './i18n.js';
+import { t as tr, num, rhythmName } from './i18n.js';
 import { vitalAlarms, FLASH_HZ, ALARM_COLOR } from './vitals-strip.js';
 import { forms } from './ecg12-trace.js';
 import { breathTiming } from './breathing.js';
@@ -294,7 +294,7 @@ export class Monitor {
     tile(2, { label: ibp ? tr('mon_abp') : tr('mon_nibp'), unit: 'mmHg', color: ibp ? COL.abp : COL.nibp, big: m.sbp === null ? null : `${m.sbp}/${m.dbp}`,
       under: m.map === null ? [] : [`(${m.map})`, !ibp && nibpAge !== null ? `${Math.floor(nibpAge / 60)}:${String(nibpAge % 60).padStart(2, '0')}` : ''], isAlarm: alarm.map });
     tile(3, { label: tr('mon_etco2'), unit: 'mmHg', color: COL.co2, big: n(m.etco2), under: [m.rr !== null ? `${tr('mon_rr')} ${m.rr}` : ''], isAlarm: alarm.etco2 });
-    tile(4, { label: tr('mon_temp'), unit: '°C', color: COL.temp, big: m.temp === null ? null : m.temp.toFixed(1) });
+    tile(4, { label: tr('mon_temp'), unit: '°C', color: COL.temp, big: m.temp === null ? null : num(m.temp, 1) });
   }
 }
 

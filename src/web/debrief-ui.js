@@ -1,6 +1,6 @@
 // Pre-brief before a scored case, self-assessment before the score, and the debrief in the four PEARLS phases
 // (reactions, description, analysis, summary). The analysis comes from /engine/debrief.js on the replayed timeline.
-import { t } from './i18n.js';
+import { t, num } from './i18n.js';
 import { PREBRIEF_ITEMS, ANTS_CATEGORIES, PEARLS_PHASES, debriefMoments, calibration } from '/engine/debrief.js';
 import { el } from './dom.js';
 import { PHONE } from './phone.js';
@@ -103,7 +103,7 @@ export function momentsList(tl, keyTimes, describe, onGoto, retryBtn = null) {
   return el('ol', { class: 'moments' }, ...m.map(x => {
     // a ward stay is charted in hours since admission, not in minutes at the bedside, and cannot be replayed from an hour
     const when = (s) => (x.ward ? t('db_h', { h: Math.round(s) }) : mmss(s));
-    const vars = { t: when(x.t), dur: x.ward ? `${Math.round(x.dur || 0)} h` : mmss(x.dur || 0), v: x.value ?? '' };
+    const vars = { t: when(x.t), dur: x.ward ? `${Math.round(x.dur || 0)} h` : mmss(x.dur || 0), v: x.value == null ? '' : num(x.value) };
     const act = x.kind === 'no_monitoring' || x.kind === 'late_monitoring' ? null : x.action ? t('db_act', { a: describe(x.action.ev) || x.action.type, at: when(x.action.t) }) : x.kind === 'rejected' ? null : t('db_noact');
     return el('li', { class: 'mo sev' + x.severity },
       el('div', { class: 'mo-head' }, el('b', { text: t('db_m_' + x.kind, vars) }), x.t > 0 ? el('button', { class: 'ghost mo-go', type: 'button', onclick: () => onGoto(x.t), text: '⟶ ' + when(x.t) }) : null),

@@ -8,7 +8,7 @@ import { Thermal } from './thermal.js';
 import { Respiratory } from './respiratory.js';
 import { DrugSystem, DRUGS, IV_TRANSIT_S } from './drugs.js';
 import { CprMechanics, Defibrillator, ArrestState, CAUSES } from './cpr.js';
-import { RHYTHMS, rhythmLabelKey } from './rhythm.js';
+import { rhythmLabelKey } from './rhythm.js';
 import { clamp, lag } from './util.js';
 import { Chest, Neck, SITES, fonaPlan } from './surgical.js';
 import { EtTube, SEGMENTS, newCo2Count } from './ett.js';
@@ -332,6 +332,12 @@ export class Patient {
   // ------------------------------------------------------------------ interventions
   /** Apply an intervention immediately and record it in the replay log. Returns a feedback object. */
   dispatch(ev) {
+    // What is logged is what is applied. A value that cannot be written down (NaN, Infinity, undefined, a function) becomes
+    // null or is dropped on the way to the server, so applying the event as it arrived and logging it as it serialises would
+    // leave the two at different states: the learner's honest case would then come back "not verified". It is normalised here
+    // instead, once, exactly as the server's validateLog does, and both sides refuse the same malformed event.
+    let clean; try { clean = JSON.parse(JSON.stringify(ev)); } catch { return { ok: false, error: 'the event cannot be recorded' }; }   // cyclic, BigInt
+    ev = clean;
     const rec = { t: +this.t.toFixed(3), ...ev };
     if (ev.type === 'o2.mask') rec.spo2Before = +this.resp.spo2.toFixed(1);
     if ((ev.type === 'drug.bolus' || ev.type === 'drug.infusion') && ev.drug === 'nitroglycerin') rec.sbpBefore = Math.round(this.circ.sbp);   // a nitrate is scored on the pressure when it was given (scenarios.js nitroSafe)
@@ -419,8 +425,12 @@ export class Patient {
       case 'iv.access': this.flags.ivAccess = true; return { ok: true };
       // the cuff's noise has its own stream (rngM): taking a blood pressure must not change the patient's fate (audit run 5)
       // the cuff reads the patient the bedside sees (`bedside`), so a reading it keeps is one the learner was actually shown
+      // The cuff's own error, about +-3 mmHg systolic and +-2 diastolic (REF design). On a failing circulation the raw noise
+      // could take a reading below zero or put the diastolic above the systolic, which no oscillometric cuff reports: the pair
+      // is kept possible (0 <= dbp <= sbp), the way a monitor refuses a reading it cannot make sense of.
       case 'nibp.cycle': { const b = this.bedside;
-        this.nibp = { sbp: b.sbp + this.rngM.normal() * 3, dbp: b.dbp + this.rngM.normal() * 2, t, valid: this.arrest.info.perfusing && this.circ.sbp > 50 };
+        const sbp = Math.max(0, b.sbp + this.rngM.normal() * 3), dbp = clamp(b.dbp + this.rngM.normal() * 2, 0, sbp);
+        this.nibp = { sbp, dbp, t, valid: this.arrest.info.perfusing && this.circ.sbp > 50 };
         return { ok: true }; }
       case 'cpr.start': this.cpr.start(ev.mode || 'auto', t, ev.opts || {}); this.cpr.surface = ev.surface || this.cpr.surface; if (ev.ventilation === 'bvm') { this.airway.device = this.airway.device === 'none' ? 'none' : this.airway.device; } return { ok: true };
       case 'cpr.stop': this.cpr.stop(); return { ok: true };
@@ -946,6 +956,7 @@ export class Patient {
     // the cuff keeps the reading it took; a ward case's pressure is the chart's own, from the moment one was taken
     m.sbp = f.aline ? Math.round(b.sbp) : (this.nibp.sbp !== null ? Math.round(b.chart ? b.sbp : this.nibp.sbp) : null);
     m.dbp = f.aline ? Math.round(b.dbp) : (this.nibp.dbp !== null ? Math.round(b.chart ? b.dbp : this.nibp.dbp) : null);
+    if (m.sbp !== null) m.dbp = clamp(m.dbp, 0, m.sbp);                      // rounding, and a chart read beside a bedside change, must not leave a diastolic above the systolic
     m.map = m.sbp !== null ? Math.round(m.dbp + (m.sbp - m.dbp) / 3) : null;
     m.etco2 = f.capnography ? Math.round(b.etco2) : null;
     m.rr = f.capnography ? Math.round(b.rr) : null;

@@ -3,7 +3,7 @@
 // Pure engine code (no DOM, no wall clock, no Math.random). The ward has its own clock in hours that advances only through
 // the `ward.advance` event, so a whole admission replays from the event log in a few milliseconds.
 import { Rng } from './rng.js';
-import { clamp, lag } from './util.js';
+import { lag } from './util.js';
 
 export const EUCAST_VERSION = '16.1';                     // REF eucast_v16_1 (valid from 2026-06-24)
 

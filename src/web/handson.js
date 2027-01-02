@@ -7,7 +7,7 @@
 // The result (where, how far, how deep, how long) is evaluated by handson-eval.js and handed to the guided step, which
 // dispatches the ordinary engine events. Where the engine needs a location (needle side and site, drain side, neck
 // approach) the drop point decides it, so a wrong spot has its real consequence.
-import { t, getLang } from './i18n.js';
+import { t, getLang, num } from './i18n.js';
 import { evalPlace, evalStroke, evalPush, evalRotate, evalHold, nearestSite, describe } from './handson-eval.js';
 
 const L = (o) => (o ? (getLang() === 'fr' ? o.fr : o.en) ?? o.en : '');
@@ -83,16 +83,16 @@ export class HandsOn {
       this.scene.canvas.style.cursor = h ? 'copy' : 'not-allowed';
     } else if (a.phase === 'acting') {
       const g = a.hand.gesture, dx = e.clientX - a.x0, dy = e.clientY - a.y0;
-      if (g === 'push') { a.depth = Math.max(0, dy * (a.hand.cmPerPx ?? 0.05)); this.scene.ghost.depth = a.depth / 100; this._chip(`${a.depth.toFixed(1)} cm`); }
+      if (g === 'push') { a.depth = Math.max(0, dy * (a.hand.cmPerPx ?? 0.05)); this.scene.ghost.depth = a.depth / 100; this._chip(`${num(a.depth, 1)} cm`); }
       else if (g === 'rotate') { a.angle = dx * 0.6; this.scene.ghost.angle = a.angle * Math.PI / 180; this._chip(`${Math.round(a.angle)}°`); }
-      else if (g === 'stroke') { const h = this._hit(e); if (h) { a.end = h.p; this.scene.ghost.p = h.p; this.scene.cut = { a: a.start, b: h.p }; const lc = Math.hypot(h.p[0] - a.start[0], h.p[1] - a.start[1], h.p[2] - a.start[2]) * 100; this._chip(`${lc.toFixed(1)} cm`); } }
+      else if (g === 'stroke') { const h = this._hit(e); if (h) { a.end = h.p; this.scene.ghost.p = h.p; this.scene.cut = { a: a.start, b: h.p }; const lc = Math.hypot(h.p[0] - a.start[0], h.p[1] - a.start[1], h.p[2] - a.start[2]) * 100; this._chip(`${num(lc, 1)} cm`); } }
     }
   }
   _down(e) {
     const a = this.active; a.phase = 'acting'; a.x0 = e.clientX; a.y0 = e.clientY; a.t0 = performance.now(); a.depth = 0; a.angle = 0; a.start = a.hit.p; a.end = a.hit.p;
     if (a.hand.gesture === 'hold') { this.scene.ghost.lift = 0; this._holdTick(); }
   }
-  _holdTick() { const a = this.active; if (!a || a.phase !== 'acting') return; this._chip(`${((performance.now() - a.t0) / 1000).toFixed(1)} s`); requestAnimationFrame(() => this._holdTick()); }
+  _holdTick() { const a = this.active; if (!a || a.phase !== 'acting') return; this._chip(`${num((performance.now() - a.t0) / 1000, 1)} s`); requestAnimationFrame(() => this._holdTick()); }
   _up(e) {
     const a = this.active;
     if (a.phase === 'drag') {

@@ -2,7 +2,7 @@
 // the five FoCUS views, freezes, measures with calipers or M-mode, and writes the report. The image is a Canvas2D drawing of the
 // heart whose sizes, motion, effusion and IVC come from the live engine (echoState in /engine/echo.js); it only reads the patient.
 // What reaches the patient record goes through engine events (echo.view / echo.measure / echo.report) so it replays and scores.
-import { t } from './i18n.js';
+import { t, num, pair } from './i18n.js';
 import { echoState, ECHO_VIEWS, ECHO_REPORT } from '/engine/echo.js';
 import { makeResizable } from './resize.js';
 import { el } from './dom.js';
@@ -27,7 +27,7 @@ const DEPTH = { plax: 160, psax: 150, a4c: 170, subcostal: 190, ivc: 160 };
 const STEP_MEASURES = { plax: ['lvef'], psax: [], a4c: ['tapse'], subcostal: ['effusion'], ivc: ['ivc_max', 'ivc_min'] };
 const CALIPER_TARGETS = ['lvedd', 'rv_basal', 'tapse', 'effusion', 'ivc_max', 'ivc_min'];
 /** Vital signs shown while scanning: monitor key, label, css colour class, change that counts as a trend over 60 s. */
-const VITALS = [['hr', 'HR', 'hr', 5], ['map', 'ec_bp', 'co', 5], ['spo2', 'SpO₂', 'sp', 2], ['rr', 'ec_rr', 'rr', 3], ['etco2', 'EtCO₂', 'co', 3], ['temp', 'T°', '', 0.3]];
+const VITALS = [['hr', 'ec_hr', 'hr', 5], ['map', 'ec_bp', 'co', 5], ['spo2', 'SpO₂', 'sp', 2], ['rr', 'ec_rr', 'rr', 3], ['etco2', 'EtCO₂', 'co', 3], ['temp', 'T°', '', 0.3]];
 const LAB_SHOW = { abg: ['ph', 'paco2', 'pao2', 'lactate', 'k', 'ica', 'glucose'], lactate: ['lactate'], chem: ['na', 'k', 'glucose'], cbc: ['hb', 'hct', 'plt'], coag: ['inr', 'aptt', 'fib', 'plt'], cardiac: ['tnt', 'ntprobnp', 'ddimer'], renal: ['creat', 'urea'] };
 const LAB_LABEL = { ph: 'pH', paco2: 'PaCO₂', pao2: 'PaO₂', lactate: 'Lact', na: 'Na⁺', k: 'K⁺', ica: 'Ca²⁺', glucose: 'Glu', hb: 'Hb', hct: 'Hct', plt: 'Plq', inr: 'INR', aptt: 'TCA', fib: 'Fib', tnt: 'TnT', ntprobnp: 'BNP', ddimer: 'DD', creat: 'Créat', urea: 'Urée' };
 
@@ -360,7 +360,7 @@ export class EchoLab {
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
   _calText() {
-    const v = this.calMm; this.dom.calVal.textContent = v == null ? t(this.cal.length ? 'ec_cal_second' : 'ec_cal_first') : `${v.toFixed(1)} mm`;
+    const v = this.calMm; this.dom.calVal.textContent = v == null ? t(this.cal.length ? 'ec_cal_second' : 'ec_cal_first') : `${num(v, 1)} mm`;
     for (const b of this.dom.calBtns) b.disabled = v == null;
   }
   _overlay() {
@@ -378,7 +378,7 @@ export class EchoLab {
   }
   _record(what, value) {
     const r = this.ui.act({ type: 'echo.measure', what, value: +value.toFixed(1) }, null);
-    if (r && r.ok !== false) { this.ui.toast(`${t('ec_m_' + what)}: ${value.toFixed(what === 'lvef' ? 0 : 1)} ${what === 'lvef' ? '%' : 'mm'}`); this._steps(); this._measList(); }
+    if (r && r.ok !== false) { this.ui.toast(pair(t('ec_m_' + what), `${num(value, what === 'lvef' ? 0 : 1)} ${what === 'lvef' ? '%' : 'mm'}`)); this._steps(); this._measList(); }
   }
   _saveClip() {
     const a = this.cur; if (!a || !a.view || a.q < 0.25) { this.ui.toast(t('ec_no_image'), true); return; }
@@ -396,18 +396,34 @@ export class EchoLab {
     this.sniffT = performance.now() / 1000; this.ui.toast(t('ec_sniff_go'));
   }
 
+  /** A language switch: the window is built again around the same images. The probe, the frozen loop and its calipers, the open tab
+   *  and the answers of the report stay as they were. */
+  relabel() {
+    if (!this.open) return;
+    const old = this.dom, asked = ['lv', 'rv', 'rap', 'peri', 'dx'], said = asked.map(k => old['r_' + k].value), tab = Object.keys(old.tabBodies).find(k => !old.tabBodies[k].hidden);
+    window.removeEventListener('keydown', this._key, true); this.rz?.dispose(); old.root.remove();
+    this._build(old); const d = this.dom;
+    asked.forEach((k, i) => { d['r_' + k].value = said[i]; }); d.ef.value = old.ef.value; d.efV.textContent = old.efV.textContent; d.tilt.value = String(this.tilt);
+    d.mcanvas.hidden = this.mmode == null; d.mbtn.classList.toggle('on', this.mmode != null);
+    if (this.frozen) this._freeze(true);
+    if (this.sim.patient?.echo.reports.length) this._reported();
+    this._calText(); this._tab(tab);
+  }
   // ---------------------------------------------------------------- panels
-  _build() {
+  /** old: the window this one replaces (relabel); its image canvases are kept, with what is drawn on them and their listeners. */
+  _build(old = null) {
     const d = this.dom = {};
     const B = (cls, label, fn, title) => el('button', { class: cls, onclick: fn, title: title || label, 'aria-label': title || label, text: label });
     d.vit = el('div', { class: 'br-vit' });
-    d.canvas = el('canvas', { class: 'ec-canvas', 'aria-label': t('ec_image') });
+    d.canvas = old?.canvas ?? el('canvas', { class: 'ec-canvas' }); d.canvas.setAttribute('aria-label', t('ec_image'));
     d.ecg = el('canvas', { class: 'ec-ecg', 'aria-hidden': 'true' });
-    d.mcanvas = el('canvas', { class: 'ec-mmode', hidden: true, 'aria-label': t('ec_mmode') });
+    d.mcanvas = old?.mcanvas ?? el('canvas', { class: 'ec-mmode', hidden: true }); d.mcanvas.setAttribute('aria-label', t('ec_mmode'));
     d.qual = el('div', { class: 'ec-qual' }, el('i')); d.viewName = el('span', { class: 'ec-vname' });
-    d.canvas.addEventListener('click', (e) => this._click(e, false));
-    d.mcanvas.addEventListener('click', (e) => this._click(e, true));
-    d.canvas.addEventListener('pointermove', (e) => { if (this.mmode != null && e.buttons === 1) { const q = this.img.toMm(e.clientX, e.clientY); if (q) this.mmode = clamp(Math.atan2(q.x, q.y), -0.6, 0.6); } });
+    if (!old) {
+      d.canvas.addEventListener('click', (e) => this._click(e, false));
+      d.mcanvas.addEventListener('click', (e) => this._click(e, true));
+      d.canvas.addEventListener('pointermove', (e) => { if (this.mmode != null && e.buttons === 1) { const q = this.img.toMm(e.clientX, e.clientY); if (q) this.mmode = clamp(Math.atan2(q.x, q.y), -0.6, 0.6); } });
+    }
     d.freeze = B('ec-k', '❚❚ ' + t('ec_freeze'), () => this._freeze());
     d.scrub = el('input', { type: 'range', min: 0, max: 0, step: 1, class: 'ec-scrub', hidden: true, 'aria-label': t('ec_cine') });
     d.scrub.addEventListener('input', () => { this.cineAt = Number(d.scrub.value); });
@@ -475,15 +491,16 @@ export class EchoLab {
   _measList() {
     const p = this.sim.patient, L = this.dom?.meas; if (!L || !p) return;
     const last = {}; for (const m of p.echo.measures) last[m.what] = m.value;
-    L.replaceChildren(...(Object.keys(last).length ? Object.entries(last).map(([k, v]) => el('li', { text: `${t('ec_m_' + k)}: ${v} ${k === 'lvef' ? '%' : 'mm'}` })) : [el('li', { class: 'muted', text: t('ec_none') })]));
+    L.replaceChildren(...(Object.keys(last).length ? Object.entries(last).map(([k, v]) => el('li', { text: pair(t('ec_m_' + k), `${num(v)} ${k === 'lvef' ? '%' : 'mm'}`) })) : [el('li', { class: 'muted', text: t('ec_none') })]));
   }
   _submitReport() {
     const d = this.dom, v = (k) => d['r_' + k].value;
     if (['lv', 'rv', 'rap', 'peri', 'dx'].some(k => !v(k))) { d.repOut.textContent = t('ec_r_incomplete'); return; }
     const ev = { type: 'echo.report', lv: v('lv'), rv: v('rv'), rap: v('rap') === 'na' ? null : Number(v('rap')), peri: v('peri'), dx: v('dx') };
     const r = this.ui.act(ev, t('ec_r_saved'));
-    if (r && r.ok !== false) { d.repOut.replaceChildren(el('span', { text: t('ec_r_done') + ' ' }), el('button', { class: 'ghost', onclick: () => { this.stop(); this.ui.onFinish?.(); }, text: t('ec_finish') })); this._steps(); }
+    if (r && r.ok !== false) { this._reported(); this._steps(); }
   }
+  _reported() { this.dom.repOut.replaceChildren(el('span', { text: t('ec_r_done') + ' ' }), el('button', { class: 'ghost', onclick: () => { this.stop(); this.ui.onFinish?.(); }, text: t('ec_finish') })); }
   /** monitor values now, and the trend over the last minute of simulated time */
   _vitals(p) {
     const m = p.monitor, now = { hr: m.hr, map: m.map, sbp: m.sbp, dbp: m.dbp, spo2: m.spo2, rr: m.rr, etco2: m.etco2, temp: m.temp };
@@ -493,7 +510,7 @@ export class EchoLab {
     const trend = (k, thr) => { const a = old?.[k], b = now[k]; if (a == null || b == null || p.t - old.t < 20) return ''; return b - a >= thr ? '↑' : a - b >= thr ? '↓' : ''; };
     return { now, trend };
   }
-  _vitText(k, v) { return v[k] == null ? '--' : k === 'map' ? `${v.sbp}/${v.dbp}` : k === 'spo2' ? v[k] + '%' : String(v[k]); }
+  _vitText(k, v) { return v[k] == null ? '--' : k === 'map' ? `${v.sbp}/${v.dbp}` : k === 'spo2' ? v[k] + '%' : num(v[k]); }
   _hud(p) {
     const { now, trend } = this._vitals(p);
     if (!this.dom.vitEls) this.dom.vitEls = VITALS.map(([, k, c]) => { const v = el('b'), a = el('em'); this.dom.vit.append(el('span', { class: 'br-v ' + c }, el('i', { text: k.startsWith('ec_') ? t(k) : k }), v, a)); return { v, a }; });
@@ -509,7 +526,7 @@ export class EchoLab {
     const box = this.dom.pt, mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
     const kids = [];
     const cs = this.ui.caseText?.(); if (cs) kids.push(el('div', { class: 'ec-case' }, el('b', { text: cs.title }), el('p', { class: 'small', text: cs.summary })));
-    const sp = p.spec; kids.push(el('p', { class: 'small muted', text: `${t(sp.sex === 'F' ? 'ec_pt_f' : 'ec_pt_m')} · ${sp.age} ${t('ec_pt_y')} · ${sp.heightCm} cm · ${sp.weightKg} kg · ${t('bmi')} ${p.body.bmi.toFixed(1)}` }));
+    const sp = p.spec; kids.push(el('p', { class: 'small muted', text: `${t(sp.sex === 'F' ? 'ec_pt_f' : 'ec_pt_m')} · ${sp.age} ${t('ec_pt_y')} · ${sp.heightCm} cm · ${sp.weightKg} kg · ${t('bmi')} ${num(p.body.bmi, 1)}` }));
     const b = this.vitBase, row = ([key, label, , thr]) => {
       const a = b ? this._vitText(key, b) : '--', n = this._vitText(key, now), d = b && b[key] != null && now[key] != null ? now[key] - b[key] : 0, up = Math.abs(d) >= thr ? Math.sign(d) : 0;   // only changes beyond the trend threshold are marked
       return el('tr', {}, el('td', { text: label.startsWith('ec_') ? t(label) : label }), el('td', { class: 'muted', text: a }), el('td', { class: up ? 'chg' : '', text: n + (up > 0 ? ' ↑' : up < 0 ? ' ↓' : '') }));
@@ -520,7 +537,7 @@ export class EchoLab {
     const done = p.labResults(), last = {}; for (const l of done) last[l.kind] = l;
     const pending = p.labs.filter(l => l.readyAt > p.t);
     for (const l of Object.values(last)) kids.push(el('div', { class: 'ec-lab' }, el('span', { class: 'small muted', text: `${t('lab_' + l.kind)} · ${mm(l.t)}` }),
-      el('div', { class: 'ec-labv' }, ...LAB_SHOW[l.kind].filter(k => k in l.values).map(k => el('span', { class: l.flags[k] === 'H' ? 'hi' : l.flags[k] === 'L' ? 'lo' : '' }, el('i', { text: LAB_LABEL[k] }), `${l.values[k]}${l.flags[k] === 'H' ? '↑' : l.flags[k] === 'L' ? '↓' : ''}`)))));
+      el('div', { class: 'ec-labv' }, ...LAB_SHOW[l.kind].filter(k => k in l.values).map(k => el('span', { class: l.flags[k] === 'H' ? 'hi' : l.flags[k] === 'L' ? 'lo' : '' }, el('i', { text: LAB_LABEL[k] }), `${num(l.values[k])}${l.flags[k] === 'H' ? '↑' : l.flags[k] === 'L' ? '↓' : ''}`)))));
     for (const l of pending) kids.push(el('div', { class: 'small muted', text: `⏳ ${t('lab_' + l.kind)} · ${mm(l.readyAt - p.t)}` }));
     if (!done.length && !pending.length) kids.push(el('p', { class: 'small muted', text: t('ec_pt_nolab') }));
     kids.push(el('div', { class: 'ec-chips' }, ...['abg', 'chem', 'lactate', 'cbc', 'coag'].map(k => el('button', { class: 'ec-chip', onclick: () => { this.ui.act({ type: 'lab.order', kind: k }, t('lab_' + k)); this._ptAt = -1; }, text: '+ ' + t('lab_' + k) }))));
