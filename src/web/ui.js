@@ -1629,7 +1629,7 @@ export class UI {
       g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(L, Math.round(py), W - L - R, 1);
       g.fillStyle = '#6f7d8a'; g.textAlign = 'right'; g.fillText(String(y), L - 6, py); g.textAlign = 'left'; g.fillText(String(y / 2), W - R + 6, py);
     }
-    const series = [['hr', '#3ee08f', 200, 'HR'], ['map', '#ff5d6c', 200, 'MAP'], ['spo2', '#4cd7ff', 100, 'SpO2'], ['etco2', '#ffd23d', 100, 'EtCO2']];
+    const series = [['hr', '#3ee08f', 200, t('vl_hr')], ['map', '#ff5d6c', 200, t('vl_map')], ['spo2', '#4cd7ff', 100, 'SpO2'], ['etco2', '#ffd23d', 100, 'EtCO2']];
     let lx = L; g.textAlign = 'left';
     for (const [, col, , name] of series) { g.fillStyle = col; g.fillRect(lx, 6, 8, 3); g.fillStyle = '#a3b0bd'; g.fillText(name, lx + 12, 8); lx += g.measureText(name).width + 28; }
     if (data.length < 2) return;
