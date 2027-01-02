@@ -3,6 +3,7 @@
 //  - the learner starts a case online, the server gives the session a channel and the join code is on the chip;
 //  - the instructor types the code on the start screen, the console opens and the stream connects;
 //  - the learner is told someone is watching, and the instructor sees the true physiology and the rhythm by name;
+//  - the learner changes the language in the middle of the case, and the code is still on the bar that was built again;
 //  - a change sent from the console (VF) reaches the learner's engine, is logged as an ordinary event so the case still
 //    replays, and is acknowledged back to the instructor, whose rhythm tile follows;
 //  - a debrief marker is logged for the replay timeline and is NOT shown to the learner during the case;
@@ -92,6 +93,13 @@ try {
   ok(await until(I, `/learner online|apprenant connecté/i.test((document.querySelector('.lv-status') || {}).textContent || '')`, 'the stream to connect'),
     `the stream connects and the learner shows as online: "${await I(`(document.querySelector('.lv-status') || {}).textContent`)}"`);
   ok(await until(L, `window.__tbl.ui.liveLink.watchers > 0`, 'the learner to see a watcher'), 'the learner is told someone is watching');
+
+  // ---- the learner changes the language: the bar is built again, and the code must be on the new one
+  for (const [lang, words] of [['fr', 'Code formateur'], ['en', 'Instructor code']]) {
+    await L(`(() => { const s = document.getElementById('selLang'); s.value = '${lang}'; s.dispatchEvent(new Event('change')); return true; })()`);
+    const shown = await until(L, `(() => { const c = window.__tbl.ui.dom.liveChip; return !c.hidden && c.textContent.includes(${JSON.stringify(words + ' ' + code)}) && c.textContent; })()`, `the code on the ${lang} bar`);
+    ok(shown, `after switching to ${lang} the code is still there: "${shown}"`);
+  }
 
   // ---- the instructor sees the true physiology, and the rhythm by name
   const vit = await until(I, `(document.querySelector('.lv-vitals') || {}).textContent && document.querySelector('.lv-vitals').textContent.length > 20 && document.querySelector('.lv-vitals').textContent`, 'the vital signs');

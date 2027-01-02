@@ -326,7 +326,7 @@ export class UI {
     for (const e of [d.clock, d.speed, d.cam, d.btnNew, d.btnFinish, d.btnLog, d.left, d.right, d.dock, d.hint]) if (e) e.hidden = !play;
     if (!play && d.logBox) this.toggleLog(false);
     d.btnBrief.hidden = !play || !this.scenarios.find(x => x.id === this.sim.scenarioId);
-    if (d.liveChip) d.liveChip.hidden = !play || !this.liveLink?.code;
+    this.liveLink?.chip();
     if (!play && d.alarm) d.alarm.hidden = true; else this._alarmMode = null;
     this.phone?.sync();
   }

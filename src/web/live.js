@@ -21,12 +21,12 @@ export class LiveLink {
     } catch { return; }
     if (this._token !== token || this.sim.session?.id !== id) return;       // a new case started meanwhile
     this.es = new EventSource(`/api/live/${id}/stream`);
-    this.es.addEventListener('watchers', (e) => { this.watchers = JSON.parse(e.data).watchers; this._chip(); });
+    this.es.addEventListener('watchers', (e) => { this.watchers = JSON.parse(e.data).watchers; this.chip(); });
     this.es.addEventListener('cmd', (e) => this._apply(JSON.parse(e.data)));
     this.timer = setInterval(() => this._push(id), 1000);
-    this._chip();
+    this.chip();
   }
-  stop() { this.acks = []; this.lastSeq = 0; this._token = null; this.es?.close(); this.es = null; clearInterval(this.timer); this.timer = null; this.code = null; this.watchers = 0; this._chip(); }
+  stop() { this.acks = []; this.lastSeq = 0; this._token = null; this.es?.close(); this.es = null; clearInterval(this.timer); this.timer = null; this.code = null; this.watchers = 0; this.chip(); }
   _apply(c) {
     const { seq, ...cmd } = c;
     if (seq != null) { if (seq <= this.lastSeq) return; this.lastSeq = seq; }          // a dropped stream is resent what it missed: apply each change once, or the log stops matching
@@ -49,9 +49,11 @@ export class LiveLink {
       shown: { hr: m.hr, sbp: m.sbp, dbp: m.dbp, spo2: m.spo2, etco2: m.etco2, rr: m.rr, temp: m.temp }, feed, acks: this.acks };
     fetch(`/api/live/${id}/state`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => { if (r.status === 404 && this.sim.session?.id === id) this.stop(); }).catch(() => {});   // channel gone (server restarted)
   }
-  _chip() {
+  /** The join code on the learner's bar: its words, and whether it shows (during a case, never over the case menu). A language switch
+   *  builds the bar again, so ui.syncChrome() calls this as well: the new button stayed empty and the code could no longer be read. */
+  chip() {
     const c = this.ui.dom?.liveChip; if (!c) return;
-    c.hidden = !this.code;
+    c.hidden = !this.code || !this.sim.patient || !!this.ui.menuOpen;
     if (!this.code) return;
     c.replaceChildren((this.watchers ? '👁 ' : ''), Object.assign(document.createElement('span'), { className: 'lv-w', textContent: t('lv_chip', { code: '' }).trim() + ' ' }), this.code);   // on a phone this button is in the menu (phone.js)
     c.title = this.watchers ? t('lv_watched', { n: this.watchers }) : t('lv_chip_t');

@@ -124,7 +124,7 @@ test('a delivered instructor change is kept on the session: the honest log verif
 /** The client's live.js under node: written for the browser, so it is loaded with a bare page and its imports pointed at the files on disk. */
 async function loadLive() {
   globalThis.window ??= {}; window.addEventListener ??= () => {};
-  globalThis.document ??= {}; document.createElement ??= () => ({ className: '', textContent: '', style: {}, append() {}, setAttribute() {}, classList: { add() {}, remove() {}, toggle() {} } });
+  globalThis.document ??= {}; document.documentElement ??= {}; document.createElement ??= () => ({ className: '', textContent: '', style: {}, append() {}, setAttribute() {}, classList: { add() {}, remove() {}, toggle() {} } });
   const web = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'web');
   const url = (f) => JSON.stringify(pathToFileURL(f).href);
   const src = fs.readFileSync(path.join(web, 'live.js'), 'utf8')
@@ -146,6 +146,24 @@ test('the learner applies each instructor change once, however often the stream 
   link.stop(); link.sim = sim();                                    // a new case starts counting again
   link._apply({ seq: 1, what: 'vf' });
   assert.equal(applied.length, 3);
+});
+
+test("the join code is on every bar the learner gets: after a language switch, and never over the case menu", async () => {
+  const { LiveLink } = await loadLive(), { setLang } = await import('../src/web/i18n.js');
+  const bar = () => { const on = new Set(); return { hidden: true, title: '', words: '', replaceChildren(...n) { this.words = n.map(x => x.textContent ?? x).join(''); }, classList: { toggle: (k, v) => (v ? on.add(k) : on.delete(k)), has: (k) => on.has(k) } }; };
+  const ui = { dom: { liveChip: bar() }, menuOpen: false }, link = new LiveLink({ sim: { patient: {} }, ui });
+  link.code = 'K7P2QX'; link.chip();
+  try {
+    for (const [lang, words] of [['fr', 'Code formateur K7P2QX'], ['en', 'Instructor code K7P2QX']]) {
+      setLang(lang); ui.dom = { liveChip: bar() }; link.chip();       // what ui.init() does on a switch: a new, empty button, then syncChrome()
+      assert.equal(ui.dom.liveChip.hidden, false); assert.equal(ui.dom.liveChip.words, words); assert.ok(ui.dom.liveChip.title.length > 20);
+    }
+  } finally { setLang('en'); }
+  link.watchers = 1; link.chip(); assert.match(ui.dom.liveChip.words, /^👁 /u); assert.ok(ui.dom.liveChip.classList.has('on'));
+  ui.menuOpen = true; link.chip(); assert.equal(ui.dom.liveChip.hidden, true, 'an instructor who joins while the case menu is open does not bring the button up over it');
+  ui.menuOpen = false; link.chip(); assert.equal(ui.dom.liveChip.hidden, false);
+  link.stop(); assert.equal(ui.dom.liveChip.hidden, true);
+  assert.match(fs.readFileSync(new URL('../src/web/ui.js', import.meta.url), 'utf8'), /syncChrome\(\) \{[\s\S]{0,900}this\.liveLink\?\.chip\(\);/, 'the bar is not filled again when it is rebuilt');
 });
 
 test('the instructor is sent the patient the learner sees: in a ward case the chart, its rhythm and its hour', async () => {
