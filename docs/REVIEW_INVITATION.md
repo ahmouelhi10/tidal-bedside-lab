@@ -21,9 +21,9 @@ unchecked cannot give you a useful answer, and will be rightly annoyed when they
   question is "is this reasonable to teach", not "is this true in every patient".
 - **Ask one person at a time** and say so. People say yes more readily to a request that is clearly theirs.
 - **Do not ask them to sign anything.** The sheet records a name and a date; that is all, and it is optional.
-- **The sheet itself is in English.** For a French-speaking reviewer the covering message below is in French and
-  tells them they may answer in French. If they would rather read the sheet in French, ask and it can be
-  translated - but the clinical wording would then need checking twice, once in each language.
+- **Send the sheet in the reviewer's language.** Both exist and ask the same 24 questions with the same figures:
+  [CLINICAL_REVIEW_SHEET.md](CLINICAL_REVIEW_SHEET.md) in English, [CLINICAL_REVIEW_SHEET_FR.md](CLINICAL_REVIEW_SHEET_FR.md)
+  in French. The French one gives the three answer words in both languages, so answers map back either way.
 
 ## When they answer
 
@@ -94,9 +94,9 @@ unchecked cannot give you a useful answer, and will be rightly annoyed when they
 >
 > La demande tient en une fiche : 24 points, environ 45 minutes. Chaque point est une valeur utilisée par
 > l'application — une dose, un volume de remplissage, un seuil qui fait gagner ou perdre des points — avec ce
-> qu'elle fait aujourd'hui et la question qu'elle soulève. Vous répondez dans la dernière colonne : « Accept »,
-> « Change to X » ou « Remove ». La fiche est en anglais, mais répondez en français si vous préférez, cela me va
-> très bien. Il n'y a aucun code à lire et rien à installer.
+> qu'elle fait aujourd'hui et la question qu'elle soulève. Vous répondez dans la dernière colonne : « Accepter »,
+> « Remplacer par X » ou « Retirer ». La fiche est en français ; elle existe aussi en anglais si vous la préférez
+> ainsi. Il n'y a aucun code à lire et rien à installer.
 >
 > Il s'agit de juger si chaque valeur est raisonnable à enseigner à un interne, et non de certifier le logiciel.
 >
@@ -110,6 +110,6 @@ unchecked cannot give you a useful answer, and will be rightly annoyed when they
 
 > J'ai développé un simulateur pédagogique libre pour l'urgence et l'anesthésie (https://tidal-bedside-lab.onrender.com). Les posologies et les
 > seuils de notation viennent des recommandations publiées, rassemblés avec l'aide d'une IA, et aucun médecin ne
-> les a encore vérifiés. Accepteriez-vous d'en examiner 24 ? C'est une fiche en anglais, environ 45 minutes, sans
-> aucun code, et vous pouvez répondre en français.
+> les a encore vérifiés. Accepteriez-vous d'en examiner 24 ? C'est une fiche en français, environ 45 minutes, et
+> sans aucun code.
 > Je vous l'envoie volontiers, et un refus ne me posera aucun problème.

@@ -1,5 +1,8 @@
 # Short clinical review sheet
 
+*A French version of this sheet, with the same 24 questions and the same figures, is
+[CLINICAL_REVIEW_SHEET_FR.md](CLINICAL_REVIEW_SHEET_FR.md). Answer on whichever you prefer.*
+
 The full review pack, [CLINICAL_REVIEW.md](CLINICAL_REVIEW.md), holds 95 open items: 23 blocks of engine
 constants and 72 written-out questions. That is more than one clinician can reasonably be asked for.
 
