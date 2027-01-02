@@ -6,6 +6,8 @@
 //    instrument from the table onto its site, then hold, push or cut; every hands-on step must succeed by hand, first try;
 //  - one case online end to end: the server issues the seed, the browser plays it, the server replays the log and must
 //    find the same state hash;
+//  - a language switch in the middle of a case: choosing the other language rebuilds the whole interface, so the same paused
+//    screen is read before and after, and anything it lost or left in the old language fails the run;
 //  - throughout: any uncaught exception, console error or failed request fails the run.
 // Usage: npm run smoke   (CHROME_PATH=... to choose the browser; SMOKE_REQUIRED=1 fails instead of skipping without one;
 //                         SMOKE_ONLY=cases or SMOKE_ONLY=handson runs one part; SMOKE_PROCS=iv,rsi limits the procedures)
@@ -142,6 +144,43 @@ const GUIDE_CHECK = (id) => `(() => {
     failed: notes.filter(n => n.startsWith('guide attempt ${id}:')) };
 })()`;
 
+// A language switch in the middle of a case. The interface is rebuilt from nothing (ui.init), so whatever lived only in the
+// old page is lost: the journal, the measured effects, the fields of the open section, a team read-back still waiting, the
+// windows that are not part of the page. The case is paused and nothing is given just before, so the only thing that may
+// change between the two readings is the language. Texts that move on their own are left out by their element's class.
+const MOVING = ['toast', 'inj', 'dc-txt', 'gd-wait', 'clock', 'eff-t', 'say', 'cq-', 'dock-tip', 'br-where', 'br-depth', 'ec-rotv', 'pw-sn', 'wd-clock'];
+const LANG_ROUND = (id) => `(async () => {
+  const { sim, ui } = window.__tbl, w = (ms) => new Promise(r => setTimeout(r, ms));
+  const moving = ${JSON.stringify(MOVING)};
+  const read = () => { const out = []; for (const e of document.querySelectorAll('body *')) {
+    if (['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) || !e.getClientRects().length) continue;
+    for (let a = e; a; a = a.parentElement) if (typeof a.className === 'string' && moving.some(m => a.className.includes(m))) { e.dataset.smokeSkip = '1'; break; }
+    if (e.dataset.smokeSkip) continue;
+    const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.nodeValue.trim()).map(n => n.nodeValue.trim()).join(' ');
+    const field = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) ? (e.type === 'checkbox' ? 'checked=' + e.checked : 'value=' + e.value) : '';
+    if (own || field) out.push((own || field).replace(/\\s+/g, ' ')); } return out; };
+  // The switch rebuilds the page, and what the render loop fills (the teaching overlay, the coach, the countdowns) lands on a
+  // later frame. Software rendering draws about a frame a second, so the wait is counted in frames, not in milliseconds: this
+  // has to measure the interface, not how fast the machine paints.
+  const frames = (n) => new Promise(r => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+  const to = async (l) => { const s = document.getElementById('selLang'); s.value = l; s.dispatchEvent(new Event('change')); await frames(6); await w(120); };
+  sim.online = false;
+  await to('en');                                                             // a known starting point: the parts before this one leave the page in French
+  await ui.onStart({ scenarioId: ${JSON.stringify(id)}, spec: {}, learner: '', tone: 2 }); await w(400);
+  [...document.querySelectorAll('button')].find(b => /ready|prêt/i.test(b.textContent))?.click(); await w(200);
+  const p = sim.patient;
+  sim.act({ type: 'monitor.attach', items: { ecgLeads: true, spo2Probe: true, nibp: true, capnography: true, tempProbe: true } }); sim.act({ type: 'nibp.cycle' });
+  sim.act({ type: 'iv.access' }); sim.act({ type: 'lab.order', kind: 'abg' }); p.run(260);                     // a journal with several kinds of line in it
+  ui.setTeach(true); ui.openTab('tab_drugs'); await w(350);
+  const f = ui.dom.panel.querySelector('input[type=number]'); if (f) { f.value = '123'; f.dispatchEvent(new Event('input', { bubbles: true })); }
+  ui.toggleLog(true); sim.setSpeed(0); await w(700);
+  const before = read();
+  await to('fr'); const half = read().length; await to('en'); const after = read();   // back in English: a panel left in French has lost its English words
+  const count = (l) => l.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map()), A = count(before), C = count(after);
+  const lost = [...A].filter(([k, n]) => (C.get(k) || 0) < n).map(([k]) => k);
+  return { n: before.length, half, lost, open: ui.panelOpen, log: !ui.dom.logBox.hidden };
+})()`;
+
 const ONLINE_CASE = `(async () => {
   const { sim, ui } = window.__tbl, i18n = await import('/i18n.js');
   if (i18n.getLang() !== 'en') { const sel = document.getElementById('selLang'); sel.value = 'en'; sel.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 300)); }
@@ -195,8 +234,9 @@ async function main() {
     console.log(`smoke: ${ids.length} scenarios, WebGL2 ${webgl ? 'available' : 'not available (procedural fallback)'}`);
     if (process.env.SMOKE_DEBUG) console.log('smoke: page', JSON.stringify(await evaluate(`(async () => { let n = 0; const t0 = performance.now(); await new Promise(r => { const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }); return { visibility: document.visibilityState, focus: document.hasFocus(), framesPerSecond: n }; })()`, 'frame rate')));
 
-    let played = 0; const only = process.env.SMOKE_ONLY || '', tCases = Date.now();     // SMOKE_ONLY=cases | handson: one part only (CI runs them as two jobs)
-    for (const lang of ['en', 'fr']) for (const id of only === 'handson' ? [] : ids) {
+    let played = 0; const only = process.env.SMOKE_ONLY || '', tCases = Date.now();     // SMOKE_ONLY=cases | handson | lang: one part only (CI runs cases and handson as two jobs)
+    const doCases = !only || only === 'cases', doHands = !only || only === 'handson', doLang = !only || only === 'cases' || only === 'lang';
+    for (const lang of ['en', 'fr']) for (const id of doCases ? ids : []) {
       const before = problems.length, r = await evaluate(playCase(id, lang, lang === 'en'), `${lang} ${id}`); played++;
       if (r.tabs < 5) problems.push(`${lang} ${id}: only ${r.tabs} dock sections found`);
       for (const k of r.rawKeys) problems.push(`${lang} ${id}: raw translation key on screen: ${k}`);
@@ -210,7 +250,7 @@ async function main() {
     const glide = async (x0, y0, x1, y1, n = 12) => { for (let k = 1; k <= n; k++) { await mouse('mouseMoved', x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n); await sleep(16); } };
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const procs = (await evaluate(`import('/procedures.js').then(m => m.PROCEDURES.filter(p => p.steps.some(s => s.hand)).map(p => p.id))`, 'procedure list'))
-      .filter(id => only !== 'cases' && (!process.env.SMOKE_PROCS || process.env.SMOKE_PROCS.split(',').includes(id)));   // SMOKE_PROCS=iv,rsi: only these
+      .filter(id => doHands && (!process.env.SMOKE_PROCS || process.env.SMOKE_PROCS.split(',').includes(id)));   // SMOKE_PROCS=iv,rsi: only these
     let gestures = 0;
     for (const id of procs) {
       const t0 = Date.now(), before = problems.length, start = await evaluate(START_PROC(id), `start ${id}`);
@@ -243,7 +283,15 @@ async function main() {
       console.log(`smoke:   ${id}: ${end.handsOn.length} hands-on steps by mouse, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     }
     if (procs.length) console.log(`smoke: ${procs.length} hands-on procedures, ${gestures} gestures with the real mouse`);
-    const online = await evaluate(ONLINE_CASE, 'online case');
+    if (doLang) {
+      const r = await evaluate(LANG_ROUND('obese_rsi'), 'language round trip');
+      if (r.n < 40) problems.push(`language round trip: only ${r.n} texts read`);
+      if (!r.open || !r.log) problems.push('language round trip: the open section or the journal did not come back');
+      for (const x of r.lost) problems.push(`language round trip: "${x.slice(0, 60)}" was lost`);
+      if (r.half < r.n * 0.6) problems.push(`language round trip: the French screen had ${r.half} texts against ${r.n}`);
+      console.log(`smoke: language round trip on ${r.n} texts (${r.half} in French), ${r.lost.length} lost`);
+    }
+    const online = doHands || doCases ? await evaluate(ONLINE_CASE, 'online case') : { verified: true };
     if (online.error) problems.push(`online case: ${online.error}`); else if (online.verified !== true) problems.push(`online case: the server replay did not verify (session ${online.id})`);
 
     console.log(`smoke: played ${played} cases (EN and FR), every dock section opened; online case ${online.verified === true ? 'verified by the server' : 'NOT verified'}; ${((Date.now() - started) / 1000).toFixed(0)} s`);
