@@ -27,8 +27,8 @@ touching the rest of the engine.
 
 | Field | Entry |
 |---|---|
-| Engine hash (`engineSha256` in `dist/BUILD.json`) | `3250ae7999d8f2a623d39f836bd2d511280a2f40a055f6f422f926f316f4cb42` |
-| Built | 2027-01-01 |
+| Engine hash (`engineSha256` in `dist/BUILD.json`) | `e250afa3e2f79af126bb420fc4f126fdaf4c2cc41b1cdb4f009044276c250ab9` |
+| Built | 2027-01-02 |
 | EUCAST breakpoint table | v16.1 |
 | Reviewer name, role, institution | |
 | Date of review | |

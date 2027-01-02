@@ -30,8 +30,8 @@ modifiée sans toucher au reste du moteur.
 
 | Champ | Contenu |
 |---|---|
-| Empreinte du moteur (`engineSha256` dans `dist/BUILD.json`) | `3250ae7999d8f2a623d39f836bd2d511280a2f40a055f6f422f926f316f4cb42` |
-| Date de compilation | 2027-01-01 |
+| Empreinte du moteur (`engineSha256` dans `dist/BUILD.json`) | `e250afa3e2f79af126bb420fc4f126fdaf4c2cc41b1cdb4f009044276c250ab9` |
+| Date de compilation | 2027-01-02 |
 | Table de concentrations critiques EUCAST | v16.1 |
 | Relecteur : nom, fonction, établissement | |
 | Date de la relecture | |
